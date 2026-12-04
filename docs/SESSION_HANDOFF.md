@@ -64,7 +64,14 @@
 - **Owner action still required:** add `CATERCUBE_SESSION_SECRET` in Vercel (Preview scope, type
   Sensitive, freshly generated ≥32 chars). Never paste it in chat or commit it. Without it sign-in
   returns 500 by design (D-015).
-- **To deploy the preview:** one explicit `create_deployment` pinned to
+- **PREVIEW IS BLOCKED — see D-017. Do NOT retry `create_deployment`.** `main` and the working
+  branch have **unrelated histories** (`git merge-base` returns none), so Vercel labels every build
+  from this branch `target: "production"`. Two attempts were cancelled and deleted within seconds;
+  neither reached READY, nothing served, and `list_deployments` is empty. With
+  `CATERCUBE_SESSION_SECRET` now set, a completed production-target build would run with *working*
+  sandbox auth, so retrying is riskier than before. **Safe path: the owner creates the deployment from
+  the Vercel dashboard and selects Preview explicitly** — that control is not exposed to the connector.
+- ~~To deploy the preview:~~ one explicit `create_deployment` pinned to
   `ref: "arena/93c462e8-catercube"`, `repoId: 1482289924`, `target: null` (never `"production"`;
   `"preview"` is rejected by the API). Guard: confirm the deployment's target is preview before
   sharing. Full commands and guards: `docs/TESTING_AND_RELEASE.md`.

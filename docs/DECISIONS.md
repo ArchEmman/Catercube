@@ -250,3 +250,42 @@ re-link. Unlinking trades a controllable risk for a dead end.
 
 **Revisit when** the owner decides whether Vercel previews are wanted at all, or when a real staging
 ring with approved auth (D-012) makes automatic deploys acceptable.
+
+
+### D-017 — Vercel cannot produce a branch Preview because `main` and the working branch have unrelated histories (2026-12-04)
+
+**Status:** Open / blocked on owner action. **Do not retry `create_deployment` on this project.**
+
+**Evidence.** Two attempts to deploy `arena/93c462e8-catercube` (once via git push, once via an
+explicit ref-pinned call at `15dcc86`) were both labelled `target: "production"` with
+`oidcTokenClaims.environment: "production"`. Both were cancelled and deleted within seconds; neither
+reached READY, neither got an alias, all hosts return `HTTP 000`, and `list_deployments` is empty.
+Both reported `isFirstBranchDeployment: true`.
+
+**Root cause.** `git merge-base origin/main origin/arena/93c462e8-catercube` returns nothing: `main` is
+`7fcb98d "Initial commit"` (README only) and shares **no** commit with the application branch. The
+branch is not a descendant of the Production Branch.
+
+**Hypothesis.** With no production deployment yet and a branch unrelated to `productionBranch`, Vercel
+treats the build as the project's first/production-target deployment regardless of the ref or `target`
+supplied. The connector cannot send `target: "preview"` (the API rejects that literal), so the intended
+"deploy the branch as a Preview" path is unavailable through the available tooling.
+
+**Why the risk is now higher than when this was first observed.** A mislabelled production build would
+previously have failed authentication for lack of a session secret (D-015). The owner has now set
+`CATERCUBE_SESSION_SECRET`, so such a build would run **with working sandbox auth**.
+
+**Consequences / owner decision required.** Options, in preference order:
+1. Owner creates the deployment from the Vercel dashboard, selecting **Preview** explicitly (the
+   dashboard supports a target the connector cannot set). Safest, uses `15dcc86` as-is.
+2. Reconcile branch topology so the app branch descends from `main` (cherry-pick onto a branch from
+   `main`, or fast-forward `main` when approved). Fixes the cause, changes topology, needs approval and
+   must not be done while pushes can auto-deploy.
+3. Define a `staging` custom environment and deploy with `target: "staging"` — non-production by
+   construction, but not a Vercel "Preview".
+
+**Rejected.** Forcing `target: "preview"`; a second project whose production branch is the feature
+branch (corrupts the meaning of production); unlink/re-link (impossible to revert and removes the only
+deploy route — D-016).
+
+**Revisit when** the owner chooses an option above.

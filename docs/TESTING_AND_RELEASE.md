@@ -87,6 +87,58 @@ This is the strongest possible guarantee that a Production deployment would not 
 **Practical rule:** do not put real client data, real phone numbers, or real photos in this project
 until D-012 is resolved. The preview is a synthetic demo environment.
 
+### ⛔ BLOCKED: this project cannot produce a git-based Preview (verified 2026-12-04)
+
+Two deliberate attempts were made to create a Preview. **Both were labelled `production` by Vercel**
+and were cancelled and deleted within seconds. Neither ever reached READY, neither was assigned an
+alias, and every host returns `HTTP 000`.
+
+| Attempt | git ref sent | Vercel `target` | `environment` | Outcome |
+| --- | --- | --- | --- | --- |
+| Push-triggered `dpl_FYdTsCVPKmWQCUSi6dMwD6DrY5i3` | `arena/93c462e8-catercube` | **production** | production | cancelled + deleted |
+| Explicit `dpl_BWB96hgg1GWA7PVEeNF4Z7T3Kshj` | `15dcc864…` (SHA) | **production** | production | cancelled + deleted |
+
+Both reported `isFirstBranchDeployment: true` and `aliasAssigned: false`. `list_deployments` is empty
+again and `hasDeployments` is false.
+
+**Root cause found — the repository's branches have unrelated histories:**
+```
+git merge-base origin/main origin/arena/93c462e8-catercube  ->  none
+origin/main         7fcb98d "Initial commit"  (README.md only)
+origin/arena/...    9a028f9 … 15dcc86         (the full application)
+```
+`main` is not an ancestor of the working branch; they share **no** common commit. So the branch is not
+a descendant of the Production Branch at all.
+
+**Most probable explanation (stated as hypothesis, not fact).** The project has never had a production
+deployment and the working branch does not descend from `productionBranch`. Vercel therefore appears to
+treat a build from this branch as the project's first/production-target deployment regardless of the
+ref or `target` supplied. The connector offers no way to supply `target: "preview"` (the API rejects
+that literal), so the documented "deploy the branch as a Preview" path is unavailable.
+
+**Why this is now more dangerous than before.** Earlier, a mislabeled production build would have
+failed authentication because no session secret existed (D-015). `CATERCUBE_SESSION_SECRET` is now
+configured, so a completed production-target build would run **with working sandbox authentication**.
+Do not keep firing deploy attempts to see what the label says.
+
+**Do not retry `create_deployment` against this project without owner agreement.**
+
+### Safe paths, in order of preference
+1. **Owner creates it in the Vercel dashboard** (recommended). The dashboard's *Deployments → Create
+   Deployment* flow offers an explicit **Preview** target and a branch selector, which the API does not
+   expose to the connector. Zero risk, uses the already-pushed `15dcc86`.
+2. **Fix the history** so the branch descends from `main` (e.g. cherry-pick the application commits
+   onto a branch from `main`, or fast-forward `main` when the owner approves). This also resolves the
+   underlying repo-shape problem but changes branch topology — owner decision, and **not** to be done
+   while a push can auto-deploy.
+3. **Ask the owner to create a `staging` custom environment**, then deploy with
+   `target: "staging"` — inherently non-production, but it is not a "Preview" in Vercel's model, so it
+   needs explicit approval.
+
+**Rejected:** re-sending `target: "preview"` (schema forbids it), deploying to a second project whose
+production branch is the feature branch (confuses what "production" means), and unlink/re-link (cannot
+re-link, and kills the only deploy route — D-016).
+
 ### Deploying the preview (explicit, never from `main`)
 Deployments may occur automatically on push (proven above), so an explicit API call is the *controlled*
 way to produce one, pinned to a branch and commit:

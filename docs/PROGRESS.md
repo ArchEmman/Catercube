@@ -76,6 +76,13 @@
     deployable. `CATERCUBE_ALLOW_SANDBOX_AUTH=true` is set for
     Preview only; the owner still must add `CATERCUBE_SESSION_SECRET` (Preview, Sensitive, ≥32 random
     chars) before a preview can authenticate.
+  - **Preview attempt failed and is now blocked (D-017).** The owner set the secret, but an explicit
+    ref-pinned deployment at `15dcc86` was labelled **production** by Vercel and had to be cancelled and
+    deleted (as was an earlier push-triggered one). Cause: `main` and the working branch have
+    **unrelated histories** (`git merge-base` → none), so Vercel treats the build as the project's
+    first/production deployment. Nothing ever served (`HTTP 000`), `list_deployments` is empty, and
+    `main` has still never been deployed. The safe path is the owner creating the Preview from the
+    Vercel dashboard, which can select the Preview target explicitly.
   - **D-012 production authentication** — remains a production-release blocker. A plan existing is
     not evidence of completion.
   - Response-window approval and any consequence policy (**D-013**).
