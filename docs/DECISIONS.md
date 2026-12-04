@@ -237,5 +237,16 @@ re-link. Unlinking trades a controllable risk for a dead end.
 > otherwise prefer option 1 (deploy from the existing commit, no push needed). The agent cannot
 > distinguish the two behaviours without testing, and testing would itself risk a deployment.
 
+### Owner directive for this phase (2026-12-04)
+- The D-016 correction commits stay **local and unpushed**. Do not push them until the owner says so.
+- **Do not** change GitHub's default branch.
+- **Do not** add an "Ignored Build Step" or any fence that disables all builds.
+- Before producing a Preview, confirm (a) `main` remains the Production Branch and (b) the CaterCube
+  branch can only deploy as a protected Preview. Both were verified: `main` is the production branch
+  and contains only `README.md` (no app), and the project carries
+  `ssoProtection: all_except_custom_domains`. The residual gaps are documented in
+  `docs/TESTING_AND_RELEASE.md` — chiefly that SSO gating is configured but unproven until a
+  deployment exists, and that no per-deployment password gate is available.
+
 **Revisit when** the owner decides whether Vercel previews are wanted at all, or when a real staging
 ring with approved auth (D-012) makes automatic deploys acceptable.

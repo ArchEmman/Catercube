@@ -51,6 +51,42 @@ personally (Vercel → Project → Settings → Environment Variables), **Previe
 chat or commit it. Without it the deployment builds but sign-in returns HTTP 500 by design (D-015):
 the signature check refuses to fall back to the publicly committed development secret.
 
+### What "protected Preview" can and cannot mean (verified 2026-12-04)
+
+The owner asked to confirm that `main` stays the production branch and that the CaterCube branch
+deploys **only as a protected Preview**. The two halves have very different strength, and the
+difference matters:
+
+**`main` stays the Production Branch — confirmed, and it is harmless.**
+| Fact | Value |
+| --- | --- |
+| GitHub default branch | `main` (unchanged; never modified) |
+| Vercel `link.productionBranch` | `main` |
+| `main` HEAD | `7fcb98d` "Initial commit" |
+| Contents of `main` | `README.md` **only** — no `apps/admin`, no `vercel.json` |
+| Production deployments ever | **0** (`hasDeployments: false`, `targets: {}`) |
+
+So `main` cannot produce a working console even if something tried: there is no application there.
+This is the strongest possible guarantee that a Production deployment would not expose the console.
+
+**"Protected Preview" — only partly controllable, stated honestly.**
+1. *Guaranteed: it cannot become Production by deploying it.* Only `main` is the Production Branch, so
+   a build from `arena/93c462e8-catercube` is a preview regardless of labels.
+2. *Guaranteed by the app:* every route sits behind authenticated sandbox sessions, and
+   `/api/v1/session` publicly lists the synthetic principal ids, so "obscurity" is not part of the
+   protection. `X-Robots-Tag: noindex, nofollow, noarchive` and `robots.txt: Disallow: /` are set.
+3. *Guaranteed by Vercel:* the project has `ssoProtection.deploymentType =
+   "all_except_custom_domains"`, so preview URLs require a Vercel account login and are not public.
+   This relies on the **owner's** Vercel account, not on any collaborator setting.
+4. *NOT guaranteed:* that a preview stays private *from every logged-in Vercel user with repo access*,
+   and that no preview URL is ever shared outside the team. There is no per-deployment
+   password/token gate available through the connector, and none should be invented.
+5. *NOT verified:* the SSO gate's live behaviour. No deployment exists to test against, so treat
+   `ssoProtection` as **configured but unproven** until a preview is up and returns an auth challenge.
+
+**Practical rule:** do not put real client data, real phone numbers, or real photos in this project
+until D-012 is resolved. The preview is a synthetic demo environment.
+
 ### Deploying the preview (explicit, never from `main`)
 Deployments may occur automatically on push (proven above), so an explicit API call is the *controlled*
 way to produce one, pinned to a branch and commit:
