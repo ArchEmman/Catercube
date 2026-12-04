@@ -36,6 +36,15 @@ to have granted the Vercel GitHub App repository access.
 **Environment variables currently set:** `CATERCUBE_ALLOW_SANDBOX_AUTH=true`, type `plain`,
 target **preview only** (not production).
 
+**No push is needed to produce the preview.** The branch is already on GitHub at a commit that
+contains all application code; the only unpushed work is documentation. An explicit
+`create_deployment` against the existing pushed SHA avoids triggering the auto-deploy path entirely.
+
+**Do not unlink the Git integration.** `api.vercel.com` is unreachable from the agent sandbox
+(`HTTP 000`), so CLI and file-upload deployments are impossible; `create_deployment` needs a
+`git_source`, which needs the link. Unlinking cannot be undone through the connector and would leave
+no way to deploy. See D-016.
+
 **Still required before a preview will work:** `CATERCUBE_SESSION_SECRET` — the owner must add this
 personally (Vercel → Project → Settings → Environment Variables), **Preview** scope, type
 **Sensitive**, value a freshly generated random string of **≥32 characters**. Do not post the value in

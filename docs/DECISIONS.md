@@ -216,5 +216,26 @@ deployment**, and the agent cannot fully prevent that through the connector.
 install/build/output pinned, `CATERCUBE_ALLOW_SANDBOX_AUTH` preview-scoped only, and
 `CATERCUBE_SESSION_SECRET` owner-entered/sensitive (D-015).
 
-**Revisit when** the owner sets an Ignored Build Step or unlinks Git, making auto-deploy genuinely
-impossible, or when a real staging ring with approved auth (D-012) makes automatic deploys acceptable.
+### Do NOT unlink the Git integration (verified constraint)
+The sandbox **cannot reach `api.vercel.com` (`HTTP 000`)**, so neither the Vercel CLI nor a
+file-upload (`files`) deployment is possible from here. `create_deployment` only works with a
+`git_source`, which requires the Git link to exist. Unlinking Git would therefore **permanently strand
+the Preview with no remaining deployment route**, while also not being something the connector can
+re-link. Unlinking trades a controllable risk for a dead end.
+
+**Recommended fence, in order of preference:**
+1. Nothing at all — because a Preview can be deployed from the **already-pushed** commit without any
+   further push. No push, no auto-deploy risk.
+2. Owner-side Settings → Git → **Ignored Build Step** (`exit 0`) — skips every build. This also disables
+   Vercel previews permanently, so only choose it if Vercel is being abandoned in favour of the Arena
+   live preview.
+3. Pause the project (`pause_project`) — stops serving, but may not stop builds.
+
+> **Caveat on the Ignored Build Step fence.** `create_deployment` passes the same Git source through
+> the same pipeline, so an unconditional `exit 0` will very likely make *explicit* API deploys report
+> "skipped" too — which means **no preview at all**. Only set it if Vercel previews are not wanted;
+> otherwise prefer option 1 (deploy from the existing commit, no push needed). The agent cannot
+> distinguish the two behaviours without testing, and testing would itself risk a deployment.
+
+**Revisit when** the owner decides whether Vercel previews are wanted at all, or when a real staging
+ring with approved auth (D-012) makes automatic deploys acceptable.
