@@ -308,3 +308,42 @@ D-017 remains **unresolved pending a build that is actually allowed to run**. Th
 own.
 
 **Revisit when** the owner chooses an option above.
+
+
+### D-018 — Mobile identity chooser is grouped and ordered for scanning; the session teardown is single-path (2026-12-04)
+
+**Status:** Accepted, implemented, tested.
+
+**Context.** The owner reported that the mobile sandbox identity/role-switch screen still needed UI
+improvement, and asked for a compact, scannable chooser that preserves the working switch-role and
+sign-out behaviour without redesigning authentication.
+
+**Decision.**
+1. **Group by role, Host first.** Principals are grouped under plain headings in the order
+   Event host → Partner caterer → Field crew → Field supervisor. Ordering is *presentational only*: an
+   evaluator normally starts as the Host, so it must be reachable without scrolling on a 360px phone.
+   It grants no permission; authorization stays in `@catercube/core` and the server API.
+2. **Three-line rows, no cards.** Short name / one secondary line / test id, hairline-separated inside
+   one bordered container. Six separate cards were taller and harder to scan.
+3. **Never invent identity copy.** Vendor rows resolve their organisation from the real `DEMO_VENDORS`
+   fixture (with the redundant "(Synthetic Fixture)" suffix stripped for display only). Everyone else
+   shows the descriptor already present in the fixture name, or the role, or nothing — never fabricated
+   text. `identitySubtitle()` returns `null` rather than repeating the group heading.
+4. **Sandbox warning is not abbreviated away.** A bordered notice keeps both facts visible: sandbox/no
+   live sign-in, and "these are fixed test principals, not real accounts… no OTP or password".
+5. **One teardown path.** `signOut()` clears principal, active tab, banner, error and the client quote
+   counter together. The previous `setPrincipal(null)` left a stale banner from the departing identity
+   visible on the sign-in screen.
+6. **Admin stays out of mobile.** The chooser filters `role !== 'admin'`; the web console is the only
+   admin surface.
+
+**Consequences.** The chooser is shorter and scannable, and the UI can no longer display one identity's
+error banner over another identity's sign-in screen. Display logic lives in `apps/mobile/src/identities.ts`
+so it is unit-testable without a renderer. Guards now fail the suite if an absolutely-positioned
+app-owned overlay or ungoverned animation is introduced.
+
+**Deliberately not done.** No auth redesign, no OTP/provider work, no change to `D-012` or `D-015`, no
+new UI library, no new brand tokens.
+
+**Revisit when** real device testing is possible (safe areas, keyboard, TalkBack/VoiceOver), or when
+`D-012` is resolved and the chooser is replaced by a genuine sign-in screen.

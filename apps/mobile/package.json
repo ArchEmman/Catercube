@@ -10,7 +10,7 @@
     "ios": "expo start --ios",
     "web": "expo start --web",
     "typecheck": "tsc --noEmit",
-    "test": "node --test src/navigation.test.ts"
+    "test": "node --test src/navigation.test.ts src/identities.test.ts src/signin-hygiene.test.ts"
   },
   "dependencies": {
     "@catercube/core": "*",

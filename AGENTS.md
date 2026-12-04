@@ -2,10 +2,31 @@
 
 This file is the repository-level entry point for every coding-agent session. Read it before acting.
 
+## Skills are standing policy (not opt-in)
+
+The playbooks in `docs/skills/` are **standing project requirements, not a suggestion list**. Apply the
+task-relevant ones automatically before any edit, without waiting for the owner to name them. If a
+session skips a relevant playbook, that is a defect to record in the handoff.
+
+Minimum set per task type:
+- **Every task:** `product-and-session-workflow.md`, `security-and-privacy.md`.
+- **Any UI/frontend/native screen change:** add `design-system-and-frontend.md`,
+  `responsive-and-accessible-ui.md`, `interaction-and-motion.md`,
+  `components-and-shadcn-workflow.md`, `visual-review-and-anti-slop.md`.
+- **Auth/data/payment/media/admin changes:** `security-and-privacy.md` in full, plus threat modeling
+  and negative authorization tests.
+
+Evidence expectations that follow from the playbooks (state these honestly every session):
+- Compute contrast on the **actual** tokens rather than eyeballing; opacity composites and can push
+  text below 4.5:1 even when the base colour passes.
+- Prefer a test that is **proven to fail** against broken behaviour over an assertion that cannot fail.
+- Name the evidence kind: DOM/text from a shim is **not** pixel layout; resizing is not gesture
+  testing; a screenshot is not a screen-reader pass. Never upgrade one into another in the write-up.
+
 ## Session startup (mandatory)
 
 1. Read `AGENTS.md`, `docs/PROJECT_BRAIN.md`, `docs/PRODUCT_SPEC.md`, `docs/ARCHITECTURE.md`, `docs/ROADMAP.md`, `docs/PROGRESS.md`, `docs/DECISIONS.md`, `docs/SESSION_HANDOFF.md`, and `docs/skills/README.md`.
-2. Read every skill in `docs/skills/` that applies to the work. For user-interface work, at minimum read the product/UX, design/frontend, adaptation/accessibility, interaction, anti-slop/review, and shadcn/component guidance. For security-sensitive work, always read `security-and-privacy.md`.
+2. Read every skill in `docs/skills/` that applies to the work, **before the first edit**, and apply it automatically. For user-interface work, at minimum read the product/UX, design/frontend, adaptation/accessibility, interaction, anti-slop/review, and shadcn/component guidance. For security-sensitive work, always read `security-and-privacy.md`. Do not wait for the owner to ask for skills; see "Skills are standing policy" above.
 3. Inspect `git status`, the current branch, the existing tree, relevant source/tests, and available tooling. Treat repository state as authoritative over assumptions in old notes. Never overwrite unrelated user changes.
 4. Check the latest handoff and progress log, identify the next unblocked roadmap item, and verify its prerequisites. Do not silently skip unanswered product/legal/security decisions.
 

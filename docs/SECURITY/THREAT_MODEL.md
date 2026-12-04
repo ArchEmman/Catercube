@@ -60,3 +60,21 @@ multi-instance storage (state is still in-process memory).
 | --- | --- | --- | --- |
 | An attacker forges an admin session cookie using the fallback signing secret, which is committed to this public repository | `apps/admin/src/lib/session.ts` `getSigningSecret()` | Fail closed whenever `NODE_ENV=production` **or** `VERCEL_ENV` is set and no valid ≥32-character `CATERCUBE_SESSION_SECRET` exists. The local fallback is reachable only when nothing is deployed | Live run of a real production server with `VERCEL_ENV=preview` and no secret → HTTP 500, no `Set-Cookie`; with the secret → HTTP 200. Six regression tests in `admin-security.test.ts` |
 | A workspace install is misconfigured so the deploy silently ships a broken or unintended app | Vercel project settings | `vercel.json` pins install/build/output; Root Directory must be `./` (**D-014**) | Reproduced the `apps/admin`-root `E404` failure from a pristine checkout, then verified the root configuration builds successfully |
+
+
+## Session 5 — mobile identity-chooser polish (reviewed, no new auth surface)
+
+| Item | Assessment | Evidence |
+| --- | --- | --- |
+| Presentational regrouping of identities (Host first, grouped by role) | **Not a security control.** Ordering and grouping grant nothing; every route/action still resolves authorization in `@catercube/core` and, on the web surface, server-side. Explicitly documented in `D-018` so a future reader cannot mistake UI order for permission. | `apps/mobile/src/identities.ts` doc comments; `identities.test.ts` asserts admin never appears in mobile |
+| Stale identity state after switching role | **Fixed.** `Switch role` previously did only `setPrincipal(null)`, leaving the departing identity's banner/error and tab selection in component state, so the next screen could show content belonging to the previous session. `signOut()` now clears principal, tab, banner, error and quote counter together. | `signin-hygiene.test.ts`; guard proven to fail when the banner reset is removed |
+| Admin identity reachable from mobile | **Not reachable.** The chooser filters `role !== 'admin'`, and a test asserts it. The admin web console remains the only admin surface. | `identities.test.ts` |
+| Sandbox-only disclosure weakened by shortening copy | **No.** The notice was made more prominent, not briefer at the cost of accuracy: it still states sandbox/no-live-sign-in, synthetic principals, and no OTP/password. | `signin-hygiene.test.ts` asserts the notice text is present |
+| App-owned overlays obscuring content or touch targets | **Not present.** The app has no absolute positioning, z-index or elevation. A guard fails the suite if any is introduced. | grep + `signin-hygiene.test.ts`, proven to fail when `position:'absolute'` is injected |
+| Identity test ids rendered in the UI | **Deliberate and acceptable in sandbox.** These are synthetic fixture ids already public via `GET /api/v1/session`, so displaying them aids testing and leaks nothing real. They must not survive `D-012`. | `D-018`, `D-012` |
+
+**Unchanged and still open:** `D-012` (production identity/OTP) and `D-015` (session secret must fail
+closed) are untouched by this session. No authentication semantics were relaxed.
+
+**Not verified in this session:** safe areas, keyboard/focus traversal and screen-reader behaviour on a
+real device; no simulator, emulator or browser is available in this sandbox.

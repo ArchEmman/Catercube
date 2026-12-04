@@ -22,8 +22,14 @@ import {
   transitionBookingStatus,
   type BookingRecord,
   type BookingStatus,
-  type Principal
+  type Principal,
+  type Role
 } from '@catercube/core';
+import {
+  groupPrincipalsForDisplay,
+  identitySubtitle,
+  shortName
+} from './src/identities';
 import { getDestinationsForRole } from './src/navigation';
 import { tokens } from './src/tokens';
 
@@ -67,6 +73,26 @@ export default function App() {
       ),
     [guestCount]
   );
+
+  /**
+   * Sign out / switch role.
+   *
+   * Clearing `principal` alone is not enough: it leaves the previous session's tab selection and
+   * its success/error banners in component state, so the sign-in screen could show a stale
+   * "action blocked" message from the identity that just left. Every identity-scoped piece of UI
+   * state is reset together here, so no residue of the prior session survives the switch.
+   *
+   * This is presentational session hygiene only. It grants or revokes no permission — role
+   * authorization is enforced by `core` and, on the server, by the API layer.
+   */
+  function signOut() {
+    setPrincipal(null);
+    setActiveTabId('');
+    setBannerMessage(null);
+    setErrorMessage(null);
+    // Quote-preview input belongs to the client journey, so it should not carry into a new session.
+    setGuestCount(60);
+  }
 
   function selectPrincipal(next: Principal) {
     setPrincipal(next);
@@ -115,11 +141,12 @@ export default function App() {
         {principal ? (
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel="Switch role session"
-            onPress={() => setPrincipal(null)}
-            style={styles.switchBtn}
+            accessibilityLabel={`Switch role. Currently signed in as ${principal.name}`}
+            accessibilityHint="Signs out of this demo identity and returns to the identity chooser"
+            onPress={signOut}
+            style={({ pressed }) => [styles.switchBtn, pressed && styles.switchBtnPressed]}
           >
-            <Text style={styles.switchBtnText}>Switch Role</Text>
+            <Text style={styles.switchBtnText}>Switch role</Text>
           </Pressable>
         ) : null}
       </View>
@@ -138,34 +165,71 @@ export default function App() {
         ) : null}
 
         {!principal ? (
-          /* Role Entry Gate */
+          /* Role Entry Gate — compact synthetic-principal chooser.
+             Sections are ordered by who the tester is most likely to act as, so the first
+             reachable option is the Host journey rather than the internal ops identity. */
           <View style={styles.card}>
-            <Text style={styles.sectionTitle}>Select Mobile Role Session (Sandbox)</Text>
+            <Text style={styles.sectionTitle}>Choose a demo identity</Text>
             <Text style={styles.bodySecondary}>
-              One cross-platform Android/iOS codebase with strictly isolated journeys for Hosts,
-              Partner Caterers, Field Crew, and Supervisors. Live payments, call recording, and
-              continuous GPS are disabled in this pilot build.
+              Sandbox role sessions. Every identity below is synthetic.
             </Text>
 
-            <View style={{ marginTop: tokens.spacing.md, gap: tokens.spacing.sm }}>
-              {MOBILE_PRINCIPALS.map((p) => (
-                <Pressable
-                  key={p.id}
-                  accessibilityRole="button"
-                  accessibilityLabel={`Enter mobile app as ${p.name}, role ${p.role}`}
-                  onPress={() => selectPrincipal(p)}
-                  style={styles.roleButton}
-                >
-                  <View style={{ flex: 1 }}>
-                    <Text style={styles.roleName}>{p.name}</Text>
-                    <Text style={styles.bodySecondary}>Role: {p.role}</Text>
-                  </View>
-                  <View style={styles.pillDark}>
-                    <Text style={styles.pillDarkText}>Open</Text>
-                  </View>
-                </Pressable>
-              ))}
+            {/* Sandbox-only warning must stay visible: these are not real accounts. */}
+            <View style={styles.sandboxNotice}>
+              <Text style={styles.sandboxNoticeTitle}>Sandbox only · no live sign-in</Text>
+              <Text style={styles.sandboxNoticeText}>
+                These are fixed test principals, not real accounts. There is no OTP or password.
+                Payments, call recording and continuous GPS are disabled in this pilot build.
+              </Text>
             </View>
+
+            {groupPrincipalsForDisplay(MOBILE_PRINCIPALS).map(({ group, members }) => (
+              <View key={group.role} style={styles.identityGroup}>
+                <Text style={styles.identityGroupLabel}>{group.label}</Text>
+                <View style={styles.identityGroupList}>
+                  {members.map((p, index) => {
+                    const subtitle = identitySubtitle(p, group.label);
+                    return (
+                    <Pressable
+                      key={p.id}
+                      accessibilityRole="button"
+                      accessibilityLabel={`Sign in as ${p.name}, ${group.label}. Test identity ${p.id}`}
+                      accessibilityHint="Switches the sandbox session to this identity"
+                      onPress={() => selectPrincipal(p)}
+                      style={({ pressed }) => [
+                        styles.identityRow,
+                        index === 0 && styles.identityRowFirst,
+                        pressed && styles.identityRowPressed
+                      ]}
+                    >
+                      <View style={styles.identityTextCol}>
+                        <Text style={styles.identityName} numberOfLines={1}>
+                          {shortName(p.name)}
+                        </Text>
+                        {subtitle ? (
+                          <Text style={styles.identityMeta} numberOfLines={1}>
+                            {subtitle}
+                          </Text>
+                        ) : null}
+                        <Text style={styles.identityId} numberOfLines={1}>
+                          {p.id}
+                        </Text>
+                      </View>
+                      {/* Decorative affordance: hidden from screen readers on both platforms,
+                          because the accessible name already describes the action. */}
+                      <Text
+                        style={styles.identityChevron}
+                        accessibilityElementsHidden
+                        importantForAccessibility="no"
+                      >
+                        ›
+                      </Text>
+                    </Pressable>
+                    );
+                  })}
+                </View>
+              </View>
+            ))}
           </View>
         ) : (
           <>
@@ -587,12 +651,20 @@ const styles = StyleSheet.create({
     fontSize: 12
   },
   switchBtn: {
+    // 44x44 minimum touch target on the brand surface.
     minHeight: tokens.touchTargetMin,
+    minWidth: tokens.touchTargetMin,
     paddingHorizontal: 12,
+    paddingVertical: 8,
     borderRadius: tokens.radius.sm,
     borderWidth: 1,
     borderColor: tokens.colors.textOnBrand,
-    justifyContent: 'center'
+    justifyContent: 'center',
+    alignItems: 'center'
+  },
+  switchBtnPressed: {
+    // Uses the warm ivory at low opacity: no layout shift, clearly perceivable against near-black.
+    backgroundColor: 'rgba(244, 241, 234, 0.18)'
   },
   switchBtnText: {
     color: tokens.colors.textOnBrand,
@@ -655,23 +727,92 @@ const styles = StyleSheet.create({
     color: tokens.colors.textSecondary,
     marginTop: 4
   },
-  roleButton: {
-    minHeight: 56,
-    borderRadius: tokens.radius.md,
+  /* ---- Sandbox identity chooser (compact, grouped, scan-friendly) ---- */
+  sandboxNotice: {
+    backgroundColor: tokens.colors.warnBg,
+    borderWidth: 1,
+    borderColor: tokens.colors.warn,
+    borderRadius: tokens.radius.sm,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    gap: 2
+  },
+  sandboxNoticeTitle: {
+    color: tokens.colors.warn,
+    fontSize: 12,
+    fontWeight: '700',
+    letterSpacing: 0.2
+  },
+  sandboxNoticeText: {
+    color: tokens.colors.warn,
+    fontSize: 11,
+    lineHeight: 15
+  },
+  identityGroup: {
+    marginTop: tokens.spacing.md,
+    gap: 4
+  },
+  identityGroupLabel: {
+    // Group headers orient the list; the accessible name carries the same text, so this is
+    // redundant visual labelling rather than the only cue.
+    fontSize: 11,
+    fontWeight: '700',
+    letterSpacing: 0.6,
+    textTransform: 'uppercase',
+    color: tokens.colors.textSecondary
+  },
+  identityGroupList: {
     borderWidth: 1,
     borderColor: tokens.colors.border,
-    backgroundColor: tokens.colors.surface,
-    paddingHorizontal: 14,
-    paddingVertical: 10,
+    borderRadius: tokens.radius.md,
+    overflow: 'hidden',
+    backgroundColor: tokens.colors.surface
+  },
+  identityRow: {
+    // Comfortably above the 44px minimum while staying compact enough to scan several rows.
+    minHeight: tokens.touchTargetMin + 10,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    gap: 10
+    gap: 8,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: tokens.colors.border
   },
-  roleName: {
+  identityRowFirst: {
+    // The group container already draws the outer border above the first row.
+    borderTopWidth: 0
+  },
+  identityRowPressed: {
+    backgroundColor: tokens.colors.subtle
+  },
+  identityTextCol: {
+    flex: 1,
+    gap: 1
+  },
+  identityName: {
     fontSize: 15,
     fontWeight: '700',
     color: tokens.colors.textPrimary
+  },
+  identityMeta: {
+    fontSize: 12,
+    color: tokens.colors.textSecondary
+  },
+  identityId: {
+    // Test-identity id, so testers can match it against fixtures/logs.
+    // No opacity: at 0.75 the composited contrast was 4.16 against the pressed surface, below the
+    // 4.5:1 AA threshold for this text size. Full-strength textSecondary measures 8.92:1 on surface.
+    fontSize: 11,
+    color: tokens.colors.textSecondary,
+    letterSpacing: 0.2
+  },
+  identityChevron: {
+    fontSize: 20,
+    lineHeight: 22,
+    color: tokens.colors.textSecondary,
+    paddingHorizontal: 2
   },
   rowBetween: {
     flexDirection: 'row',

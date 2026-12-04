@@ -1,6 +1,81 @@
 # CaterCube progress log
 
-## Current snapshot — 2026-12-04 (Implementation Session 4)
+## Current snapshot — 2026-12-04 (Session 5 — mobile identity chooser UI polish)
+
+- **Phase:** Gate 3 — presentation polish on the sandbox identity/role-switch screen. No change to
+  authentication semantics, no provider integration, no Production deployment.
+- **Branch:** `arena/93c462e8-catercube`. HEAD at session start: `9f35eaa` (clean, in sync).
+
+- **Skills applied (standing policy, read before editing):** `product-and-session-workflow`,
+  `design-system-and-frontend`, `responsive-and-accessible-ui`, `interaction-and-motion`,
+  `components-and-shadcn-workflow`, `visual-review-and-anti-slop`, `security-and-privacy`.
+
+- **Completed — compact, scannable identity chooser (`apps/mobile/App.tsx`):**
+  - Principals are grouped under plain role headings (**Event host → Partner caterer → Field crew →
+    Field supervisor**), Host first so it is reachable without scrolling on a 360px phone.
+  - Each row shows a short name, one secondary line, and the **test identity id**. Fixture
+    "Name (Descriptor)" strings are split so the descriptor stops competing with the person's name,
+    and vendor rows resolve to their caterer organisation from `DEMO_VENDORS` (never invented copy).
+  - Rows are hairline-separated inside one bordered group container instead of six separate cards,
+    which is materially shorter and easier to scan.
+  - Redundant copy removed: the old paragraph was replaced by a one-line subtitle.
+  - **Sandbox warning retained and made more visible**, not less: a bordered notice states
+    "Sandbox only · no live sign-in / These are fixed test principals, not real accounts. There is no
+    OTP or password. Payments, call recording and continuous GPS are disabled in this pilot build."
+
+- **Fixed a real session-hygiene defect:** `Switch role` previously only did `setPrincipal(null)`.
+  It left `activeTabId` and both banners in state, so the sign-in screen could display a stale
+  "action blocked" error from the identity that had just left. A single `signOut()` now clears the
+  principal, tab, banner, error and the client quote-preview count. The control also gained
+  `accessibilityHint`, a pressed state and a 44×44 minimum target.
+  This is presentational hygiene only — role authorization still lives in `@catercube/core` and the
+  server API; nothing about auth semantics was relaxed.
+
+- **Right-edge floating controls (screenshot question):** determined to be **Android/Chrome system
+  overlays, not app UI**. The app contains no `position:'absolute'`, `zIndex` or `elevation` anywhere
+  (verified by grep and now locked by a test). A regression guard fails the build if an
+  absolutely-positioned overlay is ever introduced, so the app cannot itself obscure content.
+
+- **Extracted for testability:** `apps/mobile/src/identities.ts` (`IDENTITY_GROUPS`,
+  `splitPrincipalName`, `shortName`, `identitySubtitle`, `groupPrincipalsForDisplay`) plus two new
+  test files. Display rules are now covered instead of living inline in the screen.
+
+- **Checks & verification evidence:**
+  - `npm run typecheck`: **0 errors** (all three workspaces).
+  - `npm test`: **94/94** — 42 core, 33 admin, **19 mobile** (was 1). Mobile gained 18 tests.
+  - `npm run build`: **OK** (`✓ Compiled successfully`).
+  - `npm audit --audit-level=high`: **0 vulnerabilities**.
+  - **Contrast**, computed on the actual tokens: textPrimary/surface **18.43**, textSecondary/surface
+    **8.92**, textSecondary/subtle **7.91**, warn/warnBg **6.37**, textOnBrand/brand **17.25** — all
+    pass WCAG AA. A first attempt gave the test-id text `opacity: 0.75`, which composited to **4.50**
+    on white and **4.16** when pressed (fail); the opacity was removed, giving **8.92 / 7.91**.
+  - **Rendered output captured** by server-rendering the chooser through a minimal react-native shim
+    with `react-dom/server` (the app itself has no renderer or emulator here). Confirmed real text:
+    grouped headings, 6 touch targets, 0 admin identities leaked into mobile, Host group first,
+    vendor orgs resolved, no "(Synthetic Fixture)" suffix leaking into UI copy.
+  - **Regression guards proven to fail** when the behaviour is broken: removing the banner reset from
+    `signOut()` failed the hygiene test; injecting `position:'absolute'` failed the overlay test.
+  - **No dead styles:** 53 style keys defined, 0 unreferenced.
+
+- **What could NOT be tested (reported honestly):**
+  - **The owner's screenshot was not present in the workspace** (searched the filesystem; only
+    `assets/brand/*.png` exist). The right-edge overlay conclusion comes from inspecting the app
+    source, not from pixel comparison against the image. If those controls are in fact app-owned,
+    the owner should re-share the screenshot.
+  - **No visual/pixel verification**: no iOS Simulator, no Android Emulator, no Chromium (download
+    blocked), and `react-native-web` is not installed. Rendering evidence is DOM-level text and
+    structure from a shim — it proves content and order, **not** pixel layout, font rendering, or
+    gesture behaviour.
+  - **Safe areas not verified on a device.** `SafeAreaView` from `react-native` is used at the root,
+    but notch/inset behaviour on real hardware and landscape is unverified.
+  - **Keyboard, focus traversal and TalkBack/VoiceOver not exercised** — no simulator available.
+  - **Vercel SSO not browser-validated** in this session, and no deployment was attempted.
+
+- **Next:** owner review of the polished chooser (re-share the reference screenshot if the floating
+  controls turn out to be app-owned); then the next unblocked Gate 3 item — payment provider sandbox
+  adapter (`PaymentProvider` port, signed webhook verification, idempotency).
+
+## Snapshot — 2026-12-04 (Implementation Session 4)
 
 - **Phase:** Gate 3 — vendor response SLA + operations escalation (Slice A); D-012 authentication
   boundary hardening (Slice B, partial — scaffolding and fail-closed enforcement only).
@@ -198,6 +273,10 @@
 
 ## Snapshot — 2026-12-04 (Discovery & Bootstrap Session 0)
 - **Phase:** Gate 0, discovery and cross-session bootstrap. Extracted product brief & skills, copied brand assets into `assets/brand/`, and established `AGENTS.md` and `docs/` records.
+
+---
+
+---
 
 ## Update policy
 Each session appends a dated snapshot with changes and evidence. Never state a feature is complete unless it is implemented and acceptance checks pass. Distinguish not-run, blocked, failed, passed, and skipped checks.

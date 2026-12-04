@@ -21,6 +21,22 @@ Before editing anything, read in full:
 9. `docs/skills/README.md`
 10. Every task-relevant file in `docs/skills/`, including always `product-and-session-workflow.md` and `security-and-privacy.md`.
 
+**Skills are standing policy, not opt-in.** Apply the task-relevant playbooks automatically before the
+first edit; do not wait for the owner to name them, and do not treat the list above as optional
+background reading. For any UI/native/web screen change also apply `design-system-and-frontend.md`,
+`responsive-and-accessible-ui.md`, `interaction-and-motion.md`, `components-and-shadcn-workflow.md`,
+and `visual-review-and-anti-slop.md`. Report in the handoff which playbooks you applied and which
+relevant ones you skipped, with the reason.
+
+Two evidence rules follow from those playbooks and must be honoured every session:
+
+- **Compute contrast on the real tokens.** Opacity composites: text that passes at full strength can
+  drop below WCAG AA once `opacity` is applied, so measure the composited colour, not the base hex.
+- **Prefer tests that can fail.** Prove a guard fails against deliberately broken behaviour; an
+  assertion that cannot fail is not evidence. Then name the evidence kind precisely — DOM/text from a
+  shim is not pixel layout, resizing is not gesture testing, and a screenshot is not a screen-reader
+  pass.
+
 Inspect `git status`, current branch, actual files, tests, commands, and environment. Treat the repo and latest records as source of truth; do not trust stale assumptions in this prompt over updated owner-approved files. Never lose or overwrite existing uncommitted user work. Read the uploaded source material held at `docs/product/originals/` if requirements are unclear. Use supplied image assets from `assets/brand/` and preserve their integrity.
 
 `AGENTS.md` is the enforcement mechanism for this Arena project: this agent may not have external skill/plugin commands installed. Explicitly follow the local skill playbooks. Do not claim a linked agent skill was installed/activated unless verified. Do not send telemetry to skill sites or submit project data elsewhere.

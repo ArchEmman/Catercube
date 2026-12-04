@@ -17,6 +17,7 @@
 - [x] Confirm app structure and technical stack with ADR (`ADR-001` in `docs/DECISIONS.md`).
 - [x] Preserve and inspect provided brand mark/icon; draft tokenized visual system (`apps/admin/src/app/globals.css` and `apps/mobile/src/tokens.ts`) and obtain owner sign-off if required.
 - [x] Build accessible reusable primitives and role-separated navigation (`apps/mobile/src/navigation.ts`, `apps/admin/src/app/page.tsx`) with loading, unauthenticated, empty, populated, and error/retry states.
+- [x] Compact, scan-friendly sandbox identity chooser on mobile (`apps/mobile/src/identities.ts` + `App.tsx`): role-grouped rows, short names plus test ids, visible sandbox-only notice, and a single `signOut()` that clears all identity-scoped state. 18 new tests; overlay and reduced-motion guards added. [ ] Real-device visual/safe-area/keyboard verification (blocked: no simulator or emulator in this sandbox).
 - [x] Establish repository workspace (`package.json`, `packages/core`, `apps/admin`, `apps/mobile`), `.env.example`, GitHub Actions CI (`.github/workflows/ci.yml`), and local test/typecheck/audit/build gates. [ ] Add persistent relational database schema & migration strategy when `DATABASE_URL` target is selected.
 - **Exit:** project boots, type/test/audit/build checks pass; persistent database migration strategy and owner brand sign-off remain before locking Gate 1.
 
@@ -48,6 +49,7 @@
 - [ ] Full role-based functional and integration testing with persistent DB and synthetic fixtures.
 - [ ] Security threat-model review, focused audit, remediation, privacy/data lifecycle review.
 - [ ] Accessibility and design review (mobile simulators/devices and admin browser), performance/network/offline testing, backup/restore drill.
+  - Partial evidence recorded Session 5: computed WCAG AA contrast for the identity chooser tokens, DOM-level rendered structure via a `react-dom/server` shim, and proven-failing regression guards. Pixel layout, real safe areas, keyboard traversal and screen readers remain **untested**.
 - [ ] Operational runbooks, monitoring/alerts, support process, vendor/staff training, incident response.
 - [ ] Pilot release with real contracted vendors and human-supervised operations; feature flags and rollback.
 - **Exit:** release criteria and safety/compliance sign-offs are met; unresolved risks documented and approved by owner.

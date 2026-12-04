@@ -1,8 +1,13 @@
 # CaterCube session handoff
 
-**Updated:** 2026-12-04 (UTC — Implementation Session 4)
+**Updated:** 2026-12-04 (UTC — Implementation Session 5)
 **Current branch:** `arena/93c462e8-catercube` (stay on the active branch named in Arena's system message; commit & push intended changes to `origin <active-branch>` at the end of every session per `AGENTS.md` and `D-010`; do not open/merge a PR unless requested).
-**State:** Monorepo foundation + server-authenticated sandbox vertical slice. Session 3 made the primary client journey reachable end-to-end (client request → vendor → operations → field → supervisor → `CLOSED`, full audit trail). **Session 4 added vendor-response tracking with an admin-only escalation queue, and made sandbox sign-in fail closed in production-looking deployments.** All work remains synthetic sandbox data: no providers, no real users, no approved commercial terms.
+**State:** Monorepo foundation + server-authenticated sandbox vertical slice. Session 3 made the primary client journey reachable end-to-end (client request → vendor → operations → field → supervisor → `CLOSED`, full audit trail). Session 4 added vendor-response tracking with an admin-only escalation queue, and made sandbox sign-in fail closed in production-looking deployments. **Session 5 polished the mobile sandbox identity chooser (role-grouped, compact, scan-friendly) and fixed a real session-hygiene defect where `Switch role` left the previous identity's banner and tab selection in state.** All work remains synthetic sandbox data: no providers, no real users, no approved commercial terms.
+
+**⚠ The owner's reference screenshot was NOT present in this workspace.** The right-edge floating
+controls were judged to be Android/Chrome system overlays from source inspection (the app has no
+`position:'absolute'`, `zIndex` or `elevation` anywhere). If they are actually app-owned, re-share the
+screenshot.
 
 ## Read first (mandatory)
 1. `AGENTS.md`
@@ -12,14 +17,30 @@
 ## Exact workspace map & verified commands
 - `packages/core` (`@catercube/core`): `src/types.ts`, `src/authz.ts` (deny-by-default authz + least-privilege projection; now projects `requestedAt` + `vendorResponseSla`), `src/booking.ts` (lifecycle/safety/equipment state machine), `src/safety.ts` (dietary-safety rule engine), `src/booking-request.ts` (`createBookingRequest`, `BOOKING_TERMS_VERSION`, now stamps `requestedAt`), **`src/sla.ts` (NEW: vendor-response SLA engine + escalation queue builder, clock-injected and pure)**, `src/pricing.ts`, `src/fixtures.ts`, tests in `src/core.test.ts` + `src/booking-request.test.ts` + **`src/sla.test.ts` (NEW, 18)** — 42 total.
 - `apps/admin` (`@catercube/admin`): Next.js 16.5.0 console. Pages `src/app/page.tsx`, `src/components/NewBookingRequest.tsx` (5-step client request form), **`src/components/EscalationQueue.tsx` (NEW: admin escalation panel with loading/empty/error/retry)**, `src/app/globals.css` (SLA + escalation styles, status never colour-only). Server: `src/lib/session.ts`, **`src/lib/auth-strategy.ts` (NEW: D-012 boundary + `sandboxAuthRefusalReason`)**, `src/lib/store.ts`, API routes `/api/v1/session`, `/api/v1/bookings` (GET + POST `create`/`preview_safety`), `/api/v1/bookings/[id]/actions`, `/api/v1/vendors/[id]/verify`, `/api/v1/sandbox/reset` (admin-only), **`/api/v1/escalations` (NEW, admin-only)**. Tests: `src/lib/admin-security.test.ts` (16) + `src/lib/ui/static-guards.test.ts` (11) — 27 total.
-- `apps/mobile` (`@catercube/mobile`): Expo app on local fixtures only. **Not yet connected to the API — blocked on `D-012`.**
+- `apps/mobile` (`@catercube/mobile`): Expo app on local fixtures only. **Not yet connected to the API — blocked on `D-012`.** Identity display logic lives in **`src/identities.ts` (NEW, Session 5)** with tests in `src/identities.test.ts` and session-hygiene guards in `src/signin-hygiene.test.ts`.
 - Run all verification gates from repo root:
   - `npm audit --audit-level=high` (currently `found 0 vulnerabilities`)
   - `npm run typecheck` (currently 0 errors)
-  - `npm test` (currently **70 passing: 42 core + 27 admin + 1 mobile**)
+  - `npm test` (currently **94 passing: 42 core + 33 admin + 19 mobile**)
   - `npm run build`
   - Preview server: `CATERCUBE_SESSION_SECRET='local-preview-sandbox-secret-32bytes-minimum!!' CATERCUBE_ALLOW_SANDBOX_AUTH=true npm run start -w @catercube/admin` (binds `0.0.0.0:3000`). **`CATERCUBE_ALLOW_SANDBOX_AUTH=true` is required for `next start`** — without it (and without `VERCEL_ENV=preview`) sandbox sign-in returns `403 SANDBOX_AUTH_DISABLED`. That refusal is the intended D-012 behaviour, not a bug.
   - Sign in as a client over HTTP: `curl -c /tmp/cj -X POST localhost:3000/api/v1/session -H 'Content-Type: application/json' -d '{"principalId":"demo_client_1"}'`
+
+## What Session 5 verified (do not redo)
+- **Identity chooser**: `apps/mobile/src/identities.ts` holds all display logic; `App.tsx` renders it.
+  Groups are ordered Host → Caterer → Field crew → Supervisor, and Admin is filtered out of mobile.
+- **`signOut()` is the only teardown path** and clears principal + tab + banner + error + quote counter.
+  A guard test fails if any of those resets are removed (verified by breaking it deliberately).
+- **Contrast, computed on real tokens**: 18.43 / 8.92 / 7.91 / 6.37 / 17.25 — all AA. The identity id
+  must NOT get `opacity: 0.75`; that composited to 4.16 when pressed and was removed.
+- **Overlay guard**: the suite fails if `position:'absolute'` / `zIndex` / `elevation` appears in the app.
+  This keeps the app from ever being the cause of obscured content.
+- **Motion guard**: the suite fails if `Animated`/`LayoutAnimation` appears, forcing a reduce-motion
+  decision rather than silently shipping ungoverned animation.
+- **Test counts**: 94 total (42 core + 33 admin + **19 mobile**, was 1).
+- **Not verified**: pixels, real safe areas, keyboard/focus traversal, TalkBack/VoiceOver, and any
+  Vercel/SSO browser behaviour. There is no simulator, emulator, Chromium, or `react-native-web` here.
+  Rendered evidence came from `react-dom/server` with a shim: it proves text and order, not layout.
 
 ## What Session 4 verified (do not redo)
 - **Vendor-response SLA** (`packages/core/src/sla.ts`): 120 min window / 30 min due-soon lead / 240 min breach grace as sandbox values. Boundaries are tested at 89 / 90 / 91 min elapsed (30 min remaining is DUE_SOON, 31 is ON_TRACK), at the deadline (OVERDUE, 0 remaining), and at 360 min (BREACHED). `UNKNOWN` covers missing/invalid `requestedAt` **and** misconfigured policy, and always sets `requiresOperationsAttention: true`.
@@ -34,7 +55,7 @@
 - `demo_client_1` has seeded allergies **Peanuts, Tree Nuts**; `demo_client_2` has **Shellfish, Peanuts**. Any request that omits them correctly requires `PREVIOUSLY_DECLARED_ALLERGEN_OMITTED` acknowledgement. Factor that into new tests rather than deleting the assertion.
 - Full loop on a client-created booking was executed over HTTP to `CLOSED` (11 audit events, 5 checkpoints).
 
-## Immediate next actions (Session 5)
+## Immediate next actions (Session 6)
 0. **Ask the owner the two pending decisions first (batched, one message):**
    - D-013: approve the vendor response window (120 min) and what CaterCube may do when it is missed. Until answered, keep the values sandbox-only and `isApprovedPolicy: false`.
    - D-012: approve bearer-token pilot sessions for mobile vs. keep mobile fixture-only until an India OTP provider is contracted.
