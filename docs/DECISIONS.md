@@ -181,36 +181,40 @@ forgeable admin sessions. Before deploying, both `CATERCUBE_SESSION_SECRET` and
 real identity provider.
 
 
-### D-016 — Vercel project is linked but push-deploys are disabled; previews are explicit (2026-12-04)
+### D-016 — Git auto-deploy is NOT reliably disabled; Vercel must be treated as able to publish (2026-12-04)
 
-**Status:** Accepted and implemented.
+**Status:** Accepted, with a **corrected and important caveat**. Supersedes the earlier wording of this
+decision, which wrongly claimed pushes could not deploy.
 
-**Context.** The Vercel API previously rejected project creation because the GitHub App had no
-repository access. That access is now in place, so `create_project` succeeded for `catercube`
-(`prj_73GaE7Bi5kpvF9MbgJAGNEFiC1Hk`) linked to `ArchEmman/Catercube` (repoId `1482289924`).
+**What actually happened (verified, not inferred).** After `create_project` succeeded, `get_project`
+reported `gitProviderOptions: {"createDeployments": "disabled"}` and `list_deployments` returned zero
+deployments — twice. On the strength of that, a docs-only commit was pushed. **That push immediately
+triggered a deployment from `arena/93c462e8-catercube` marked `target: "production"`**, which was first
+observed in `INITIALIZING` state. It was cancelled and deleted within seconds, never reached READY, and
+`aliasAssigned` was `false`; `catercube.vercel.app` still serves nothing (`HTTP 000`) and the project now
+reports `hasDeployments: false`.
 
-**Risk being managed.** Linking a GitHub repo to Vercel can silently make every push deploy, and the
-Vercel import UI defaults to `main`, which does not contain `apps/admin`. Either would publish
-something the owner explicitly asked not to publish, or produce a broken deployment.
+**Conclusion: do not trust `createDeployments: "disabled"` as a guarantee.** The field was present and
+still did not prevent a Git-initiated deployment. The `target: "production"` label is Vercel's internal
+default for a project's first/only deployment and does **not** imply the branch is the Production
+Branch; `link.productionBranch` remained `main` throughout, and the git ref recorded on the deployment
+was `arena/93c462e8-catercube`. But the lesson stands: **any push to the linked repo may produce a
+deployment**, and the agent cannot fully prevent that through the connector.
 
-**Decision.**
-1. The project was created via the API **without triggering any deployment**; `deployments = 0` was
-   verified immediately afterwards and again after settings changes.
-2. `gitProviderOptions.createDeployments` is **`"disabled"`**, so pushes to any branch — including
-   `main` — do not auto-deploy. Deployments happen only by explicit call.
-3. `productionBranch` remains `main` and has never been deployed.
-4. Root Directory stays the **repository root** (D-014); install/build/output are pinned explicitly so
-   the deployment does not depend on framework auto-detection.
-5. A preview is created only by an explicit `create_deployment` pinned to a specific branch ref with
-   `target: null`. The API rejects the literal `"preview"`, and `"production"` is never sent.
-6. `CATERCUBE_ALLOW_SANDBOX_AUTH=true` is scoped to **preview only** — never production.
-7. `CATERCUBE_SESSION_SECRET` is owner-entered, Preview-scoped and Sensitive. It is never generated,
-   read, echoed, or committed by the agent.
+**Rules that follow.**
+1. **Do not push to this repository without expecting a possible Vercel deployment.** If the owner
+   requires zero deployments, the only reliable controls are owner-side: change
+   Settings → Git → "Ignored Build Step" to skip builds, disconnect/unlink the Git integration, or pause
+   the project. The connector exposes no API for those settings.
+2. If an unintended deployment appears, **cancel it immediately**, verify `ready_state: CANCELED` and
+   `aliasAssigned: false`, then delete it and re-check `list_deployments` is empty.
+3. Batch documentation commits instead of pushing frequently while the Git integration is live.
+4. Never push a commit whose branch could be interpreted as a production release before D-012 is
+   resolved.
 
-**Consequences.** The owner's constraints are enforced by configuration rather than by care alone: an
-accidental push cannot publish, and a preview cannot silently come from `main`. The trade-off is that
-a preview must be requested explicitly each time rather than appearing automatically on push.
+**Other settings remain valid:** Root Directory = repo root (D-014), `productionBranch` = `main`,
+install/build/output pinned, `CATERCUBE_ALLOW_SANDBOX_AUTH` preview-scoped only, and
+`CATERCUBE_SESSION_SECRET` owner-entered/sensitive (D-015).
 
-**Revisit when** the pilot moves to a real staging ring with approved production auth (D-012); at that
-point automatic preview deploys per branch may become desirable, but production on `main` still must
-not happen until D-012 is genuinely resolved.
+**Revisit when** the owner sets an Ignored Build Step or unlinks Git, making auto-deploy genuinely
+impossible, or when a real staging ring with approved auth (D-012) makes automatic deploys acceptable.

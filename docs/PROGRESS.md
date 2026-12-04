@@ -69,8 +69,11 @@
     `You need admin or write access` rejection no longer occurs). Project `catercube`
     (`prj_73GaE7Bi5kpvF9MbgJAGNEFiC1Hk`) is linked to `ArchEmman/Catercube` with Production Branch
     `main` (unchanged), Root Directory = repo root, and pinned install/build/output commands.
-    `createDeployments` is **disabled**, so nothing auto-deploys, and **deployments = 0** — no
-    deployment has ever been produced from any branch. `CATERCUBE_ALLOW_SANDBOX_AUTH=true` is set for
+    `createDeployments` is reported as `disabled`, **but that did not hold**: a subsequent push
+    triggered a deployment from `arena/93c462e8-catercube`, which was cancelled and deleted while still
+    `INITIALIZING` (never READY, no alias assigned, `catercube.vercel.app` → `HTTP 000`). Deployments
+    are again **0** and `hasDeployments: false`. See D-016 — treat every push as potentially
+    deployable. `CATERCUBE_ALLOW_SANDBOX_AUTH=true` is set for
     Preview only; the owner still must add `CATERCUBE_SESSION_SECRET` (Preview, Sensitive, ≥32 random
     chars) before a preview can authenticate.
   - **D-012 production authentication** — remains a production-release blocker. A plan existing is

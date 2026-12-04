@@ -21,8 +21,17 @@ to have granted the Vercel GitHub App repository access.
 | Install Command | `npm ci --no-audit --no-fund` | |
 | Build Command | `npm run build -w @catercube/core && npm run build -w @catercube/admin` | |
 | Output Directory | `apps/admin/.next` | |
-| `gitProviderOptions.createDeployments` | `disabled` | pushes do **not** auto-deploy; every deploy is explicit |
-| Deployments | **0** | nothing has been published, from any branch |
+| `gitProviderOptions.createDeployments` | `disabled` | ⚠ **not a guarantee** — a push still triggered a deployment (see below) |
+| Deployments | **0** | an unintended one was cancelled + deleted before READY; nothing has ever served |
+
+> **⚠ Verified failure of the auto-deploy setting.** `createDeployments: "disabled"` was reported by
+> `get_project` and `list_deployments` was empty, yet a subsequent `git push` **immediately created a
+> deployment** from `arena/93c462e8-catercube`. It was observed in `INITIALIZING` with
+> `target: "production"` (Vercel's internal default for a project's first deployment — the branch was
+> **not** `main`; `link.productionBranch` stayed `main`). It was cancelled and deleted within seconds,
+> never reached READY, `aliasAssigned` was `false`, and `catercube.vercel.app` returns `HTTP 000`.
+> **Treat every push to this repo as potentially deployable.** The only reliable fences are owner-side:
+> Settings → Git → **Ignored Build Step**, unlink the Git integration, or pause the project.
 
 **Environment variables currently set:** `CATERCUBE_ALLOW_SANDBOX_AUTH=true`, type `plain`,
 target **preview only** (not production).
@@ -34,8 +43,8 @@ chat or commit it. Without it the deployment builds but sign-in returns HTTP 500
 the signature check refuses to fall back to the publicly committed development secret.
 
 ### Deploying the preview (explicit, never from `main`)
-The project does not auto-deploy, so a preview is created only by an explicit API call pinned to the
-branch and commit:
+Deployments may occur automatically on push (proven above), so an explicit API call is the *controlled*
+way to produce one, pinned to a branch and commit:
 
 ```
 create_deployment {
@@ -46,9 +55,11 @@ create_deployment {
 }
 ```
 
-Guards before deploying: confirm the branch SHA matches the reviewed commit (`ec7aeeb`), confirm
-`target` is not `production`, and confirm `CATERCUBE_SESSION_SECRET` is present in Preview scope.
-After deploying, verify the deployment's `target` is `null`/`preview` before sharing the URL.
+Guards before deploying: confirm the branch SHA matches the reviewed commit, confirm `target` is not
+`production`, and confirm `CATERCUBE_SESSION_SECRET` is present in Preview scope. After deploying,
+verify the deployment's git ref is the intended branch before sharing the URL. Note that Vercel may
+label a project's first deployment `target: "production"` even for a non-production branch; judge by
+`gitSource.ref` and `link.productionBranch`, not the label alone.
 
 ### ⚠ Correction to earlier guidance: Root Directory must be the REPOSITORY ROOT
 Sessions 3 and 4 previously said "Root Directory `apps/admin`". **That configuration cannot work** and

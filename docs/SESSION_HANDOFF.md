@@ -56,8 +56,11 @@
   - **Root Directory = repository root** (`rootDirectory: null`) — `apps/admin` would fail (D-014);
   - install `npm ci --no-audit --no-fund`, build
     `npm run build -w @catercube/core && npm run build -w @catercube/admin`, output `apps/admin/.next`;
-  - `gitProviderOptions.createDeployments = "disabled"` → **pushes never auto-deploy**;
-  - **deployments = 0** — nothing published from any branch.
+  - `gitProviderOptions.createDeployments = "disabled"` — ⚠ **this did NOT prevent a deployment**.
+    A push immediately created one from `arena/93c462e8-catercube`; it was cancelled and deleted while
+    still `INITIALIZING`, so it never served traffic (`aliasAssigned: false`,
+    `catercube.vercel.app` → `HTTP 000`, project reports `hasDeployments: false`).
+  - **Treat every `git push` to this repo as potentially deploying.** See D-016.
 - **Owner action still required:** add `CATERCUBE_SESSION_SECRET` in Vercel (Preview scope, type
   Sensitive, freshly generated ≥32 chars). Never paste it in chat or commit it. Without it sign-in
   returns 500 by design (D-015).
