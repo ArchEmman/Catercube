@@ -3,8 +3,13 @@ import {
   assignOperationsTeam,
   confirmFieldSafetyBriefRead,
   createBookingRequest,
+  createDepositIntent,
+  createRefundIntent,
+  createSyntheticSandboxProvider,
   createInitialDemoBookings,
   DEMO_VENDORS,
+  applySandboxPaymentEvent,
+  PAYMENT_SIMULATION_NOTICE,
   buildEscalationQueue,
   evaluateDietarySafety,
   normalizeAllergenInput,
@@ -22,6 +27,8 @@ import {
   type QuoteConfig,
   type SafetyFlag,
   type ScopedBookingView,
+  type PaymentIntentRecord,
+  type SandboxPaymentEvent,
   type VendorCatalogRecord,
   type VendorResponseEscalation,
   type VendorResponsePolicy,
@@ -37,6 +44,8 @@ interface SandboxState {
   clientDeclaredAllergens: Map<string, readonly string[]>;
   /** clientId -> recent submission timestamps (ms) for sandbox abuse throttling. */
   submissionTimestamps: Map<string, number[]>;
+  /** bookingId -> payment intents (deposit/refund) for the sandbox payment engine. */
+  paymentIntents: Map<string, PaymentIntentRecord[]>;
   bookingSequence: number;
 }
 
@@ -69,6 +78,7 @@ function createFreshState(): SandboxState {
     requestKeys: new Map(),
     clientDeclaredAllergens,
     submissionTimestamps: new Map(),
+    paymentIntents: new Map(),
     bookingSequence: 1000
   };
 }
@@ -398,6 +408,142 @@ export function executeBookingCommand(
     ok: true,
     statusHttp: 200,
     booking: projected
+  };
+}
+
+/**
+ * Read payment intents for one booking, scoped to the principal.
+ *
+ * Returns `null` when the caller cannot see the booking at all (so a wrong id and a forbidden id are
+ * indistinguishable to a prober), and an empty list when they can see it but no payment exists yet.
+ */
+export function listPaymentIntentsForPrincipal(
+  bookingId: string,
+  principal: Principal
+): { ok: boolean; statusHttp: number; error?: string; intents?: readonly PaymentIntentRecord[] } {
+  const state = getState();
+  const booking = state.bookings.get(bookingId);
+  if (!booking) {
+    return { ok: false, statusHttp: 404, error: `Booking ${bookingId} not found.` };
+  }
+  const projected = projectBookingForPrincipal(principal, booking);
+  if (!projected) {
+    return { ok: false, statusHttp: 404, error: `Booking ${bookingId} not found.` };
+  }
+  return { ok: true, statusHttp: 200, intents: state.paymentIntents.get(bookingId) ?? [] };
+}
+
+/**
+ * Sandbox-only payment command. Wraps the core payment engine so route handlers stay thin.
+ *
+ * This never contacts a payment provider: the provider is the synthetic in-process double, amounts come
+ * from the booking's quote snapshot, and every result is branded `isSimulation`. Live capture, provider
+ * selection, fees, settlement and refund policy are open owner decisions (D-006, D-007).
+ */
+export type PaymentCommandPayload =
+  | {
+      command: 'initiate_deposit';
+      /** Only used to DETECT tampering; the server value always wins or the call is rejected. */
+      claimedAmountPaise?: number;
+      claimedCurrency?: string;
+    }
+  | { command: 'initiate_refund'; note?: string }
+  | { command: 'apply_event'; event: SandboxPaymentEvent };
+
+export interface PaymentCommandOutcome {
+  ok: boolean;
+  statusHttp: number;
+  error?: string;
+  booking?: ScopedBookingView;
+  intent?: PaymentIntentRecord;
+  outcome?: string;
+  simulationNotice?: string;
+}
+
+export function executePaymentCommand(
+  bookingId: string,
+  principal: Principal,
+  payload: PaymentCommandPayload,
+  nowIso: string = new Date().toISOString()
+): PaymentCommandOutcome {
+  const state = getState();
+  const existing = state.bookings.get(bookingId);
+  if (!existing) {
+    return { ok: false, statusHttp: 404, error: `Booking ${bookingId} not found.` };
+  }
+
+  const intents = state.paymentIntents.get(bookingId) ?? [];
+  const provider = createSyntheticSandboxProvider();
+
+  if (payload.command === 'apply_event') {
+    // Events arrive against a known intent; an unknown intent is rejected, never auto-created.
+    const target = intents.find((i) => i.id === payload.event.paymentIntentId);
+    if (!target) {
+      return {
+        ok: false,
+        statusHttp: 404,
+        error: `Unknown payment intent ${payload.event.paymentIntentId} for booking ${bookingId}.`
+      };
+    }
+    const applied = applySandboxPaymentEvent(existing, target, payload.event, nowIso);
+    if (!applied.ok) {
+      return {
+        ok: false,
+        statusHttp: 422,
+        error: applied.error ?? 'Payment event rejected.',
+        simulationNotice: PAYMENT_SIMULATION_NOTICE
+      };
+    }
+    const updatedIntents = intents.map((i) => (i.id === applied.intent?.id ? (applied.intent as PaymentIntentRecord) : i));
+    state.paymentIntents.set(bookingId, updatedIntents);
+    if (applied.booking) state.bookings.set(bookingId, applied.booking);
+
+    const projected = projectBookingForPrincipal(principal, applied.booking ?? existing);
+    if (!projected) return { ok: false, statusHttp: 403, error: 'Denied: cannot read updated booking.' };
+    return {
+      ok: true,
+      statusHttp: 200,
+      booking: projected,
+      ...(applied.intent ? { intent: applied.intent } : {}),
+      outcome: applied.outcome,
+      simulationNotice: PAYMENT_SIMULATION_NOTICE
+    };
+  }
+
+  const result =
+    payload.command === 'initiate_deposit'
+      ? createDepositIntent({
+          booking: existing,
+          actor: principal,
+          nowIso,
+          existingIntents: intents,
+          provider,
+          ...(payload.claimedAmountPaise === undefined ? {} : { claimedAmountPaise: payload.claimedAmountPaise }),
+          ...(payload.claimedCurrency === undefined ? {} : { claimedCurrency: payload.claimedCurrency })
+        })
+      : createRefundIntent({ booking: existing, actor: principal, nowIso, existingIntents: intents, provider });
+
+  if (!result.ok || !result.value) {
+    const isForbidden = (result.error ?? '').startsWith('Denied:');
+    return {
+      ok: false,
+      statusHttp: isForbidden ? 403 : 422,
+      error: result.error ?? 'Payment command rejected.',
+      simulationNotice: PAYMENT_SIMULATION_NOTICE
+    };
+  }
+
+  const alreadyKnown = intents.some((i) => i.id === result.value?.id);
+  if (!alreadyKnown) state.paymentIntents.set(bookingId, [...intents, result.value]);
+
+  const projected = projectBookingForPrincipal(principal, existing);
+  if (!projected) return { ok: false, statusHttp: 403, error: 'Denied: cannot read booking.' };
+  return {
+    ok: true,
+    statusHttp: 200,
+    booking: projected,
+    intent: result.value,
+    simulationNotice: PAYMENT_SIMULATION_NOTICE
   };
 }
 

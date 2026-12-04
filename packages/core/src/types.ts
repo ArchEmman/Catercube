@@ -21,11 +21,24 @@ export type BookingStatus =
   | 'CLOSED'
   | 'CANCELLED';
 
+/**
+ * Payment lifecycle for the sandbox.
+ *
+ * Every value is suffixed `_SANDBOX` on purpose: a payment state that can be mistaken for a real
+ * capture is a safety problem, not a naming preference. `D-006` (fees/tax/refund terms) and `D-007`
+ * (provider) are unresolved, so this models the *mechanics* of a deposit and refund without claiming
+ * any approved commercial terms.
+ *
+ * Note `REFUNDED_SANDBOX` and `DEPOSIT_FAILED_SANDBOX` were added in Session 6 by extending this
+ * union; no existing value was renamed, so fixtures and records stay valid.
+ */
 export type PaymentStatus =
   | 'QUOTE_ONLY_SANDBOX'
   | 'DEPOSIT_PENDING_SANDBOX'
   | 'DEPOSIT_RECORDED_SANDBOX'
-  | 'REFUND_PENDING_SANDBOX';
+  | 'DEPOSIT_FAILED_SANDBOX'
+  | 'REFUND_PENDING_SANDBOX'
+  | 'REFUNDED_SANDBOX';
 
 export type VendorVerificationStatus =
   | 'UNVERIFIED_DRAFT'
@@ -320,4 +333,84 @@ export interface VendorResponseEscalation {
   hasDeclaredAllergy: boolean;
   summary: string;
   nextAction: string;
+}
+
+/* ------------------------------------------------------------------------------------------------
+ * Payment records (sandbox only)
+ *
+ * Deliberately small and append-only. There is no card data anywhere in these types, and no field
+ * that could hold a real payment credential: the sandbox provider reference is an opaque synthetic
+ * string, never a token that could be used against a live provider.
+ * ---------------------------------------------------------------------------------------------- */
+
+/** Deposit first, refund second. Refunds without a recorded deposit are invalid. */
+export type PaymentPurpose = 'DEPOSIT' | 'REFUND';
+
+/**
+ * Provider-side event types a real webhook would deliver.
+ *
+ * Only the minimum needed to model pending → settled/failed → refunded. Real providers (Razorpay,
+ * Cashfree, PayU, PhonePe) each use their own vocabulary; mapping to this set is exactly the adapter
+ * work `D-007` will require, and is **not** done here.
+ */
+export type SandboxPaymentEventType =
+  | 'payment.authorized'
+  | 'payment.captured'
+  | 'payment.failed'
+  | 'refund.processed'
+  | 'refund.failed';
+
+/**
+ * A single provider event, as it would arrive on a webhook endpoint.
+ *
+ * `amountPaise` and `currency` are mandatory and are checked against the order: a webhook that
+ * reports a different amount than the server recorded must never be applied, because accepting it
+ * would mean settling an order for an amount the system never authorised.
+ */
+export interface SandboxPaymentEvent {
+  /** Provider event id — the dedupe key for replay protection. */
+  providerEventId: string;
+  /** Which booking this event claims to concern. */
+  bookingId: string;
+  /** The server-issued intent this event is about. */
+  paymentIntentId: string;
+  type: SandboxPaymentEventType;
+  amountPaise: number;
+  currency: string;
+  /** Provider-side occurrence time; used for out-of-order detection. */
+  occurredAtIso: string;
+  /** Opaque synthetic provider reference. Never a live token. */
+  providerReference: string;
+}
+
+/** Lifecycle of one intent. `FAILED` and `REFUNDED` are terminal. */
+export type PaymentIntentStatus =
+  | 'CREATED'
+  | 'PENDING'
+  | 'SUCCEEDED'
+  | 'FAILED'
+  | 'REFUNDED';
+
+export interface PaymentIntentRecord {
+  id: string;
+  bookingId: string;
+  purpose: PaymentPurpose;
+  /** Server-computed amount; never taken from the client request. */
+  amountPaise: number;
+  currency: 'INR';
+  status: PaymentIntentStatus;
+  /** Idempotency key so a retried create cannot open a second intent. */
+  idempotencyKey: string;
+  createdAtIso: string;
+  updatedAtIso: string;
+  /**
+   * Applied event ids, in order. Presence here is what makes replay and duplicate delivery safe.
+   */
+  appliedEventIds: readonly string[];
+  /** Timestamp of the last applied event, for out-of-order detection. */
+  lastEventAtIso?: string;
+  /** Opaque synthetic provider reference for the intent, never a live credential. */
+  providerReference?: string;
+  /** Populated when status is FAILED, for retry UI. */
+  failureReason?: string;
 }

@@ -78,3 +78,35 @@ closed) are untouched by this session. No authentication semantics were relaxed.
 
 **Not verified in this session:** safe areas, keyboard/focus traversal and screen-reader behaviour on a
 real device; no simulator, emulator or browser is available in this sandbox.
+
+## Session 6 — sandbox payment engine (reviewed; new money-shaped surface, no money can move)
+
+**New trust boundary.** `GET/POST /api/v1/bookings/[id]/payments` is the first endpoint that *accepts*
+money-shaped input (an amount, a currency, and a provider event). It is the closest thing in this
+codebase to a webhook, so it was attacked deliberately rather than assumed safe.
+
+| Threat | Control | Evidence |
+| --- | --- | --- |
+| Client pays a lower amount than quoted (price tampering) | Amount is read only from `booking.quoteSnapshot.depositDuePaise`; a caller-claimed amount is used **only** to detect tampering, then rejected. | Live: `422 Amount mismatch: … deposit is 1283250 paise but 1 was claimed` |
+| Client switches currency | Same pattern; claimed currency compared to the snapshot. | Live: `422 Currency mismatch: booking is INR but USD was claimed` |
+| Forged/cross-order provider event | Binding checked **before** mutation: `bookingId`, `paymentIntentId`, `amountPaise`, `currency` must all match the server intent. | 32 core tests + live `422` on wrong amount/booking |
+| Replayed webhook double-counts money | Applied event ids recorded per intent; redelivery returns `duplicate_ignored` and does not mutate. | Live: replay → `duplicate_ignored`, one applied id |
+| Out-of-order / late event overwrites settled state | `occurredAtIso` compared to the last applied event; older events return `stale_ignored`. Terminal states are not reopened. | Live: older `payment.captured` → `stale_ignored` |
+| Client refunds their own deposit | `payment:refund` is admin-only. | Live: `403 Denied: only internal operations may initiate a refund.` |
+| Failed refund silently reads as refunded | A `refund.failed` maps back to `DEPOSIT_RECORDED_SANDBOX`; only `refund.processed` reaches `REFUNDED_SANDBOX`. | Live: `refund.failed` → booking stays `DEPOSIT_RECORDED_SANDBOX` |
+| Double deposit on one booking | Refused when the deposit is already recorded, pending refund, or refunded. | 2 tests, guard proven to fail when removed |
+| Cross-tenant reconnaissance | `GET` returns an identical **404 with no payload** for "not yours" and "does not exist". | 13 admin tests, leak-test proven to fail when the projection check is removed |
+| Malformed / hostile JSON | Strict hand-written parser; unknown shapes are `400`, never coerced. | Live: 4 body shapes → all `400` |
+| Simulated result mistaken for a real payment | Every result extends `SimulationBrand` (`isSimulation: true` + `PAYMENT_SIMULATION_NOTICE`); the route echoes both; audit actor is `payment_provider_sandbox`, note "No money moved." | Type-enforced + live response body |
+| Stored XSS / injection via event strings | Event ids and references are length-capped (`slice(0, 200)`) and only ever used as opaque strings; no HTML rendering path exists. | Code review |
+| Indexing / caching of payment data | `X-Robots-Tag: noindex` from `next.config.ts`; `Cache-Control: no-store` on every payment response. | Live header check |
+| SSRF / outbound call | **No outbound request exists.** The provider is an in-process double; the engine has no `fetch`, no SDK, no URL. | Code review + grep |
+
+**Deliberately not present (and why):** no provider credentials, no webhook signature verification
+(impossible without a chosen provider — `D-007`), no real capture, no payout, no escrow interaction,
+no card data or PAN storage (nothing in the code path accepts card data at all).
+
+**Residual risk to record, not fix here:** the sandbox store is `globalThis` in-memory state, so
+payment intents vanish on restart and are per-process. That is acceptable for a synthetic preview and
+**unacceptable for a live payment**; it is one more reason `R-002` blocks live money until a real
+store and the owner's `D-006`/`D-007` decisions exist.

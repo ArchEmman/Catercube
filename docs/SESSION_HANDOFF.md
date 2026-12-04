@@ -1,8 +1,8 @@
 # CaterCube session handoff
 
-**Updated:** 2026-12-04 (UTC — Implementation Session 5)
+**Updated:** 2026-12-04 (UTC — Implementation Session 6)
 **Current branch:** `arena/93c462e8-catercube` (stay on the active branch named in Arena's system message; commit & push intended changes to `origin <active-branch>` at the end of every session per `AGENTS.md` and `D-010`; do not open/merge a PR unless requested).
-**State:** Monorepo foundation + server-authenticated sandbox vertical slice. Session 3 made the primary client journey reachable end-to-end (client request → vendor → operations → field → supervisor → `CLOSED`, full audit trail). Session 4 added vendor-response tracking with an admin-only escalation queue, and made sandbox sign-in fail closed in production-looking deployments. **Session 5 polished the mobile sandbox identity chooser (role-grouped, compact, scan-friendly) and fixed a real session-hygiene defect where `Switch role` left the previous identity's banner and tab selection in state.** All work remains synthetic sandbox data: no providers, no real users, no approved commercial terms.
+**State:** Monorepo foundation + server-authenticated sandbox vertical slice. Session 3 made the primary client journey reachable end-to-end (client request → vendor → operations → field → supervisor → `CLOSED`, full audit trail). Session 4 added vendor-response tracking with an admin-only escalation queue, and made sandbox sign-in fail closed in production-looking deployments. **Session 5 polished the mobile sandbox identity chooser and fixed a session-hygiene defect.** **Session 6 added the first payment slice: a sandbox-only payment engine (deposit + refund state machine, server-side order/amount/currency binding, idempotent intent creation, duplicate/stale/out-of-order event handling) behind a provider port whose only implementation is a synthetic in-process double, exposed at `GET/POST /api/v1/bookings/[id]/payments`.** **No provider was selected, no credentials exist, no network call is made, and no money can move.** India provider/fee/settlement/tax options were researched and recorded for the owner to decide (`docs/PAYMENT_PROVIDER_RESEARCH.md`, `D-019`); `D-005`/`D-006`/`D-007` remain **open**. All work remains synthetic sandbox data: no real users, no approved commercial terms.
 
 **⚠ The owner's reference screenshot was NOT present in this workspace.** The right-edge floating
 controls were judged to be Android/Chrome system overlays from source inspection (the app has no
@@ -15,16 +15,45 @@ screenshot.
 3. `docs/skills/README.md` plus `product-and-session-workflow.md`, `security-and-privacy.md`, and relevant UI skills before editing code.
 
 ## Exact workspace map & verified commands
-- `packages/core` (`@catercube/core`): `src/types.ts`, `src/authz.ts` (deny-by-default authz + least-privilege projection; now projects `requestedAt` + `vendorResponseSla`), `src/booking.ts` (lifecycle/safety/equipment state machine), `src/safety.ts` (dietary-safety rule engine), `src/booking-request.ts` (`createBookingRequest`, `BOOKING_TERMS_VERSION`, now stamps `requestedAt`), **`src/sla.ts` (NEW: vendor-response SLA engine + escalation queue builder, clock-injected and pure)**, `src/pricing.ts`, `src/fixtures.ts`, tests in `src/core.test.ts` + `src/booking-request.test.ts` + **`src/sla.test.ts` (NEW, 18)** — 42 total.
-- `apps/admin` (`@catercube/admin`): Next.js 16.5.0 console. Pages `src/app/page.tsx`, `src/components/NewBookingRequest.tsx` (5-step client request form), **`src/components/EscalationQueue.tsx` (NEW: admin escalation panel with loading/empty/error/retry)**, `src/app/globals.css` (SLA + escalation styles, status never colour-only). Server: `src/lib/session.ts`, **`src/lib/auth-strategy.ts` (NEW: D-012 boundary + `sandboxAuthRefusalReason`)**, `src/lib/store.ts`, API routes `/api/v1/session`, `/api/v1/bookings` (GET + POST `create`/`preview_safety`), `/api/v1/bookings/[id]/actions`, `/api/v1/vendors/[id]/verify`, `/api/v1/sandbox/reset` (admin-only), **`/api/v1/escalations` (NEW, admin-only)**. Tests: `src/lib/admin-security.test.ts` (16) + `src/lib/ui/static-guards.test.ts` (11) — 27 total.
+- `packages/core` (`@catercube/core`): `src/types.ts`, `src/authz.ts` (deny-by-default authz + least-privilege projection; now projects `requestedAt` + `vendorResponseSla`), `src/booking.ts` (lifecycle/safety/equipment state machine), `src/safety.ts` (dietary-safety rule engine), `src/booking-request.ts` (`createBookingRequest`, `BOOKING_TERMS_VERSION`, now stamps `requestedAt`), **`src/sla.ts` (NEW: vendor-response SLA engine + escalation queue builder, clock-injected and pure)**, `src/pricing.ts`, `src/fixtures.ts`, **`src/payments.ts` (NEW: `SandboxPaymentProvider` port, `createSyntheticSandboxProvider`, `createDepositIntent`, `createRefundIntent`, `applySandboxPaymentEvent`, `authorizePaymentAction`, `PAYMENT_SIMULATION_NOTICE`)**, tests in `src/core.test.ts` + `src/booking-request.test.ts` + `src/sla.test.ts` + **`src/payments.test.ts` (NEW, 32)** — **77 total**.
+- `apps/admin` (`@catercube/admin`): Next.js 16.5.0 console. Pages `src/app/page.tsx`, `src/components/NewBookingRequest.tsx` (5-step client request form), **`src/components/EscalationQueue.tsx` (NEW: admin escalation panel with loading/empty/error/retry)**, `src/app/globals.css` (SLA + escalation styles, status never colour-only). Server: `src/lib/session.ts`, **`src/lib/auth-strategy.ts` (NEW: D-012 boundary + `sandboxAuthRefusalReason`)**, `src/lib/store.ts`, API routes `/api/v1/session`, `/api/v1/bookings` (GET + POST `create`/`preview_safety`), `/api/v1/bookings/[id]/actions`, `/api/v1/vendors/[id]/verify`, `/api/v1/sandbox/reset` (admin-only), `/api/v1/escalations` (admin-only), **`/api/v1/bookings/[id]/payments` (NEW, Session 6: authenticated, scoped, `no-store`, simulation-branded)**. Tests: `src/lib/admin-security.test.ts` (16) + `src/lib/ui/static-guards.test.ts` (11) + **`src/lib/payments-store.test.ts` (NEW, 13)** — **46 total**.
 - `apps/mobile` (`@catercube/mobile`): Expo app on local fixtures only. **Not yet connected to the API — blocked on `D-012`.** Identity display logic lives in **`src/identities.ts` (NEW, Session 5)** with tests in `src/identities.test.ts` and session-hygiene guards in `src/signin-hygiene.test.ts`.
 - Run all verification gates from repo root:
   - `npm audit --audit-level=high` (currently `found 0 vulnerabilities`)
   - `npm run typecheck` (currently 0 errors)
-  - `npm test` (currently **94 passing: 42 core + 33 admin + 19 mobile**)
+  - `npm test` (currently **142 passing: 77 core + 46 admin + 19 mobile**)
   - `npm run build`
   - Preview server: `CATERCUBE_SESSION_SECRET='local-preview-sandbox-secret-32bytes-minimum!!' CATERCUBE_ALLOW_SANDBOX_AUTH=true npm run start -w @catercube/admin` (binds `0.0.0.0:3000`). **`CATERCUBE_ALLOW_SANDBOX_AUTH=true` is required for `next start`** — without it (and without `VERCEL_ENV=preview`) sandbox sign-in returns `403 SANDBOX_AUTH_DISABLED`. That refusal is the intended D-012 behaviour, not a bug.
   - Sign in as a client over HTTP: `curl -c /tmp/cj -X POST localhost:3000/api/v1/session -H 'Content-Type: application/json' -d '{"principalId":"demo_client_1"}'`
+
+## What Session 6 verified (do not redo)
+- **Payment engine invariants** (`packages/core/src/payments.ts`, 32 tests): amount always comes from
+  `booking.quoteSnapshot.depositDuePaise`, never the caller; a claimed mismatch is rejected
+  (`Amount mismatch` / `Currency mismatch`) rather than silently charged. Event order is
+  **binding → duplicate → stale → terminal**, then mutation. Duplicate delivery →
+  `duplicate_ignored`; older `occurredAtIso` → `stale_ignored`; a settled deposit is not reopened by a
+  later `payment.failed`. A **failed refund** returns the booking to `DEPOSIT_RECORDED_SANDBOX`, never
+  `REFUNDED_SANDBOX`. A booking with a recorded/pending-refund/refunded deposit cannot be charged a
+  second deposit.
+- **Guards proven to fail, then restored** — do not delete these tests as "redundant": removing the
+  amount-binding check, the duplicate guard, the ownership authz, or the double-deposit guard each made
+  the suite fail (1–2 failures each), and each break was reverted and re-run green.
+- **Authorization**: `payment:initiate_deposit` is owner-only (client), `payment:refund` is admin-only,
+  `payment:read` is scoped. Cross-tenant attempts return 403 on POST and **404 with no payload** on GET,
+  so "not yours" and "does not exist" are indistinguishable to a prober.
+- **HTTP route** `GET/POST /api/v1/bookings/[id]/payments`: 401 unauthenticated, 400 on four malformed
+  body shapes (strict parser, no coercion), 404 for an unknown intent, `X-Robots-Tag: noindex` present,
+  `Cache-Control: no-store`.
+- **Live proof executed** against a real `next start` (server since stopped): deposit at the server
+  amount, replayed create returning the same intent id, capture → `applied` +
+  `DEPOSIT_RECORDED_SANDBOX`, replay → `duplicate_ignored`, older event → `stale_ignored`, admin refund
+  intent, `refund.failed` leaving the deposit recorded.
+- **Test counts**: **142 total (77 core + 46 admin + 19 mobile)**.
+- **Not verified / not claimed**: no provider was contacted, no card data exists, no capture,
+  settlement or payout happened. No UI was changed this session, so no pixel/device review applies;
+  the Session 5 chooser's pixel/device review remains **unverified**.
+- **Open**: `D-005`, `D-006`, `D-007` (see `docs/PAYMENT_PROVIDER_RESEARCH.md` — including the conflicts
+  between sources on T+1 vs T+2, 1.95% vs 2%, and TDS 1% vs 0.1%), `D-012`.
 
 ## What Session 5 verified (do not redo)
 - **Identity chooser**: `apps/mobile/src/identities.ts` holds all display logic; `App.tsx` renders it.
@@ -55,7 +84,7 @@ screenshot.
 - `demo_client_1` has seeded allergies **Peanuts, Tree Nuts**; `demo_client_2` has **Shellfish, Peanuts**. Any request that omits them correctly requires `PREVIOUSLY_DECLARED_ALLERGEN_OMITTED` acknowledgement. Factor that into new tests rather than deleting the assertion.
 - Full loop on a client-created booking was executed over HTTP to `CLOSED` (11 audit events, 5 checkpoints).
 
-## Immediate next actions (Session 6)
+## Immediate next actions (Session 7)
 0. **Ask the owner the two pending decisions first (batched, one message):**
    - D-013: approve the vendor response window (120 min) and what CaterCube may do when it is missed. Until answered, keep the values sandbox-only and `isApprovedPolicy: false`.
    - D-012: approve bearer-token pilot sessions for mobile vs. keep mobile fixture-only until an India OTP provider is contracted.
@@ -63,7 +92,12 @@ screenshot.
    - Ask one batched question: approve bearer-token pilot sessions (`/api/v1/auth/*`, short TTL, `expo-secure-store`) vs. keep mobile fixture-only until an India OTP provider is contracted (`D-007`).
    - If approved: add the token endpoint + tests, then wire `apps/mobile` with explicit offline/retry/expired-session states. Do not reuse the browser cookie.
 2. **If the owner has not answered `D-012`, continue unblocked Gate 3 work instead:**
-   - Payment provider sandbox adapter (`PaymentProvider` port), payment/refund state machine, signed webhook verification, idempotency — no production capture.
+   - ~~Payment provider sandbox adapter~~ — **done in Session 6** (`D-019`). Do not rebuild it.
+   - **Payment UI**: there is currently **no UI** for the payment endpoint — it is API-only and proven by
+     tests + live HTTP. A client-facing deposit button needs an honest "sandbox simulation, no money
+     moves" state and must not look like a real checkout. Ask the owner before building it.
+   - **Do not** implement a real provider adapter or a "signed webhook" endpoint until `D-007` is
+     approved — signature verification cannot be written against a provider that has not been chosen.
    - Cancellation path using the existing `booking:cancel` authorization, with an explicit "policy not yet approved" notice instead of inventing refund rules.
    - Invoice/tax approach once `D-001`/`D-006` are answered.
 3. **When `DATABASE_URL` is provisioned:** replace the `globalThis` sandbox state in `apps/admin/src/lib/store.ts` with a repository interface (the store boundary is already narrow: `createClientBookingRequest`, `previewBookingSafety`, `executeBookingCommand`, `listScoped*`, `updateVendorVerificationByAdmin`, `resetSandboxState`). Keep the in-memory implementation as the test double.

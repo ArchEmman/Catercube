@@ -33,7 +33,11 @@
 - [x] Client event booking submission API & form (date/venue, menu customization, structured allergy + free-text ambiguity detection, immutable quote snapshot, terms acceptance). **Session 3**, see `docs/SESSION_PLAN_S3.md`.
 - [x] Vendor accept/reject and mandatory allergy acknowledgment invariant (`acknowledgeVendorAllergyBrief` + `transitionBookingStatus` server guard).
 - [x] Vendor response window + operations escalation queue (`packages/core/src/sla.ts`, `GET /api/v1/escalations`, admin-only `EscalationQueue` panel). Sandbox window values only — **not** an approved commercial promise (D-005, D-006). [ ] Owner approves response window + consequence policy (currently sandbox-only; no refund/penalty/credit terms exist).
-- [ ] Payment provider sandbox adapter (`PaymentProvider` port), payment/refund state machine, signed webhook verification & idempotency; no production capture until approved.
+- [x] Sandbox payment engine: `SandboxPaymentProvider` port with a synthetic double, deposit/refund state machine, server-side order/amount/currency binding, idempotent intent creation, duplicate/stale/out-of-order event handling, `GET/POST /api/v1/bookings/[id]/payments`. **Session 6**, `D-019`, `docs/PAYMENT_PROVIDER_RESEARCH.md`. No provider SDK, no credentials, no network call, no production capture.
+- [ ] Real provider adapter + **signature-verified** webhook endpoint. Deliberately not built: the port is in place, but implementing it requires an approved provider (`D-007`). Signature verification is unreachable work until then.
+- [ ] Owner selects India payment provider and payout/settlement model (`D-007`); options and source conflicts recorded in `docs/PAYMENT_PROVIDER_RESEARCH.md`.
+- [ ] Owner + CA resolve seller-vs-facilitator structure and TCS/TDS position — blocks `D-006` and any live money.
+- [ ] Approved fee/deposit/tax/refund/cancellation terms encoded as configuration (`D-006`); current values remain labelled illustrative sandbox figures.
 - [ ] Invoice/tax approach as approved for launch jurisdiction (`D-001`, `D-006`).
 - [ ] Cancellation/refund/support processes implemented and tested against approved policies.
 

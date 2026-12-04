@@ -5,4 +5,5 @@ export * from './booking-request.js';
 export * from './pricing.js';
 export * from './safety.js';
 export * from './sla.js';
+export * from './payments.js';
 export * from './fixtures.js';

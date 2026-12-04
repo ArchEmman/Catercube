@@ -347,3 +347,44 @@ new UI library, no new brand tokens.
 
 **Revisit when** real device testing is possible (safe areas, keyboard, TalkBack/VoiceOver), or when
 `D-012` is resolved and the chooser is replaced by a genuine sign-in screen.
+
+### D-019 — Payments stay behind a sandbox-only provider port; no provider is chosen (2026-12-04)
+- **Status:** Engineering decision made this session. Commercial/provider decisions **remain open**
+  (`D-005`, `D-006`, `D-007`). Not owner-approved; revisit before any live money moves.
+- **Context:** The payment slice needed to bind payment state to the correct order/amount/currency,
+  survive duplicate and out-of-order events, and prove refund and unauthorized-access paths — without
+  selecting an India provider, encoding unapproved rates, or touching live money.
+- **Decision:**
+  1. **Port + synthetic double, not an SDK.** `packages/core/src/payments.ts` defines a
+     `SandboxPaymentProvider` port whose only implementation is
+     `createSyntheticSandboxProvider()`, flagged `isSandboxOnly: true`. Any provider whose
+     `isSandboxOnly` is not `true` is refused at the engine boundary. No vendor SDK, no API key, no
+     network call, no credential of any kind exists in this build.
+  2. **Server value wins or the call fails.** The payable amount is always read from
+     `booking.quoteSnapshot.depositDuePaise`; a caller-supplied amount/currency is used **only to
+     detect tampering**. A mismatch is rejected loudly (`Amount mismatch` / `Currency mismatch`)
+     rather than silently charging the server figure.
+  3. **Binding is checked before anything is mutated.** An event is applied only if its
+     `bookingId`, `paymentIntentId`, `amountPaise` and `currency` all match the server-recorded intent.
+     Order of checks: binding → duplicate (by provider event id) → stale (older `occurredAtIso`) →
+     terminal state.
+  4. **Idempotency at both levels.** Intent creation is keyed `payment:{bookingId}:{purpose}`, so a
+     retried create returns the original intent. Event application records applied event ids, so a
+     redelivered webhook returns `duplicate_ignored` and the money is not counted twice.
+  5. **Two new statuses, no renames.** `DEPOSIT_FAILED_SANDBOX` and `REFUNDED_SANDBOX` were added to
+     `PaymentStatus`. The four existing values are unchanged, so no existing consumer breaks.
+  6. **A refused refund never reads as a refund.** A failed refund returns the booking to
+     `DEPOSIT_RECORDED_SANDBOX`; only a successful `refund.processed` reaches `REFUNDED_SANDBOX`.
+     A booking whose deposit is already recorded cannot be charged a second deposit.
+  7. **Simulation is impossible to mistake for money.** Every result extends `SimulationBrand`
+     (`isSimulation: true` + `PAYMENT_SIMULATION_NOTICE`), the HTTP route echoes both, and the audit
+     trail records actor `payment_provider_sandbox` with the note "No money moved."
+- **Why not pick a provider now:** Choosing one encodes its fee, settlement, escrow and payout model
+  into the product before the owner has agreed the commercial terms, and before the
+  seller-vs-facilitator tax question is answered. `docs/PAYMENT_PROVIDER_RESEARCH.md` records the
+  researched options and the conflicts between sources instead.
+- **Consequences:** The engine is provider-agnostic; swapping in a real provider later means
+  implementing the port, not rewriting booking logic. `R-002` still blocks live capture, and the only
+  exposed HTTP surface is `POST/GET /api/v1/bookings/[id]/payments`, authenticated and scoped.
+- **Revisit when** `D-007` (provider) and `D-006` (fees/deposit/tax/refund) are approved, or when the
+  owner's adviser resolves the seller-vs-facilitator question.

@@ -1,5 +1,84 @@
 # CaterCube progress log
 
+## Current snapshot — 2026-12-04 (Session 6 — sandbox payment vertical slice)
+
+- **Phase:** Gate 3 — first payment slice, **sandbox only**. No provider selected, no credentials, no
+  network call, no live money, no Production change.
+- **Branch:** `arena/93c462e8-catercube`. HEAD at session start: `171e095` (clean, in sync with origin).
+
+- **Skills applied (standing policy, read before editing):** `security-and-privacy`,
+  `product-and-session-workflow`, `testing-and-review`.
+
+- **What existed before this session (and why this is an extension, not a new abstraction):**
+  `PaymentStatus` was a **display-only label** with four values, projected once in `authz.ts:188` and
+  printed raw in `apps/admin/src/app/page.tsx:862`, never mutated anywhere. There was **no payment
+  provider port, no webhook handler, and no payment idempotency** — the only idempotency in the repo
+  was booking-creation's request key. No exhaustive `switch` covered `PaymentStatus`, so adding values
+  was safe.
+
+- **Completed — payment engine (`packages/core/src/payments.ts`, new):**
+  - `SandboxPaymentProvider` port; the only implementation is `createSyntheticSandboxProvider()`
+    (`isSandboxOnly: true`). The engine **refuses any provider not flagged sandbox-only**. No SDK, no
+    key, no network call.
+  - `authorizePaymentAction` — deny-by-default; `payment:read | payment:initiate_deposit |
+    payment:refund`. Clients may only act on their own booking; refunds are admin-only.
+  - `createDepositIntent` — amount is **always** `booking.quoteSnapshot.depositDuePaise`. A
+    caller-supplied amount/currency is used only to *detect* tampering and is rejected loudly
+    (`Amount mismatch` / `Currency mismatch`). Refuses a second deposit when one is already recorded,
+    pending refund, or refunded.
+  - `applySandboxPaymentEvent` — order of checks: **binding → duplicate → stale → terminal**, and
+    only then mutation. Rejects wrong `bookingId` / `paymentIntentId` / `amountPaise` / `currency`;
+    returns `duplicate_ignored` for a redelivered event id and `stale_ignored` for an older
+    `occurredAtIso`; a settled deposit is not reopened by a later `payment.failed`.
+  - `createRefundIntent` — requires `DEPOSIT_RECORDED_SANDBOX` and an admin principal. A **failed**
+    refund returns the booking to `DEPOSIT_RECORDED_SANDBOX`, never `REFUNDED_SANDBOX`.
+  - Every result carries `isSimulation: true` + `PAYMENT_SIMULATION_NOTICE`; inputs are never mutated;
+    audit actor is `payment_provider_sandbox` with the note "No money moved."
+
+- **Completed — status + types:** `PaymentStatus` gained `DEPOSIT_FAILED_SANDBOX` and
+  `REFUNDED_SANDBOX` (**added, none renamed**, so the existing projection keeps working). New record
+  types in `types.ts`: `PaymentPurpose`, `SandboxPaymentEventType`, `SandboxPaymentEvent`,
+  `PaymentIntentStatus`, `PaymentIntentRecord`.
+
+- **Completed — wiring (`apps/admin`):** store gained `paymentIntents` state,
+  `executePaymentCommand`, `listPaymentIntentsForPrincipal` (returns 404 for "not yours" and
+  "doesn't exist" alike, no payload either way). New authenticated route
+  `GET/POST /api/v1/bookings/[id]/payments` with a strict parser (unknown shapes are 400, never
+  coerced) and `Cache-Control: no-store`.
+
+- **Research delivered, decision NOT taken:** `docs/PAYMENT_PROVIDER_RESEARCH.md` records Razorpay
+  (Route, ~2% + 18% GST on fee), Cashfree (~1.95% + GST, March-2026 RBI escrow fine), PhonePe, and
+  Easebuzz, **including the conflicts between sources** (T+1 vs T+2; 1.95% vs 2%; TDS 1% vs 0.1%).
+  `D-019` records the engineering decision (sandbox-only port). `D-005`/`D-006`/`D-007` stay **open**;
+  `R-002` still blocks live payments.
+
+- **Checks & verification evidence (this session):**
+  - `npm audit --audit-level=high`: **0 vulnerabilities**.
+  - `npm run typecheck`: **0 errors** (all three workspaces).
+  - `npm test`: **142/142** — core **77**, admin **46**, mobile **19** (was 94 total; +48).
+  - `npm run build`: **OK**; `/api/v1/bookings/[id]/payments` appears in the route table.
+  - **Guards proven to fail, then restored** (each break reverted and the suite re-run green):
+    - removed the amount-binding check → `not ok … rejects an event whose amount does not match` (1 fail)
+    - removed the duplicate guard → `not ok … ignores a duplicate delivery` (1 fail)
+    - dropped booking-ownership authz → 2 failures incl. cross-tenant
+    - removed the double-deposit guard → 2 failures
+    - made the intent list skip the projection check → leakage test fails
+  - **Live HTTP proof** against a real `next start` on port 3000 (server since stopped), all observed:
+    401 unauthenticated (GET+POST) · 422 amount mismatch (deposit 1283250 paise vs 1 claimed) ·
+    422 currency mismatch (USD) · 200 deposit intent at server amount, branded simulation ·
+    replayed create returns the **same** intent id · capture → `applied`,
+    `DEPOSIT_RECORDED_SANDBOX` · replay → `duplicate_ignored` · older event → `stale_ignored` ·
+    403 cross-tenant · 404 on another client's intent list with no payload · 403 client refund ·
+    admin refund intent created · `refund.failed` → booking stays `DEPOSIT_RECORDED_SANDBOX` ·
+    400 on four malformed bodies · 404 unknown intent · `X-Robots-Tag` present.
+
+- **Could not test / not claimed:** no real provider, no card data, no live capture, no settlement or
+  payout. No device or browser rendering verification of any UI change this session (no UI changes
+  were made). Pixel/device review of the Session 5 chooser remains **unverified**.
+
+- **Open owner decisions unchanged:** `D-005` (capacity), `D-006` (fees/deposit/tax/refund/cancellation),
+  `D-007` (India provider + payout), `D-012` (mobile auth).
+
 ## Current snapshot — 2026-12-04 (Session 5 — mobile identity chooser UI polish)
 
 - **Phase:** Gate 3 — presentation polish on the sandbox identity/role-switch screen. No change to
