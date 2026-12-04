@@ -4,6 +4,11 @@ import { BOOKING_TERMS_VERSION, DEMO_PRINCIPALS } from '@catercube/core';
 import { describeAuthBoundary, sandboxAuthRefusalReason } from './auth-strategy.ts';
 import { createSignedSessionToken, verifySignedSessionToken } from './session.ts';
 import {
+  clearedSessionCookieOptions,
+  SESSION_MAX_AGE_SECONDS,
+  sessionCookieOptions
+} from './session-cookie.ts';
+import {
   createClientBookingRequest,
   executeBookingCommand,
   listEscalationsForPrincipal,
@@ -568,6 +573,63 @@ describe('D-012 closure criteria (a plan is not evidence)', () => {
     assert.equal(preview.sandboxAuthAllowed, true);
     // ...but that must never be read as production readiness.
     assert.equal(preview.productionAuthReady, false);
+  });
+});
+
+describe('D-012 web session cookie policy (must not regress if a provider is adopted)', () => {
+  /**
+   * Regression guard for the specific risk found while validating Supabase Auth:
+   * @supabase/ssr@0.12.7 defaults to { httpOnly: false, maxAge: 400 days }, which would be WORSE
+   * than the cookie we ship today. If a future session lets library defaults win, this fails.
+   */
+  const httpsRequest = () =>
+    new Request('https://console.example.test/api/v1/session', {
+      method: 'POST',
+      headers: { 'x-forwarded-proto': 'https' }
+    });
+
+  it('is always HttpOnly, SameSite=Lax and Secure over https', () => {
+    const options = sessionCookieOptions(httpsRequest());
+    assert.equal(options.httpOnly, true, 'a JS-readable cookie would expose the session to XSS');
+    assert.equal(options.sameSite, 'lax');
+    assert.equal(options.secure, true);
+    assert.equal(options.path, '/');
+  });
+
+  it('never exceeds the 12-hour ceiling (a 400-day session must be impossible)', () => {
+    const { maxAge } = sessionCookieOptions(httpsRequest());
+    assert.ok(maxAge > 0, 'a session cookie must expire');
+    assert.ok(
+      maxAge <= 12 * 60 * 60,
+      `maxAge ${maxAge}s is longer than the 12h ceiling; @supabase/ssr defaults to 400 days`
+    );
+    assert.ok(maxAge <= SESSION_MAX_AGE_SECONDS);
+  });
+
+  it('honours the request protocol for Secure, so local http still works', () => {
+    const http = new Request('http://localhost:3000/api/v1/session', { method: 'POST' });
+    assert.equal(sessionCookieOptions(http).secure, false);
+    // but a forwarded https header always wins
+    const forwarded = new Request('http://internal/api/v1/session', {
+      method: 'POST',
+      headers: { 'x-forwarded-proto': 'https' }
+    });
+    assert.equal(sessionCookieOptions(forwarded).secure, true);
+  });
+
+  it('clears the cookie immediately on sign-out, with the same protective flags', () => {
+    const cleared = clearedSessionCookieOptions(httpsRequest());
+    assert.equal(cleared.maxAge, 0);
+    assert.equal(cleared.httpOnly, true);
+    assert.equal(cleared.sameSite, 'lax');
+    assert.equal(cleared.secure, true);
+  });
+
+  it('exposes no field that could carry a provider refresh token', () => {
+    // The browser must never hold a long-lived provider credential. Allowlist the shape rather than
+    // blocklisting names, so a new provider field cannot slip in unnoticed.
+    const keys = Object.keys(sessionCookieOptions(httpsRequest())).sort();
+    assert.deepEqual(keys, ['httpOnly', 'maxAge', 'path', 'sameSite', 'secure']);
   });
 });
 

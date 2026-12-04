@@ -1,9 +1,30 @@
 # D-012 — Production authentication provider assessment
 
-**Status:** Assessment complete. **`D-012` remains OPEN.** No provider selected, no account created, no
-credential issued, no Production auth changed.
+**Status:** Assessment complete, **candidate validation complete**. **`D-012` remains OPEN.** No provider
+selected or approved, no account created, no credential issued, no OTP sent, no Production auth changed.
 
-**Date:** 2026-12-04 · **Researched by:** agent via public web sources · **Network research:** possible.
+**Date:** 2026-12-04 · **Evidence convention:** **[V]** = verified from vendor docs or published package
+source · **[S]** = secondary source · **[A]** = assumption, unconfirmed. Dates below are the page's own
+last-updated date where the vendor published one.
+
+### Sources read (2026-12-04)
+
+| Source | Page date | What it settled |
+| --- | --- | --- |
+| `supabase.com/docs/guides/auth/phone-login` | Nov 16, 2026 | Native SMS providers are **Twilio, MessageBird, Vonage, TextLocal only**; 60 s resend, 1 h OTP expiry; Supabase explicitly warns about **India TRAI DLT** |
+| `supabase.com/docs/guides/auth/auth-hooks/send-sms-hook` | Dec 9, 2025 | Send SMS Hook is the **only** path for MSG91; **names MSG91 as the India example**; hook payload includes the OTP; Standard Webhooks signing; 5 s HTTP / 2 s Postgres timeout |
+| `supabase.com/docs/guides/auth/auth-hooks` | Nov 20, 2026 | Send SMS hook available on **Free and Pro** |
+| `supabase.com/docs/guides/auth/rate-limits` | Oct 26, 2026 | 30 SMS/h project default; 30 req/5 min per IP on OTP + verify; 60 s per-user window |
+| `supabase.com/docs/guides/auth/sessions` | Dec 2, 2026 | Access token 1 h default (5–60 min guidance); **single-use refresh**; **reuse detection with 10 s reuse interval**; session limits **Pro+ only** |
+| `supabase.com/docs/guides/auth/server-side/creating-a-client` | Oct 1, 2026 | **Never trust `getSession()` server-side**; use `getClaims()`/`getUser()` |
+| `supabase.com/pricing` | live, 2026-12-04 | Free 50k MAU + **pause after 1 week idle**; Pro $25 → 100k MAU, $0.00325/MAU; Team $599 |
+| `supabase.com/docs/guides/platform/regions` | Nov 22, 2026 | **Mumbai `ap-south-1` exact region**; region **cannot be changed**; region ≠ compliance |
+| `@supabase/ssr@0.12.7` published tarball (`dist/main/utils/constants.js`) | package source | **`httpOnly: false`, `maxAge: 400 days`** by default — read directly, not from a blog |
+| `msg91.com` OTP pricing + template/help pages | checked 2026-12-04 | ₹0.25→₹0.16 volume slabs, +18% GST; `PE_ID` + `DLT_TE_ID` required per call; "Verified by DLT" template state |
+| DLT / TRAI third-party guides (multiple) | Oct–Nov 2026 | PE ₹5,900 incl. GST one-time, shared nationally; template 24–48 h; **category -T vs -S conflict** |
+| Gupshup pricing pages (third-party analysis) | Oct 2026 | **No published India SMS rate** — quote only; WhatsApp OTP ≈₹0.20 |
+
+**Caveat:** prices and provider behaviour change. Re-verify before signing anything.
 
 > **This is not a security certification or legal opinion.** Prices and provider behaviour are quoted
 > from third-party and vendor pages read on the date above and **change frequently**. Verify against the
@@ -69,16 +90,22 @@ rewriting authorization, and it must not. The target design keeps one `Principal
   per-OTP option reviewed (≈6× a domestic DLT route).
 
 ### B. Supabase Auth — phone OTP with **bring-your-own** SMS provider
-- **Cost:** Free 50,000 MAU; Pro $25/mo includes 100,000 MAU then $0.00325/MAU. **Phone *sign-in* carries
-  no Supabase per-message fee** — the messaging provider bills you. (Phone as a **second factor** is a
-  separate **$75/mo** add-on, billed hourly, **excluded from the spend cap** — a real footgun to note.)
-- **Why it stands out:** you wire **MSG91/Gupshup** yourself, so OTPs travel over **your own
-  DLT-registered** header and template at domestic rates (~₹0.16–0.25/OTP) instead of $0.07.
-- **Abuse controls:** default **30 SMS/hour** limit (raisable), codes expire in ~1 hour, plus whatever
-  your SMS provider enforces. Weaker built-in anti-abuse than Firebase's reCAPTCHA + region policy, so
-  **application-level throttling is mandatory**, not optional.
-- **Fit:** matches Supabase's documented Expo/React Native path, including the 2,048-byte
-  `expo-secure-store` caveat (below).
+- **Cost (verified, supabase.com/pricing):** Free $0 / 50,000 MAU / 500 MB DB, **projects pause after
+  1 week of inactivity**, limit 2 active projects. Pro from **$25/mo**, 100,000 MAU then **$0.00325/MAU**,
+  includes $10/mo compute credit. Team from $599/mo (SOC 2 + ISO 27001). **Phone *sign-in* carries no
+  Supabase per-message fee** — the messaging provider bills you.
+- **Why it stands out:** OTPs travel over **our own DLT-registered** header and template at domestic
+  rates (~₹0.16–0.25/OTP) instead of Google's $0.07. Supabase's **own Send SMS Hook docs name MSG91 as
+  the India example**, which is the strongest available signal that the path is supported rather than
+  merely possible.
+- **Important correction to the earlier draft:** MSG91 and Gupshup are **not** native Supabase SMS
+  providers. Built-in config supports Twilio, MessageBird, Vonage and TextLocal (community-supported).
+  MSG91/Gupshup require the **Send SMS Hook** — an HTTP edge function or Postgres function we deploy and
+  maintain. That is real extra work and a real extra failure mode; see §3.
+- **Abuse controls (verified):** project-wide **30 SMS/hour** default (customizable), sign-in/OTP
+  endpoints **30 req / 5 min per IP** with burst 30, **60-second per-user OTP window**, verification
+  **30 req / 5 min per IP**, token endpoint 150 req / 5 min. Weaker than Firebase's reCAPTCHA + SMS
+  region policy, so **application-level throttling and a spend ceiling remain mandatory**.
 
 ### C. India CPaaS OTP directly (MSG91 / Gupshup / Kaleyra) + our own token service
 - **Cost:** ~**₹0.16–0.25** per OTP SMS + 18% GST (MSG91 published packs; Twilio India ≈₹0.45).
@@ -105,10 +132,242 @@ rewriting authorization, and it must not. The target design keeps one `Principal
 
 ---
 
-## 3. Recommendation (provisional — owner must approve)
+## 3. Deep validation: Supabase Auth + MSG91/Gupshup (preferred candidate)
 
-**Shortlist: Supabase Auth (phone OTP) with a DLT-registered Indian SMS provider. Runner-up: Firebase
-Auth if speed of integration outranks cost and branding.**
+**Evidence convention used below:** **[V]** verified from the vendor's own documentation or published
+package source on 2026-12-04; **[S]** secondary source (third-party page, issue report, pricing blog);
+**[A]** assumption we have not confirmed with the vendor and **must not** build on.
+
+### 3.1 Cost model
+
+| Line | Amount | Status |
+| --- | --- | --- |
+| Supabase Free | $0, 50k MAU, **pauses after 1 week idle** | **[V]** |
+| Supabase Pro | from $25/mo, 100k MAU, then $0.00325/MAU | **[V]** |
+| Supabase per-SMS fee (phone sign-in) | **none** — provider bills | **[V]** |
+| Phone as **second factor** (not needed) | $75/mo, hourly, **excluded from spend cap** | **[S]** |
+| MSG91 OTP SMS | ₹0.25 @5k slabs → ₹0.16 @~9.6 lakh; negotiated to ₹0.13 | **[V]** (vendor pricing page) |
+| Gupshup OTP SMS | **no published SMS rate** — quote-only; third-party estimates ~₹0.17 | **[S]/[A]** |
+| DLT Principal Entity | ₹5,900 incl. GST, one-time, one operator portal, ledger shared nationally | **[V]** (multi-source agree) |
+| DLT header + templates | free–₹5,900 depending on portal; templates 24–48 h | **[S]** |
+| GST on SMS | **18% on top** of every rate above | **[V]** |
+
+**Working figure for planning: ≈₹0.20–0.30 per delivered OTP** (₹0.16–0.25 + 18% GST). At 10,000
+sign-in OTPs/month that is roughly **₹2,000–3,000/month** in messaging — trivial next to engineering
+cost, which is why **cost is not the deciding factor here**. It only becomes material under abuse (see
+3.5) or at very large volume.
+
+> **Cost is not the strongest argument for Supabase.** The strongest argument is **DLT ownership**
+> (our header, our templates, our brand) plus **no per-MAU toll** on an OTP-first marketplace.
+
+### 3.2 India DLT registration, header and template requirements
+
+| Requirement | Detail | Status |
+| --- | --- | --- |
+| Principal Entity (PE) ID | 19-digit ID from any operator portal (Jio/Airtel/Vi/BSNL) using PAN + GSTIN + corporate docs; **shared nationally across operators** | **[V]** |
+| Header / Sender ID | 6-char alphanumeric, per brand/use case, registered under a category | **[V]** |
+| Content template | Exact text with `{#var#}` placeholders; **≤2 variables**; variable cannot be the last token | **[S]** |
+| Transmission | `PE_ID` + `DLT_TE_ID` + header sent **on every API call**; operator blocks on mismatch | **[V]** |
+| Approval time | ~24–48 h templates; entity commonly days to weeks | **[S]** |
+| Cost | PE ₹5,900 incl. GST one-time (header may be free or charged by portal) | **[V]** |
+
+**Unresolved, must be confirmed on the actual portal (do not assume either way):**
+- **Header category: Transactional (-T) vs Service Implicit (-S).** Sources conflict. Gupshup guidance
+  points to Service Implicit for non-bank OTP; another source treats OTP as transactional. A wrong
+  category means **messages block at the switch**, sometimes while the API still returns HTTP 200.
+- Whether the ₹5,900 is strictly one-time or recurring. Most 2026 sources say one-time; one disagrees.
+- Whether DLT flags our specific OTP template for variable-position or brand-name rules.
+
+**Consequence:** DLT registration is **not** something an agent can do, and it is **not** something a
+sandbox can test. It needs company documents and an authorised signatory, and it must happen **before**
+any real OTP can be delivered.
+
+### 3.3 Data handling and residency
+
+| Property | Detail | Status |
+| --- | --- | --- |
+| Region choice | **South Asia (Mumbai) `ap-south-1`** is an exact selectable region; primary Postgres + Auth + Storage are hosted there | **[V]** |
+| Region is permanent | **Once selected you cannot change it** — migrate to a new project instead | **[V]** |
+| Region ≠ compliance | Supabase states region selection is a data-location control, **not proof of regulatory compliance** | **[V]** |
+| India DPDP | The 2025 DPDP Rules are phased to ~May 2027 and reportedly do **not** require blanket localisation; India-only would be our own stricter choice | **[S]** |
+| Residency exceptions | **Logs stored in the EU**; Storage may be CDN-cached; sub-processors and backups can sit outside the region | **[S]** — needs DPA review |
+| Contract | Supabase offers a **DPA**; GDPR-oriented, so India DPDP terms need legal review | **[V]/[A]** |
+
+**What Supabase would hold as data controller/processor:** the user's **phone number** (a personal
+datum under DPDP), auth user IDs, session metadata, and OTP request logs. **We must keep PII out of logs**
+and confirm retention. We would **not** store passwords (there are none).
+
+**MSG91 would additionally hold:** phone numbers and message content/DLT IDs, with its own retention.
+Its DPA and India-specific data-handling terms are **unread [A]** — this is an owner/legal task, not an
+engineering one.
+
+### 3.4 Web admin — HttpOnly session flow (a real regression risk)
+
+The current console already has the property we want: `HttpOnly` + `SameSite=Lax` + `Secure`, 8-hour
+TTL, timing-safe HMAC verification.
+
+**Adopting `@supabase/ssr` naively would make this worse.** Verified from the published package
+`@supabase/ssr@0.12.7` (`dist/main/utils/constants.js`):
+
+```js
+DEFAULT_COOKIE_OPTIONS = {
+  path: "/",
+  sameSite: "lax",
+  httpOnly: false,        // <-- script-readable
+  maxAge: 400 * 24 * 60 * 60,  // <-- 400 days
+}
+```
+
+So the default stores the **access and refresh tokens in a JS-readable cookie with a 400-day life**.
+Community security audits report exactly this in real projects (CWE-1004/CWE-614). Any script that runs
+on the origin could read the refresh token.
+
+**Therefore, if Supabase is chosen for web:**
+
+1. **Keep the existing `HttpOnly` cookie as the browser-facing session.** Do not let the browser hold
+   Supabase tokens directly.
+2. Preferred shape: server exchanges the Supabase session for **our own opaque session** in a
+   `HttpOnly; Secure; SameSite=Lax; __Host-` cookie, with a server-side record we can revoke.
+3. If `@supabase/ssr` is used at all, **pass `cookieOptions` explicitly** (`httpOnly: true`,
+   `secure: true`, short `maxAge`) and **never** rely on library defaults.
+4. **Never authorize from `getSession()`** — it reads the cookie without verifying it. Use
+   `getUser()`/`getClaims()` server-side. **[V]** — this is the single most commonly reported Supabase
+   auth mistake.
+
+**Net:** web can be done safely, but it is **not** "install the SDK and get HttpOnly". This must be an
+explicit acceptance criterion, not an implementation detail.
+
+### 3.5 OTP abuse controls (denial-of-wallet)
+
+Verified Supabase defaults: project **30 SMS/hour**, OTP endpoints **30 req/5 min per IP** (burst 30),
+**60 s per-user** resend window, verify **30 req/5 min per IP**.
+
+**Gap:** a 30 SMS/hour project cap is far too low for real traffic and **must** be raised — and once
+raised, Supabase's limits are no longer a meaningful spend guard. The real controls must live in **our**
+Send SMS hook and app layer:
+
+| Control | Where |
+| --- | --- |
+| Per-number cooldown + escalating backoff | app + hook |
+| Per-IP and per-device caps | app (Supabase IP limits help, `Sb-Forwarded-For` needs enabling) **[V]** |
+| India-only number allowlist | app |
+| **Hard daily spend ceiling that fails closed** | hook |
+| Sent-vs-entered ratio alerting (traffic pumping) | hook + dashboards |
+| CAPTCHA before send | Supabase supports CAPTCHA; **[V]** enable it |
+
+### 3.6 Mobile — refresh token lifecycle and secure storage
+
+| Property | Supabase behaviour | Status |
+| --- | --- | --- |
+| Access token | JWT, default **1 hour**; **5–60 min** sensible; <5 min discouraged (clock skew) | **[V]** |
+| Refresh token | **Single-use**; exchanged each time for a new pair | **[V]** |
+| Reuse detection | **Yes** — reuse outside a **10 s reuse interval revokes the session family** | **[V]** |
+| Session limits | Time-boxed, inactivity, single-session — **Pro plans and up only** | **[V]** |
+| Sign-out | Revokes refresh token server-side | **[V]** |
+| Session identity | `session_id` claim maps to `auth.sessions` row | **[V]** |
+
+**The 10-second reuse interval is a gift:** it absorbs the classic parallel-401 race that bites
+home-grown rotation. We should still implement **single-flight refresh**, but a bug there degrades to a
+brief retry rather than a spurious global sign-out.
+
+**Secure storage (unchanged, still binding):**
+- `expo-secure-store` **rejects values >~2,048 bytes**; a Supabase session exceeds that.
+  → **AES-256 key in SecureStore, ciphertext in AsyncStorage**, exactly as Supabase's own Expo guide
+  prescribes. **[V]**
+- **iOS Keychain survives app reinstall** (same bundle ID) → uninstall is **not** logout; call sign-out.
+- Prefer `keychainAccessible: WHEN_UNLOCKED`.
+- Background refresh: iOS suspends timers — start/stop auto-refresh on `AppState` change. **[V]**
+
+**Note:** Supabase's Expo guidance covers **social/OAuth** (PKCE + deep links). **Phone OTP is a
+different flow** — code entry, `verifyOtp`, no browser redirect. So the RFC 8252 external-user-agent and
+PKCE redirect requirements apply only if we later add a browser-based provider. **Phone OTP does not
+need a webview or a redirect URI**, which removes a whole class of native-auth bugs.
+
+### 3.7 Revocation and logout
+
+| Requirement | Support | Status |
+| --- | --- | --- |
+| Sign-out kills refresh token | Yes | **[V]** |
+| Reuse detection revokes family | Yes (outside 10 s window) | **[V]** |
+| Time-box / inactivity / single-session | **Pro+ only** | **[V]** |
+| Admin disable a user | Via admin API / `auth.users` — needs confirming our exact mechanism | **[A]** |
+| Immediate kill of an in-flight access token | **No** — JWT stays valid until expiry (≤1 h default) | **[V]** |
+
+**That last row is the honest limitation.** Revocation is effective at the next refresh, not instantly.
+Mitigation: **keep access tokens short (10–15 min)**, and for genuinely urgent revocation use the
+session table to reject the `session_id` in our own middleware. This must be a **documented decision**,
+not discovered in an incident.
+
+### 3.8 How the existing server-side authorization boundary stays unchanged
+
+This is the part that must **not** change, and the evidence that it does not need to:
+
+1. **Today:** `session.ts` verifies a signed cookie → resolves a `Principal` → every route calls
+   `authorizeAction` / `projectBookingForPrincipal`. Authorization never inspects the credential.
+2. **With Supabase:** a `CredentialVerifier` returns a `Principal` from the verified Supabase user →
+   the **same** `authorizeAction` runs on the **same** `Principal` shape.
+3. **The only new mapping is `Supabase user → Principal`.** That mapping is the security-critical seam:
+   - resolve role from a **server-controlled store** (`app_metadata` or a roles table), **never** from
+     `user_metadata` (user-editable) or from the client;
+   - resolve `clientId`/`vendorId`/`fieldWorkerId` from our own database, not from a token claim we
+     didn't write;
+   - deny by default if the mapping is missing.
+4. **`authorizeAction` and its tests stay untouched.** If a proposed change requires editing authz rules
+   to "support Supabase", the proposal is wrong.
+5. **Proof to run in Phase 1:** the existing negative-authz suite (cross-tenant, role escalation,
+   disabled user) must pass **unchanged** with `Principal` supplied from the new verifier. Same tests,
+   different credential source.
+
+### 3.9 Supabase vs Firebase — only where it matters (corrections to the earlier draft)
+
+| Dimension | Supabase + MSG91 | Firebase | Which matters here |
+| --- | --- | --- | --- |
+| India SMS cost | ≈₹0.20–0.30/OTP | **≈₹6/OTP ($0.07)** | **Decisive** — 20–30× |
+| Our own DLT header/brand | **Yes** | No — Google's sender | **Decisive** |
+| Abuse controls out of the box | Moderate; **we build the rest** | **Strong** (reCAPTCHA, region policy, ratio signals) | Firebase wins clearly |
+| India region for auth data | **Mumbai `ap-south-1`** | **Correction:** Firebase Auth *does* let you select a **data location** at project creation (e.g. `asia-south1`), which **cannot be changed** afterwards. The earlier draft called this "no region choice" — that was wrong. | Both acceptable; Firebase is **not** regionless |
+| Messaging integration work | **Send SMS Hook we deploy** (MSG91 named in Supabase docs) | Built-in, zero code | Firebase wins |
+| Session/rotation maturity | Single-use refresh + reuse detection, 10 s grace | Solid | Comparable |
+| Exit cost | Postgres + standard JWT — low lock-in | Google-specific | Supabase edges ahead |
+
+**Why Supabase still wins for this product:** the **20–30× per-OTP cost difference** and **sender
+identity** compound across every login for every user, forever. Firebase's advantages (better abuse
+controls, zero integration code) are **one-time engineering costs we would have to build anyway for
+denial-of-wallet safety** — Supabase does not remove that obligation, but the hook is ours to
+instrument, which is arguably better for a spend ceiling.
+
+**Where Firebase would win:** if the owner prioritises **speed to a working, abuse-hardened flow** and
+accepts ≈₹6/OTP plus a Google-branded sender. That is a legitimate commercial choice, not a mistake.
+
+### 3.10 Unresolved questions (blocking or near-blocking)
+
+| # | Question | Who | Blocking? |
+| --- | --- | --- | --- |
+| 1 | DLT header category **-T vs -S** for OTP | owner + provider | **Yes** (messages block) |
+| 2 | Is DLT PE fee strictly one-time? | owner | No, but budget |
+| 3 | MSG91 / Gupshup **DPA + India data-handling** terms | owner + legal | **Yes** (DPDP) |
+| 4 | Supabase DPA adequacy for **DPDP** (GDPR-oriented) | legal | **Yes** |
+| 5 | Does the **Free plan** suffice for pilot, given pause-on-idle and 2-project limit? | owner | No — Pro at $25 is the realistic answer |
+| 6 | Exact **admin-disable** mechanism we will expose | engineering | Yes for Phase 2 |
+| 7 | Buy vs build the **Send SMS hook** (edge function vs Postgres function) | engineering | No |
+| 8 | Does Supabase's OTP length / message template satisfy DLT template rules? | engineering + provider | **Yes** — OTP text must match an approved template **exactly** |
+
+**#8 is the subtle killer.** Supabase generates the OTP and hands it to the hook; our DLT template must
+be approved for the **exact** message text we send. Any mismatch (padding, wording, brand name) is
+blocked at the operator while the API may still report success. **This must be validated with a single
+test number via MSG91's "Test DLT" option before any bulk use.**
+
+---
+
+## 4. Recommendation (provisional — owner must approve)
+
+**Shortlist for the pilot: Supabase Auth (phone OTP, Mumbai `ap-south-1`) + MSG91 over the Send SMS Hook,
+with our own DLT-registered header and template. Runner-up: Firebase Auth if integration speed outranks
+cost and sender branding.**
+
+**Confidence: medium-high on the Supabase choice, low on any specific SMS vendor until a DLT template is
+actually approved and one test message is delivered.** Gupshup is an acceptable MSG91 alternative but is
+**quote-only** on India SMS, so MSG91 is preferred purely because its pricing is published.
 
 Reasoning, in the order that matters here:
 
@@ -127,25 +386,46 @@ economics and the worst failure modes: refresh-token rotation, reuse detection, 
 controls are exactly the places where a home-grown implementation leaks. Revisit only if a provider
 proves unworkable.
 
-**This is a recommendation, not a selection.** No account, key, or provider was created.
+**Conditions attached to this recommendation** (any one failing should reopen the choice):
+
+1. A DLT template matching Supabase's OTP message format is **approved** and one test OTP is
+   **delivered** to an Indian number via MSG91's "Test DLT" flow.
+2. MSG91's DPA / data-handling terms are acceptable for **DPDP**, and Supabase's DPA covers our use.
+3. The web console **keeps `HttpOnly` cookies from day one** — no reliance on `@supabase/ssr` defaults.
+4. A hard daily **spend ceiling** exists in the Send SMS hook before any real traffic.
+5. `Principal` mapping is from **server-controlled** role/tenant stores only.
+
+**This is a recommendation, not a selection or approval.** No account, key, credential or provider
+relationship was created, and no OTP was sent.
 
 ---
 
-## 4. Target design (to be built *after* owner approval)
+## 5. Target design (to be built *after* owner approval)
 
-### Web admin — keep `HttpOnly` cookies
+### Web admin — keep `HttpOnly` cookies (and override library defaults)
 - Keep server-side session cookies; **do not** move the admin console to bearer tokens in browser
   storage. `HttpOnly` + `SameSite` remains the right defence against token theft via XSS.
+- **`@supabase/ssr` defaults to `httpOnly: false` and `maxAge: 400 days`** (verified in
+  `0.12.7` package source). Shipping defaults would be a **regression** from the current cookie.
+  Pass `cookieOptions` explicitly, or keep our own opaque `HttpOnly` session and never expose
+  Supabase tokens to the browser. See §3.4.
+- **Never authorize from `getSession()`** server-side — use `getClaims()`/`getUser()`. **[V]**
 - Add: server-side session store with **revocation**, an absolute session cap, and a session/device list.
 
-### Native app — OAuth 2.0 authorization code + **PKCE**, per RFC 8252
-- **PKCE is mandatory** for native public clients (RFC 8252 §6, RFC 7636); use **S256**, never `plain`.
-- **External user agent only** — system browser, never an embedded WebView (RFC 8252 §4).
+### Native app — phone OTP + token handling
+- **Phone OTP needs no browser at all.** `signInWithOtp(phone)` → user types the 6-digit code →
+  `verifyOtp({ phone, token, type: 'sms' })` → session. **No webview, no redirect URI, no PKCE**
+  for this flow, which removes an entire class of native-auth bugs. **[V]**
+- **PKCE (S256) and the external-user-agent rule (RFC 8252) apply only if we later add a
+  browser-based provider** (Google/Apple sign-in). Do not introduce them for OTP.
 - **No client secret in the app.** A secret in a distributed binary is not a secret (RFC 8252 §8.5).
-- **Refresh token rotation with reuse detection** (RFC 9700): every refresh issues a new token and
-  invalidates the old; presenting an already-invalidated token means theft → revoke the whole family.
-- **Single-flight refresh.** The classic bug is five parallel 401s each triggering a refresh, which
-  rotation then reads as reuse and signs the user out. One HTTP client, one mutex, retry once.
+  Supabase's publishable/anon key is public by design; the **service_role key must never ship**. **[V]**
+- **Refresh rotation is already provided** — Supabase refresh tokens are single-use and reuse outside a
+  **10 s grace window revokes the session family** **[V]**. This is the RFC 9700 behaviour we would
+  otherwise have to build, and the 10 s grace absorbs most races.
+- **Single-flight refresh still required.** Even with the grace window, five parallel 401s should
+  produce one refresh. One HTTP client, one mutex, retry once. A bug here now degrades to a short retry
+  rather than a spurious global sign-out — but do not rely on that.
 - **Never sign out on a network error** — distinguish offline from `invalid_grant`.
 - **Logout must revoke server-side**, not just delete locally.
 
@@ -157,13 +437,16 @@ pattern: **AES-256 key in SecureStore, ciphertext in AsyncStorage**. Also note:
   uninstall as a logout.
 - `keychainAccessible: WHEN_UNLOCKED` (default) rather than `AFTER_FIRST_UNLOCK` for refresh credentials.
 
-### Token lifetimes (starting proposal, owner-adjustable)
-| Token | Lifetime | Rationale |
-| --- | --- | --- |
-| Access (native) | **10–15 min** | Short enough that a stolen token dies quickly |
-| Refresh (native) | **30 days**, rotating, revocable | Marketplace-grade; matches published guidance for e-commerce |
-| Web session | **8 h** current, consider shorter + re-auth for admin actions | Admin console holds sensitive operations |
-| Absolute session cap | **90 days** | Forces periodic re-authentication |
+### Token lifetimes (verified defaults vs what we should set)
+| Token | Supabase default | **We should set** | Rationale |
+| --- | --- | --- | --- |
+| Access (native) | **1 h** **[V]** | **10–15 min** | Dying JWT can't be revoked; short life bounds the damage |
+| Refresh (native) | Never expires, **single-use**, 10 s reuse grace **[V]** | 30 days + absolute cap | Rotation is handled for us |
+| Web session | 8 h (our current cookie) | keep 8 h, consider **shorter + re-auth** for admin actions | Console holds sensitive operations |
+| Absolute session cap | Pro+ session limits **[V]** | **90 days** | Forces periodic re-authentication |
+
+**Do not go below 5 minutes** for the access token — Supabase explicitly warns about clock skew and
+refresh storms **[V]**. 10–15 min sits safely inside the guidance.
 
 ### Server-side authorization — unchanged, and that is the point
 Every request resolves `Principal` **from the verified credential**, then `authorizeAction` /
@@ -179,7 +462,7 @@ surface, not just a UX problem.
 
 ---
 
-## 5. Implementation & test plan (not started)
+## 6. Implementation & test plan (not started)
 
 **Phase 0 — owner decisions (blocking).** Approve provider + SMS provider, token lifetimes, and the DLT
 entity/header/template registration owner (needs PAN, GST, authorised signatory, ~₹5,900, days-to-weeks).
@@ -188,12 +471,25 @@ entity/header/template registration owner (needs PAN, GST, authorised signatory,
 `Principal | null`; make every route call it. **Tests: same authz results for both mechanisms.**
 
 **Phase 2 — web hardening.** Server-side session store + revocation + session listing.
-**Tests:** revoked session rejected immediately; role change takes effect; cross-tenant still denied.
+**Acceptance criterion (not optional):** session cookie remains `HttpOnly` + `Secure` + `SameSite` +
+`__Host-`, and the Supabase token is **never** placed in a JS-readable cookie. A test must assert the
+`Set-Cookie` header contains `HttpOnly` — otherwise `@supabase/ssr` defaults silently regress it.
+**Tests:** revoked session rejected immediately; role change takes effect; cross-tenant still denied;
+`Set-Cookie` is `HttpOnly`; `getSession()` is not used for any access decision.
 
-**Phase 3 — native token flow.** PKCE + refresh rotation + SecureStore AES-key pattern.
+**Phase 3 — native token flow.** Phone OTP (`signInWithOtp`/`verifyOtp`) + SecureStore AES-key pattern +
+single-flight refresh. Rotation/reuse detection is provided by Supabase; we test that we rely on it
+correctly.
 **Tests (must exist before release):** token expiry, refresh rotation, **reuse detection revokes the
 family**, offline does not sign out, logout revokes server-side, disabled account rejected, role change
-reflected, cross-tenant denied, reinstall on iOS does not resurrect a session.
+reflected, cross-tenant denied, reinstall on iOS does not resurrect a session, session >2,048 bytes
+round-trips through the AES-key store.
+
+**Phase 3b — Send SMS hook + DLT gate (must precede any real OTP).** Deploy the hook with a hard daily
+spend ceiling that fails closed; register the DLT template against the **exact** message text; validate
+with one test number via MSG91 "Test DLT". **No bulk traffic until one message is confirmed delivered.**
+**Tests:** spend ceiling stops sending; unapproved template fails loudly rather than silently;
+non-India numbers rejected.
 
 **Phase 4 — sandbox auth removal.** `sandboxAuthRefusalReason` becomes a hard *always-refuse* in
 production builds; fixture principals are removed from the deployed surface, not merely gated.
@@ -209,7 +505,7 @@ then, and a test asserts it.
 
 ---
 
-## 6. Explicitly not done
+## 7. Explicitly not done
 
 - No provider selected, no account, no credential, no DLT registration.
 - No OTP sending, no SMS/WhatsApp integration, no token endpoint.

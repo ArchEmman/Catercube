@@ -66,6 +66,11 @@ Still open: **service coverage matrix and capacity limits (`D-005`)**, city roll
   provider** (runner-up Firebase); **TRAI DLT registration (~₹5,900, days-to-weeks) is an owner/business
   action**. `productionAuthReady` is hard-coded `false` and **4 tests fail** if flipped. Detail:
   `docs/AUTH_PROVIDER_ASSESSMENT.md`.
+- **Session 8 validated the preferred candidate** (Supabase + MSG91). Three facts that must not be
+  re-learned: MSG91 needs the **Send SMS Hook** (it is not a native Supabase provider);
+  **`@supabase/ssr` defaults to `httpOnly:false` and a 400-day cookie**; **phone OTP needs no
+  webview/PKCE**. The console's cookie policy now lives in `apps/admin/src/lib/session-cookie.ts` with
+  tests that fail if those defaults creep in.
 - Allergy handling is deliberately conservative: structured allergens only, deterministic flags, explicit per-flag acknowledgement, and no claim that food is allergen-free. The lexicon needs professional review before production.
 
 ## Persistent context contract

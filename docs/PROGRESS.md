@@ -1,5 +1,58 @@
 # CaterCube progress log
 
+## Current snapshot — 2026-12-04 (Session 8 — Supabase + MSG91 candidate validation)
+
+- **Phase:** Gate 0 — D-012 candidate validation. **`D-012` remains OPEN.** Nothing selected or approved,
+  no account, no credential, no OTP sent, no Production auth change. Payments stay sandbox-only.
+- **Branch:** `arena/93c462e8-catercube`, branched from `d48fcaf`.
+
+- **Task:** validate **Supabase Auth + MSG91/Gupshup** as the *preferred candidate* — not to select it.
+
+- **Evidence read (2026-12-04), all recorded with page dates in `docs/AUTH_PROVIDER_ASSESSMENT.md`:**
+  Supabase phone-login / Send SMS Hook / auth-hooks / rate-limits / sessions / SSR-client / pricing /
+  regions docs; **`@supabase/ssr@0.12.7` published tarball source**; MSG91 OTP pricing + template docs;
+  DLT/TRAI third-party guides; Gupshup pricing analyses.
+
+- **Three material corrections to the Session 7 draft (this is why validation mattered):**
+  1. **MSG91/Gupshup are NOT native Supabase SMS providers.** Built-in supports Twilio, MessageBird,
+     Vonage, TextLocal only. MSG91 requires the **Send SMS Hook** we deploy — though Supabase's own docs
+     **name MSG91 as the India example**, so the path is supported. Extra work, extra failure mode.
+  2. **`@supabase/ssr` defaults to `httpOnly: false` and `maxAge: 400 days`** (verified by downloading
+     the tarball, not from a blog). Adopting defaults would be a **regression** from the current cookie.
+  3. **Firebase Auth DOES allow a data location** at project creation (e.g. `asia-south1`), permanently.
+     The earlier "no region choice" claim was wrong and has been corrected in place.
+- **Also found:** phone OTP needs **no webview/redirect/PKCE** (`signInWithOtp` → `verifyOtp`), so the
+  RFC 8252 PKCE requirements shrink to "only if we later add a browser provider". Supabase refresh
+  tokens are **single-use with reuse detection and a 10 s grace window** — the RFC 9700 behaviour we
+  would otherwise build. Session limits (time-box/inactivity/single) are **Pro+ only**. Revocation is
+  **not instant**: a JWT lives until expiry (default 1 h) → keep access tokens 10–15 min and use the
+  `session_id` claim for urgent revocation.
+- **India specifics:** Mumbai `ap-south-1` selectable but **permanent**; region ≠ compliance; logs
+  reported in the EU → DPA review needed. DLT PE ₹5,900 incl. GST, header + per-template approval where
+  the message text must match **exactly** — including Supabase's OTP wording. **Category -T vs -S still
+  unresolved.** Working cost ≈**₹0.20–0.30 per delivered OTP**.
+- **Recommendation (provisional, 5 attached conditions):** Supabase Auth (Mumbai) + **MSG91 over the Send
+  SMS Hook**; runner-up Firebase only if integration speed outranks a 20–30× per-OTP cost and a
+  Google-branded sender. Conditions: DLT template approved **and one test OTP delivered**; DPAs
+  acceptable for DPDP; `HttpOnly` kept from day one; fail-closed spend ceiling; server-controlled roles.
+
+- **Code changes (small, deliberate, test-first):**
+  - Extracted the session cookie policy into **`apps/admin/src/lib/session-cookie.ts`** — a pure module
+    with `httpOnly: true`, `SameSite=lax`, request-derived `Secure`, and a hard 8h ceiling. The route
+    now calls it instead of duplicating inline options, so the invariant is testable and has one owner.
+  - **5 new admin tests** pin the cookie policy: HttpOnly always, **≤12h (a 400-day session is
+    impossible)**, Secure follows the request protocol, sign-out clears with the same flags, and the
+    options shape is **allowlisted** so no provider token field can be added unnoticed.
+  - **Guards proven to fail:** injecting the exact `@supabase/ssr` defaults (`httpOnly: false`,
+    `maxAge: 400 days`) failed **2** tests. Reverted green.
+- **Live HTTP proof** (real server, not just unit tests): sign-in returns
+  `HttpOnly; SameSite=lax; Max-Age=28800`, adds `Secure` when `x-forwarded-proto: https`, sign-out
+  clears with `Max-Age=0` and the same flags; and a **production-looking** server returns **403
+  `SANDBOX_AUTH_DISABLED`** with **no principals exposed**. (First attempt silently hit a stale server
+  holding :3000 — caught, killed, re-run.)
+- **Checks:** `npm audit` **0**; `npm run typecheck` **0**; `npm test` **166/166** (core 90, admin **59**,
+  mobile 19); `npm run build` **OK**.
+
 ## Current snapshot — 2026-12-04 (Session 7 — D-012 production-auth assessment)
 
 - **Phase:** Gate 0 — auth provider assessment. **`D-012` remains OPEN.** Nothing selected, activated,

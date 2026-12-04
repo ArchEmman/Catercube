@@ -90,13 +90,45 @@ Append dated decisions. Distinguish owner-confirmed facts from agent recommendat
   - **India-specific constraint that dominates the choice:** TRAI **DLT** registration (Principal
     Entity ~₹5,900 + header + per-template approval, days-to-weeks) is required for credible domestic
     OTP SMS. A provider that lets us use **our own** header wins on both cost and sender branding.
-- **Recommendation (provisional, owner must approve):** shortlist **Supabase Auth + MSG91/Gupshup**
-  (runner-up: **Firebase Auth** if integration speed outranks cost/branding). Do **not** build option C
-  first — home-grown refresh rotation and reuse detection is where such systems leak.
-- **Target design recorded:** web keeps `HttpOnly` cookies (+ server-side revocation); native uses
-  **OAuth 2.0 authorization code + PKCE (S256)** per **RFC 8252**, **external user agent only**, **no
-  client secret in the binary**, **refresh rotation with reuse detection** per **RFC 9700**, single-flight
-  refresh, and **server-side revocation on logout**. Access 10–15 min, refresh 30 days rotating, absolute
+- **Candidate validation completed 2026-12-04** against vendor documentation and published package
+  source (full evidence table with page dates in `docs/AUTH_PROVIDER_ASSESSMENT.md` §3):
+  - **Cost is not the deciding factor.** ≈₹0.20–0.30 per delivered OTP (MSG91 ₹0.16–0.25 + 18% GST).
+    Supabase Free (50k MAU) **pauses after 1 week idle**; Pro $25/mo is the realistic pilot tier.
+  - **Correction to the earlier draft:** MSG91/Gupshup are **not** native Supabase SMS providers
+    (only Twilio, MessageBird, Vonage, TextLocal). MSG91 requires the **Send SMS Hook** we deploy and
+    operate — Supabase's own docs name MSG91 as the India example, so the path is supported, but it is
+    real extra work and a real extra failure mode.
+  - **Correction on Firebase:** Firebase Auth **does** allow a data location at project creation
+    (e.g. `asia-south1`), permanently. The earlier "no region choice" claim was wrong.
+  - **Web regression risk found:** `@supabase/ssr@0.12.7` defaults to **`httpOnly: false` and
+    `maxAge: 400 days`** (verified in the published tarball). Shipping defaults would be worse than
+    today's cookie. The console must **keep its own `HttpOnly` session** and must never authorize from
+    `getSession()` (use `getClaims()`/`getUser()`).
+  - **Mobile is simpler than assumed:** phone OTP needs **no webview, redirect URI or PKCE**
+    (`signInWithOtp` → `verifyOtp`). RFC 8252/PKCE applies only if a browser-based provider is added later.
+  - **Refresh rotation comes free:** Supabase refresh tokens are **single-use** with **reuse detection**
+    and a **10 s grace window**; session limits (time-box/inactivity/single) are **Pro+ only**.
+  - **Revocation is not instant:** a JWT stays valid until expiry (default 1 h) → keep access tokens
+    10–15 min and use the `session_id` claim for urgent revocation in our middleware.
+  - **Residency:** Mumbai `ap-south-1` is selectable but **permanent**; region ≠ compliance. Logs are
+    reported to sit in the EU, so a DPA review is required.
+  - **DLT remains the hard dependency:** PE ₹5,900 incl. GST, header, and per-template approval where
+    the message text must match **exactly** — including Supabase's OTP wording. Category **-T vs -S**
+    is still unresolved.
+- **Recommendation (provisional, owner must approve):** **Supabase Auth (Mumbai `ap-south-1`) + MSG91
+  over the Send SMS Hook**, with our own DLT header/template. Runner-up **Firebase** only if integration
+  speed outranks a 20–30× per-OTP cost and a Google-branded sender. Do **not** build option C first —
+  home-grown rotation/reuse detection is where such systems leak.
+- **Conditions that must hold or the choice reopens:** (1) a DLT template matching Supabase's OTP text is
+  approved **and one test OTP is delivered**; (2) MSG91 and Supabase DPAs are acceptable for DPDP;
+  (3) the web console keeps `HttpOnly` cookies from day one; (4) a fail-closed daily spend ceiling exists
+  in the SMS hook; (5) roles/tenants come only from server-controlled stores.
+- **Target design recorded:** web keeps `HttpOnly` cookies (+ server-side revocation) and **never**
+  trusts `getSession()` server-side; native uses **phone OTP** (`signInWithOtp` → `verifyOtp`, **no
+  webview / redirect / PKCE needed for OTP**), **no client secret in the binary** (RFC 8252 §8.5),
+  **single-use refresh with reuse detection** (provided by Supabase, RFC 9700-shaped), single-flight
+  refresh in the client, and **server-side revocation on logout**. **PKCE S256 + external user agent**
+  become mandatory only if a **browser-based** provider (Google/Apple) is added later. Access 10–15 min, refresh 30 days rotating, absolute
   cap 90 days (owner-adjustable). Secure storage: `expo-secure-store` **rejects values over ~2,048 bytes**
   — use an **AES-256 key in SecureStore with ciphertext in AsyncStorage**, and remember **iOS Keychain
   survives app reinstall** (uninstall is not logout).

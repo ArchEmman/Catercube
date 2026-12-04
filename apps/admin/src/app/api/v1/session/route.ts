@@ -2,19 +2,13 @@ import { cookies } from 'next/headers';
 import { NextResponse } from 'next/server';
 import { DEMO_PRINCIPALS } from '@catercube/core';
 import { describeAuthBoundary } from '@/lib/auth-strategy';
+import { clearedSessionCookieOptions, sessionCookieOptions } from '@/lib/session-cookie';
 import {
   createSignedSessionToken,
   SESSION_COOKIE_NAME,
   verifySignedSessionToken
 } from '@/lib/session';
 
-function shouldRequireSecureCookie(request: Request): boolean {
-  const proto = request.headers.get('x-forwarded-proto');
-  if (proto) {
-    return proto.split(',')[0]?.trim() === 'https';
-  }
-  return request.url.startsWith('https://');
-}
 
 export async function GET() {
   const cookieStore = await cookies();
@@ -78,25 +72,13 @@ export async function POST(request: Request) {
     principal: target
   });
 
-  response.cookies.set(SESSION_COOKIE_NAME, token, {
-    httpOnly: true,
-    sameSite: 'lax',
-    secure: shouldRequireSecureCookie(request),
-    path: '/',
-    maxAge: 8 * 60 * 60
-  });
+  response.cookies.set(SESSION_COOKIE_NAME, token, sessionCookieOptions(request));
 
   return response;
 }
 
 export async function DELETE(request: Request) {
   const response = NextResponse.json({ authenticated: false, principal: null });
-  response.cookies.set(SESSION_COOKIE_NAME, '', {
-    httpOnly: true,
-    sameSite: 'lax',
-    secure: shouldRequireSecureCookie(request),
-    path: '/',
-    maxAge: 0
-  });
+  response.cookies.set(SESSION_COOKIE_NAME, '', clearedSessionCookieOptions(request));
   return response;
 }

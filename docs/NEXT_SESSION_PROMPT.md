@@ -9,13 +9,24 @@ You are continuing work on **Catercube** (repo `ArchEmman/Catercube`, branch
 `docs/DECISIONS.md` first, then follow the standing playbooks (security-and-privacy, product-and-session
 workflow, architecture, testing).
 
-**State:** Session 7 completed the `D-012` production-authentication provider **assessment**
-(`docs/AUTH_PROVIDER_ASSESSMENT.md`). **`D-012` is still OPEN** — no provider selected, no account,
-no credential, no Production auth change. Payments remain **sandbox-only** (`D-021` flow implemented;
-no automatic review-timeout refund by design until the owner sets an SLA).
+**State:** Session 8 completed **candidate validation** of Supabase Auth + MSG91/Gupshup — the
+preferred `D-012` option — against live vendor docs and the `@supabase/ssr` package source. Evidence,
+page dates and verified-vs-assumed tags are in `docs/AUTH_PROVIDER_ASSESSMENT.md` §3. **`D-012` is
+still OPEN** — no provider selected or approved, no account, no credential, no OTP sent, no Production
+auth change. Payments remain **sandbox-only** (`D-021` implemented; no automatic review-timeout refund
+by design until the owner sets an SLA).
+
+**Three hard-won facts — do not re-learn them:**
+1. **MSG91/Gupshup are not native Supabase SMS providers.** Only Twilio/MessageBird/Vonage/TextLocal
+   are. MSG91 requires the **Send SMS Hook** we deploy. Supabase's docs name MSG91 as the India example.
+2. **`@supabase/ssr` defaults to `httpOnly: false` and `maxAge: 400 days`.** Never ship defaults for the
+   session cookie. `apps/admin/src/lib/session-cookie.ts` owns the policy and tests fail if it regresses.
+3. **Phone OTP needs no webview, redirect URI or PKCE** (`signInWithOtp` → `verifyOtp`). RFC 8252/PKCE
+   only applies if a browser-based provider (Google/Apple) is added later.
 
 **Do not, under any circumstances, in this session:**
 - select or activate an identity provider, send a real OTP, or register a domain with an SMS provider;
+- create a Supabase project, DLT registration, MSG91 account, or handle any secret/API key;
 - change Production authentication or deploy to Production;
 - add an automatic review-timeout refund or invent a review SLA;
 - imply a paid order is a confirmed booking, or auto-confirm capacity/availability;
@@ -32,10 +43,13 @@ If the owner **has** approved a provider, the order is:
 1. **Phase 0** — confirm provider + SMS provider + token lifetimes + who owns DLT registration.
 2. **Phase 1** — introduce a `CredentialVerifier` port returning `Principal | null`; make routes call it.
    Prove **authorization results are unchanged** for both mechanisms (the existing negative-authz tests
-   are the harness).
-3. **Phase 2** — web: server-side session store + revocation + session listing.
-4. **Phase 3** — native: PKCE + rotation/reuse detection + SecureStore AES-key storage.
-5. **Phase 4** — remove sandbox auth for Production (verifiably, not just env-gated).
+   are the harness). Map `Supabase user → Principal` from **server-controlled** stores only.
+3. **Phase 2** — web: server-side session store + revocation + session listing. Keep the cookie
+   `HttpOnly` (see fact 2) and never authorize from `getSession()` — use `getClaims()`/`getUser()`.
+4. **Phase 3** — native: OTP flow + SecureStore AES-key storage (2,048-byte limit) + single-flight refresh.
+5. **Phase 3b** — Send SMS hook with a **fail-closed daily spend ceiling**; DLT template must match
+   Supabase's OTP text **exactly**; prove with one test OTP before bulk traffic.
+6. **Phase 4** — remove sandbox auth for Production (verifiably, not just env-gated).
 
 `D-012` closes **only** when: implemented + tests pass (expiry, rotation, reuse revokes family, disabled
 account, role change, cross-tenant denial, secure storage) + sandbox auth removed for Production + the

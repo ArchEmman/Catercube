@@ -59,12 +59,23 @@ deployments and invalidates existing cookies when it refuses.
 Missing — and blocking production: a **user store**, **revocation**, **refresh rotation**, **sign-in
 rate limiting**, and **device/session listing**. Mobile has no credential handling at all.
 
+### Session cookie policy is now a single testable module
+
+`apps/admin/src/lib/session-cookie.ts` owns the console's cookie options (`httpOnly: true`,
+`SameSite=lax`, request-derived `Secure`, 8-hour ceiling). This exists because validating Supabase
+found that **`@supabase/ssr` defaults to `httpOnly: false` and `maxAge: 400 days`** — adopting a
+provider and letting library defaults win would *regress* the console. Tests pin the invariants.
+
 ### Required properties for the future implementation (recorded, not built)
 
-- **PKCE S256, external user agent only, no client secret in the binary** (RFC 8252).
-- **Refresh rotation with reuse detection** — a replayed refresh token revokes the whole family
-  (RFC 9700). Single-flight refresh in the client, or parallel 401s will be misread as theft.
-- **Server-side revocation on logout**, not merely deleting local state.
+- **No client secret in the binary** (RFC 8252 §8.5); the `service_role` key never ships.
+- **Phone OTP needs no browser**: `signInWithOtp` → `verifyOtp`. **PKCE S256 + external user agent
+  become mandatory only if a browser-based provider (Google/Apple) is added later.**
+- **Refresh rotation with reuse detection** — Supabase provides this (single-use refresh, reuse
+  detection, 10 s grace). We still need **single-flight refresh** in the client.
+- **Server-side revocation on logout**, not merely deleting local state. Note revocation is **not
+  instant**: a JWT stays valid until expiry (default 1 h) → keep access tokens 10–15 min and reject a
+  revoked `session_id` in our own middleware for urgent cases.
 - **Secure storage:** `expo-secure-store` rejects values >~2,048 bytes, so store an **AES-256 key** in
   SecureStore and the ciphertext in AsyncStorage. iOS Keychain **survives reinstall** — uninstall is not
   logout.

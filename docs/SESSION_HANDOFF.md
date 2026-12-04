@@ -1,6 +1,6 @@
 # CaterCube session handoff
 
-**Updated:** 2026-12-04 (UTC — Implementation Session 7)
+**Updated:** 2026-12-04 (UTC — Implementation Session 8)
 **Current branch:** `arena/93c462e8-catercube` (stay on the active branch named in Arena's system message; commit & push intended changes to `origin <active-branch>` at the end of every session per `AGENTS.md` and `D-010`; do not open/merge a PR unless requested).
 **State:** Monorepo foundation + server-authenticated sandbox vertical slice. Session 3 made the primary client journey reachable end-to-end (client request → vendor → operations → field → supervisor → `CLOSED`, full audit trail). Session 4 added vendor-response tracking with an admin-only escalation queue, and made sandbox sign-in fail closed in production-looking deployments. **Session 5 polished the mobile sandbox identity chooser and fixed a session-hygiene defect.** **Session 6 added the first payment slice: a sandbox-only payment engine (deposit + refund state machine, server-side order/amount/currency binding, idempotent intent creation, duplicate/stale/out-of-order event handling) behind a provider port whose only implementation is a synthetic in-process double, exposed at `GET/POST /api/v1/bookings/[id]/payments`.** **No provider was selected, no credentials exist, no network call is made, and no money can move.** **Session 6b recorded the owner/board product direction as `D-020`** (nationwide India intent, English first, public access; Swiggy as UX inspiration only; intended caterer↔customer contract with one CaterCube checkout; ≥48-hour advance booking; refund if CaterCube fails to deliver a confirmed booking; auditable charge breakdown) and enforced the 48-hour floor in code. **Legal/tax/operational validation, refund amount/timing/exceptions, and coverage/capacity remain unresolved.** **Session 6c amended the payment flow (`D-021`): checkout now precedes capacity review, a paid order is `PENDING REVIEW` and never confirmed, and a customer is refunded if capacity is unavailable or CaterCube cannot fulfil. The sandbox was reviewed against that flow and updated, which surfaced and fixed a real defect where the refund was unreachable while an order was still pending review.** **Session 7 completed the `D-012` production-auth provider assessment (provisional recommendation: Supabase Auth + a DLT-registered Indian SMS provider; runner-up Firebase). `D-012` stays OPEN — nothing selected, activated or deployed; no Production auth change.** India provider/fee/settlement/tax options were researched and recorded for the owner to decide (`docs/PAYMENT_PROVIDER_RESEARCH.md`, `D-019`); `D-005`/`D-006`/`D-007` remain **open**. All work remains synthetic sandbox data: no real users, no approved commercial terms.
 
@@ -21,7 +21,7 @@ screenshot.
 - Run all verification gates from repo root:
   - `npm audit --audit-level=high` (currently `found 0 vulnerabilities`)
   - `npm run typecheck` (currently 0 errors)
-  - `npm test` (currently **163 passing: 90 core + 54 admin + 19 mobile**)
+  - `npm test` (currently **166 passing: 90 core + 59 admin + 19 mobile**)
   - `npm run build`
   - Preview server: `CATERCUBE_SESSION_SECRET='local-preview-sandbox-secret-32bytes-minimum!!' CATERCUBE_ALLOW_SANDBOX_AUTH=true npm run start -w @catercube/admin` (binds `0.0.0.0:3000`). **`CATERCUBE_ALLOW_SANDBOX_AUTH=true` is required for `next start`** — without it (and without `VERCEL_ENV=preview`) sandbox sign-in returns `403 SANDBOX_AUTH_DISABLED`. That refusal is the intended D-012 behaviour, not a bug.
   - Sign in as a client over HTTP: `curl -c /tmp/cj -X POST localhost:3000/api/v1/session -H 'Content-Type: application/json' -d '{"principalId":"demo_client_1"}'`
@@ -29,7 +29,7 @@ screenshot.
 ## Decisions only the owner can make (blocking, in priority order)
 | # | Decision | Why it blocks | Cost / lead time |
 | --- | --- | --- | --- |
-| 1 | **Approve an identity provider** (`D-012`) — recommendation: Supabase Auth + MSG91/Gupshup; runner-up Firebase | Nothing can be implemented until chosen; mobile stays fixture-only | Free to start; SMS ≈₹0.2 / OTP |
+| 1 | **Approve an identity provider** (`D-012`) — validated recommendation: **Supabase Auth (Mumbai `ap-south-1`) + MSG91 via the Send SMS Hook**; runner-up Firebase | Nothing can be implemented until chosen; mobile stays fixture-only | Supabase Pro $25/mo; ≈₹0.20–0.30/OTP |
 | 2 | **DLT registration owner** — Principal Entity, header, content templates | Domestic OTP SMS cannot be sent credibly without it; needs PAN + GST + authorised signatory | ~₹5,900; **days-to-weeks** |
 | 3 | **Review SLA** (hours) for paid orders | No automatic review-timeout refund is implemented *by design* until this exists | — |
 | 4 | **CA/legal sign-off** on collecting payment before capacity is confirmed (D-021) | Product intent is recorded, **not** legally reviewed | — |
@@ -44,6 +44,33 @@ after the provider is approved.
 (`VERCEL_ENV === 'preview'`) because they are non-production, but previews are **publicly reachable**.
 Until production auth lands, enable Vercel Deployment Protection on preview URLs so the fixture identity
 chooser is not internet-open. This is a recorded gap, not a defect.
+
+## What Session 8 verified — Supabase + MSG91 candidate validation (do not redo)
+- **Sources read and dated** in `docs/AUTH_PROVIDER_ASSESSMENT.md` (header table + §3). Evidence is
+  tagged **[V]** vendor-verified, **[S]** secondary, **[A]** assumption. **Re-verify prices before
+  signing** — they change.
+- **Three corrections to the Session 7 draft** (do not repeat the old claims):
+  1. MSG91/Gupshup are **not** native Supabase SMS providers — only Twilio/MessageBird/Vonage/TextLocal.
+     MSG91 needs the **Send SMS Hook**, which Supabase's own docs name as the India example.
+  2. `@supabase/ssr@0.12.7` defaults to **`httpOnly: false`, `maxAge: 400 days`** (verified from the
+     published tarball). Never rely on library defaults for the session cookie.
+  3. Firebase Auth **does** allow a permanent data location (e.g. `asia-south1`). "No region choice"
+     was wrong.
+- **Mobile is simpler than assumed:** phone OTP needs **no webview, redirect URI or PKCE**. Supabase
+  supplies **single-use refresh + reuse detection + 10 s grace**; session limits are **Pro+ only**.
+- **Revocation is not instant** — JWT lives to expiry (default 1 h). Access tokens 10–15 min; use the
+  `session_id` claim for urgent revocation. **Document this; do not discover it in an incident.**
+- **India:** Mumbai `ap-south-1` is selectable but **permanent**; region ≠ compliance; logs reported in
+  the EU → **DPA review required**. DLT PE ₹5,900 incl. GST; template text must match **exactly**
+  including Supabase's OTP wording; **-T vs -S still unresolved**.
+- **New module `apps/admin/src/lib/session-cookie.ts`** owns the cookie policy; the route uses it.
+  **5 tests** pin HttpOnly, ≤12h, protocol-driven Secure, clear-on-signout, and an allowlisted option
+  shape. Injecting the Supabase defaults fails **2** of them (proven).
+- **Live HTTP proof:** `HttpOnly; SameSite=lax; Max-Age=28800`; `Secure` added under
+  `x-forwarded-proto: https`; sign-out `Max-Age=0`; production-looking server returns **403
+  `SANDBOX_AUTH_DISABLED`** with no principals.
+- **Test counts:** core 90, admin **59**, mobile 19 — **166 total**.
+- **Not claimed:** no account, no credential, no OTP sent, no provider contacted, no Production change.
 
 ## What Session 7 verified (do not redo)
 - **`D-012` assessed, still OPEN.** Full document: **`docs/AUTH_PROVIDER_ASSESSMENT.md`**. Provisional
@@ -178,7 +205,7 @@ chooser is not internet-open. This is a recorded gap, not a defect.
 - `demo_client_1` has seeded allergies **Peanuts, Tree Nuts**; `demo_client_2` has **Shellfish, Peanuts**. Any request that omits them correctly requires `PREVIOUSLY_DECLARED_ALLERGEN_OMITTED` acknowledgement. Factor that into new tests rather than deleting the assertion.
 - Full loop on a client-created booking was executed over HTTP to `CLOSED` (11 audit events, 5 checkpoints).
 
-## Immediate next actions (Session 7)
+## Immediate next actions (Session 8)
 
 **Ask the owner these first (batched, one message) — they are now the gating questions:**
 - **CA/legal review of the intended contract shape** (`D-020` A3): who is the seller / merchant of
@@ -199,10 +226,16 @@ chooser is not internet-open. This is a recorded gap, not a defect.
 
 0. **Also still open from earlier sessions** (batch with the above, do not re-ask if already answered):
    - `D-013`: approve the vendor response window (120 min) and what CaterCube may do when it is missed. Until answered, keep the values sandbox-only and `isApprovedPolicy: false`.
-   - `D-012`: approve bearer-token pilot sessions for mobile vs. keep mobile fixture-only until an India OTP provider is contracted.
-1. **Mobile API wiring (`D-012` is the blocker — ask the owner, do not guess).**
-   - Ask one batched question: approve bearer-token pilot sessions (`/api/v1/auth/*`, short TTL, `expo-secure-store`) vs. keep mobile fixture-only until an India OTP provider is contracted (`D-007`).
-   - If approved: add the token endpoint + tests, then wire `apps/mobile` with explicit offline/retry/expired-session states. Do not reuse the browser cookie.
+   - `D-012`: approve the provider (below). **Do not offer a hand-rolled bearer `/api/v1/auth/*` anymore** —
+     Session 8 validated that Supabase supplies refresh rotation and reuse detection, which is exactly
+     the part a hand-rolled token endpoint gets wrong.
+1. **Mobile API wiring (`D-012` blocks it — ask the owner, do not guess).**
+   - Ask: approve **Supabase Auth (Mumbai) + MSG91 via Send SMS Hook**, or **Firebase** (faster, ≈20–30×
+     the per-OTP cost, Google-branded sender), or **keep mobile fixture-only** until DLT is registered.
+   - Before any real OTP: a **DLT template must be approved** and **one test OTP delivered**. Until then
+     the honest state is "fixture-only".
+   - If approved: Phase 1 (`CredentialVerifier` → same `Principal` → unchanged `authorizeAction`), then
+     the Send SMS hook with a fail-closed spend ceiling, then the OTP flow. Do not reuse the browser cookie.
 2. **If the owner has not answered `D-012`, continue unblocked Gate 3 work instead:**
    - ~~Payment provider sandbox adapter~~ — **done in Session 6** (`D-019`). Do not rebuild it.
    - **Payment UI**: there is currently **no UI** for the payment endpoint — it is API-only and proven by
