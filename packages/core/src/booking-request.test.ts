@@ -1,0 +1,416 @@
+import { describe, it } from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  BOOKING_TERMS_VERSION,
+  canonicalizeAllergenLabel,
+  createBookingRequest,
+  evaluateDietarySafety,
+  KNOWN_ALLERGEN_LABELS,
+  normalizeAllergenInput,
+  type BookingRequestInput,
+  type QuoteConfig,
+  type VendorCatalogRecord
+} from './index.js';
+
+const NOW = '2026-12-04T10:00:00.000Z';
+
+const CONFIG: QuoteConfig = {
+  logisticsBasePaise: 250000,
+  perGuestServicePaise: 15000,
+  equipmentRentalPaise: 300000,
+  taxRateBps: 1800,
+  depositRateBps: 2500,
+  internalVendorCommissionBps: 1200
+};
+
+const VENDOR: VendorCatalogRecord = {
+  id: 'vendor_a',
+  displayName: 'Test Kitchen (Synthetic)',
+  city: 'Pilot City',
+  cuisines: ['Test'],
+  pureVegOnly: true,
+  minGuests: 20,
+  maxGuests: 100,
+  leadTimeHours: 48,
+  verificationStatus: 'VERIFIED_PILOT_PARTNER',
+  verificationEvidenceNote: 'Synthetic test evidence.',
+  menuItems: [
+    {
+      id: 'item_safe',
+      name: 'Steamed Rice & Dal',
+      category: 'Main',
+      dietaryType: 'veg',
+      perGuestPaise: 20000,
+      declaredAllergens: [],
+      customizationOptions: ['Low spice']
+    },
+    {
+      id: 'item_nut',
+      name: 'Cashew Curry',
+      category: 'Main',
+      dietaryType: 'veg',
+      perGuestPaise: 30000,
+      declaredAllergens: ['Tree Nuts', 'Dairy'],
+      customizationOptions: ['Nut-free batch']
+    },
+    {
+      id: 'item_nonveg',
+      name: 'Chicken Biryani',
+      category: 'Main',
+      dietaryType: 'non_veg',
+      perGuestPaise: 40000,
+      declaredAllergens: ['Dairy'],
+      customizationOptions: []
+    }
+  ]
+};
+
+const CLIENT = { id: 'client_1', name: 'Test Client', role: 'client' as const };
+
+function baseInput(overrides: Partial<BookingRequestInput> = {}): BookingRequestInput {
+  return {
+    clientId: CLIENT.id,
+    vendorId: VENDOR.id,
+    eventDateIso: '2027-01-15T13:00:00.000Z',
+    guestCount: 40,
+    venueSummary: 'Hall B, Community Club Courtyard',
+    menuSelections: [{ menuItemId: 'item_safe' }],
+    hasAllergies: false,
+    allergens: [],
+    dietaryPreferences: [],
+    freeTextNotes: '',
+    acceptedTermsVersion: BOOKING_TERMS_VERSION,
+    requestKey: 'request-key-0001',
+    ...overrides
+  };
+}
+
+function create(
+  overrides: Partial<BookingRequestInput> = {},
+  contextOverrides: Partial<Parameters<typeof createBookingRequest>[1]> = {}
+) {
+  return createBookingRequest(baseInput(overrides), {
+    principal: CLIENT,
+    vendor: VENDOR,
+    quoteConfig: CONFIG,
+    nowIso: NOW,
+    bookingId: 'BK-TEST-1',
+    ...contextOverrides
+  });
+}
+
+describe('allergen normalization', () => {
+  it('canonicalizes known labels and aliases, and rejects unknown labels instead of trusting free text', () => {
+    const result = normalizeAllergenInput(['peanuts', 'Cashew', 'Dairy', 'Unobtainium']);
+    assert.deepEqual(result.accepted.sort(), ['Dairy', 'Peanuts', 'Tree Nuts'].sort());
+    assert.deepEqual(result.rejected, ['Unobtainium']);
+    assert.equal(canonicalizeAllergenLabel('groundnut'), 'Peanuts');
+    assert.ok(KNOWN_ALLERGEN_LABELS.includes('Gluten'));
+  });
+});
+
+describe('allergen label matching against catalog qualifiers', () => {
+  it('matches a declared allergy against a qualified catalog label such as "Tree Nuts (optional garnish)"', () => {
+    // Regression: catalog labels carry qualifiers; an exact-match-only comparison would let a
+    // nut-containing dish pass a declared Tree Nuts allergy with no conflict flag.
+    assert.equal(canonicalizeAllergenLabel('Tree Nuts (optional garnish)'), 'Tree Nuts');
+    assert.equal(canonicalizeAllergenLabel('Dairy / may contain traces'), 'Dairy');
+
+    const review = evaluateDietarySafety({
+      vendorPureVegOnly: true,
+      selectedMenuItems: [
+        {
+          id: 'item_garnish',
+          name: 'Dessert with nut garnish',
+          category: 'Dessert',
+          dietaryType: 'veg',
+          perGuestPaise: 10000,
+          declaredAllergens: ['Tree Nuts (optional garnish)'],
+          customizationOptions: []
+        }
+      ],
+      hasAllergies: true,
+      declaredAllergens: ['Tree Nuts'],
+      dietaryPreferences: [],
+      freeTextNotes: ''
+    });
+    assert.ok(
+      review.flags.some(
+        (f) => f.code === 'SELECTED_DISH_DECLARES_CLIENT_ALLERGEN' && f.id.endsWith('item_garnish')
+      ),
+      'the nut dish must raise a conflict requiring acknowledgement'
+    );
+  });
+});
+
+describe('client booking request creation', () => {
+  it('creates a REQUESTED booking with a server-computed quote, audit trail and terms record', () => {
+    const res = create();
+    assert.equal(res.ok, true);
+    assert.equal(res.created, true);
+    const booking = res.booking!;
+    assert.equal(booking.status, 'REQUESTED');
+    assert.equal(booking.clientId, CLIENT.id);
+    assert.equal(booking.paymentStatus, 'QUOTE_ONLY_SANDBOX');
+    // 40 guests * ₹200.00 = ₹8,000 menu subtotal -> 800000 paise
+    assert.equal(booking.quoteSnapshot.menuSubtotalPaise, 800000);
+    assert.equal(booking.quoteSnapshot.servingTeamPaise, 15000 * 40);
+    assert.equal(booking.termsAcceptance?.version, BOOKING_TERMS_VERSION);
+    assert.equal(booking.termsAcceptance?.acceptedBy, CLIENT.id);
+    assert.equal(booking.auditLog.length, 1);
+    assert.equal(booking.auditLog[0]?.action, 'booking:requested');
+    // Equipment is planned by operations later, not fabricated at request time.
+    assert.equal(booking.equipment.platesSent, 0);
+  });
+
+  it('ignores any client-supplied price and recomputes from the catalog', () => {
+    const res = create({
+      // @ts-expect-error deliberately injecting an unmodeled price field
+      menuSubtotalPaise: 1,
+      guestCount: 50
+    });
+    assert.equal(res.ok, true);
+    assert.equal(res.booking!.quoteSnapshot.menuSubtotalPaise, 20000 * 50);
+  });
+
+  it('denies non-client roles and clientId spoofing with an authorization error', () => {
+    const vendorAttempt = create({}, { principal: { id: 'v1', name: 'V', role: 'vendor', vendorId: 'vendor_a' } });
+    assert.equal(vendorAttempt.ok, false);
+    assert.match(vendorAttempt.error ?? '', /^Denied:/);
+
+    const adminAttempt = create({}, { principal: { id: 'a1', name: 'A', role: 'admin' } });
+    assert.equal(adminAttempt.ok, false);
+    assert.match(adminAttempt.error ?? '', /^Denied:/);
+
+    const spoof = create({ clientId: 'client_2' });
+    assert.equal(spoof.ok, false);
+    assert.match(spoof.error ?? '', /clientId does not match/);
+  });
+
+  it('rejects unverified vendors, foreign menu items and unsupported customizations', () => {
+    const unverified = create(
+      {},
+      { vendor: { ...VENDOR, verificationStatus: 'DOCUMENTS_UNDER_REVIEW' } }
+    );
+    assert.equal(unverified.ok, false);
+    assert.match(unverified.error ?? '', /not a verified pilot partner/i);
+
+    const foreignItem = create({
+      menuSelections: [{ menuItemId: 'item_from_another_vendor' }]
+    });
+    assert.equal(foreignItem.ok, false);
+    assert.ok(foreignItem.fieldErrors?.['menuSelections.item_from_another_vendor']);
+
+    const badCustomization = create({
+      menuSelections: [{ menuItemId: 'item_safe', customizations: ['Free gold leaf'] }]
+    });
+    assert.equal(badCustomization.ok, false);
+    assert.match(JSON.stringify(badCustomization.fieldErrors), /Unsupported customization/);
+  });
+
+  it('enforces vendor capacity, lead time, future date and required terms', () => {
+    for (const guests of [10, 500]) {
+      const res = create({ guestCount: guests });
+      assert.equal(res.ok, false, `guest count ${guests} should be rejected`);
+      assert.ok(res.fieldErrors?.['guestCount']);
+    }
+
+    const tooSoon = create({ eventDateIso: '2026-12-05T10:00:00.000Z' });
+    assert.equal(tooSoon.ok, false);
+    assert.match(tooSoon.fieldErrors?.['eventDateIso'] ?? '', /at least 48 hours notice/);
+
+    const past = create({ eventDateIso: '2020-01-01T10:00:00.000Z' });
+    assert.equal(past.ok, false);
+    assert.ok(past.fieldErrors?.['eventDateIso']);
+
+    const staleTerms = create({ acceptedTermsVersion: 'pilot-2020-old' });
+    assert.equal(staleTerms.ok, false);
+    assert.ok(staleTerms.fieldErrors?.['acceptedTermsVersion']);
+  });
+
+  it('requires structured allergens when an allergy is reported, and rejects contradictions', () => {
+    const noAllergen = create({ hasAllergies: true, allergens: [], freeTextNotes: 'severe nut allergy' });
+    assert.equal(noAllergen.ok, false);
+    assert.match(noAllergen.fieldErrors?.['allergens'] ?? '', /at least one allergen/i);
+
+    const unknownLabel = create({ hasAllergies: true, allergens: ['Kryptonite'] });
+    assert.equal(unknownLabel.ok, false);
+    assert.match(unknownLabel.fieldErrors?.['allergens'] ?? '', /Unknown allergen/i);
+
+    // Allergens declared but "has allergies" is off -> contradiction, no silent acceptance.
+    const contradiction = create({ hasAllergies: false, allergens: ['Peanuts'] });
+    assert.equal(contradiction.ok, false);
+    assert.ok(contradiction.fieldErrors?.['hasAllergies']);
+  });
+
+  it('requires explicit acknowledgement when a selected dish declares the client allergen', () => {
+    const withoutAck = create({
+      hasAllergies: true,
+      allergens: ['Tree Nuts'],
+      menuSelections: [{ menuItemId: 'item_safe' }, { menuItemId: 'item_nut' }]
+    });
+    assert.equal(withoutAck.ok, false);
+    assert.match(withoutAck.error ?? '', /acknowledge the dietary safety conflicts/i);
+    assert.ok(withoutAck.fieldErrors?.['safetyAcknowledgement']);
+
+    const withAck = create({
+      hasAllergies: true,
+      allergens: ['Tree Nuts'],
+      menuSelections: [{ menuItemId: 'item_safe' }, { menuItemId: 'item_nut' }],
+      safetyAcknowledgement: {
+        acknowledgedFlagIds: ['SELECTED_DISH_DECLARES_CLIENT_ALLERGEN:item_nut']
+      }
+    });
+    assert.equal(withAck.ok, true);
+    assert.equal(withAck.booking!.safetyBrief.isAmbiguousOrConflictFlagged, true);
+    assert.equal(withAck.booking!.safetyConflictAcknowledgement?.acknowledgedBy, CLIENT.id);
+    assert.equal(withAck.booking!.auditLog.length, 2);
+    assert.equal(withAck.booking!.auditLog[1]?.action, 'safety:client_acknowledged_conflicts');
+  });
+
+  it('flags a Jain/veg request that selects a non-vegetarian dish', () => {
+    const res = create({
+      dietaryPreferences: ['Jain'],
+      menuSelections: [{ menuItemId: 'item_safe' }, { menuItemId: 'item_nonveg' }]
+    });
+    assert.equal(res.ok, false);
+    assert.match(res.error ?? '', /acknowledge the dietary safety conflicts/i);
+  });
+
+  it('will not let a client silently drop a previously declared allergen', () => {
+    const res = create({}, { previousDeclaredAllergens: ['Peanuts'] });
+    assert.equal(res.ok, false);
+    assert.match(res.error ?? '', /acknowledge the dietary safety conflicts/i);
+    assert.ok(
+      res.fieldErrors?.['safetyAcknowledgement'],
+      'client must be able to review and acknowledge the omission rather than hitting a dead end'
+    );
+
+    const acknowledged = create(
+      {
+        safetyAcknowledgement: {
+          acknowledgedFlagIds: ['PREVIOUSLY_DECLARED_ALLERGEN_OMITTED:Peanuts']
+        }
+      },
+      { previousDeclaredAllergens: ['Peanuts'] }
+    );
+    assert.equal(acknowledged.ok, true);
+  });
+
+  it('does not raise the omission flag when the allergy is still declared', () => {
+    const res = create(
+      {
+        hasAllergies: true,
+        allergens: ['Peanuts'],
+        safetyAcknowledgement: {
+          acknowledgedFlagIds: ['NO_ALLERGEN_SAFETY_GUARANTEE']
+        }
+      },
+      { previousDeclaredAllergens: ['Peanuts'] }
+    );
+    assert.equal(res.ok, true);
+    assert.equal(res.booking!.safetyBrief.hasAllergies, true);
+  });
+
+  it('is idempotent: a replayed request key returns the original booking without duplicating', () => {
+    const first = create();
+    assert.equal(first.ok, true);
+    const replay = create(
+      {},
+      {
+        findExistingByRequestKey: (clientId, key) =>
+          clientId === CLIENT.id && key === 'request-key-0001' ? first.booking : undefined
+      }
+    );
+    assert.equal(replay.ok, true);
+    assert.equal(replay.created, false);
+    assert.equal(replay.booking!.id, first.booking!.id);
+
+    // Keys are scoped per client.
+    const otherClientReplay = create(
+      {},
+      {
+        findExistingByRequestKey: (clientId) =>
+          clientId === 'someone_else' ? first.booking : undefined
+      }
+    );
+    assert.equal(otherClientReplay.created, true);
+  });
+
+  it('rejects malformed request keys', () => {
+    const res = create({ requestKey: 'short' });
+    assert.equal(res.ok, false);
+    assert.ok(res.fieldErrors?.['requestKey']);
+  });
+});
+
+describe('deterministic dietary safety engine', () => {
+  const items = VENDOR.menuItems.filter((i) => i.id === 'item_safe');
+
+  it('flags a free-text allergy denial that contradicts the declared allergy', () => {
+    const review = evaluateDietarySafety({
+      vendorPureVegOnly: true,
+      selectedMenuItems: items,
+      hasAllergies: true,
+      declaredAllergens: ['Peanuts'],
+      dietaryPreferences: [],
+      freeTextNotes: 'No peanuts for this guest, only a mild dislike.'
+    });
+    const codes = review.flags.map((f) => f.code);
+    assert.ok(codes.includes('ALLERGY_DENIED_IN_NOTES'));
+    assert.equal(review.requiresClientAcknowledgement, true);
+    assert.notEqual(review.flags.find((f) => f.code === 'ALLERGY_DENIED_IN_NOTES')?.severity, 'info');
+  });
+
+  it('flags notes that mention an allergen the client never declared', () => {
+    const review = evaluateDietarySafety({
+      vendorPureVegOnly: true,
+      selectedMenuItems: items,
+      hasAllergies: false,
+      declaredAllergens: [],
+      dietaryPreferences: [],
+      freeTextNotes: 'One guest has a dairy allergy, please advise.'
+    });
+    const codes = review.flags.map((f) => f.code);
+    assert.ok(codes.includes('ALLERGENS_MENTIONED_WITH_NO_ALLERGY_DECLARED'));
+    assert.equal(review.requiresClientAcknowledgement, true);
+  });
+
+  it('never claims allergen-free safety and always emits the standing notice for allergy bookings', () => {
+    const review = evaluateDietarySafety({
+      vendorPureVegOnly: true,
+      selectedMenuItems: items,
+      hasAllergies: true,
+      declaredAllergens: ['Dairy'],
+      dietaryPreferences: [],
+      freeTextNotes: ''
+    });
+    const notice = review.flags.find((f) => f.code === 'NO_ALLERGEN_SAFETY_GUARANTEE');
+    assert.ok(notice);
+    assert.equal(notice?.requiresClientAcknowledgement, false);
+    assert.match(notice?.message ?? '', /not certified allergen-free/);
+    // No flag message may assert that food is safe.
+    for (const flag of review.flags) {
+      assert.doesNotMatch(flag.message, /\bis (safe|allergen[- ]free|guaranteed)\b/i);
+    }
+  });
+
+  it('is deterministic and order-independent for the same input', () => {
+    const input = {
+      vendorPureVegOnly: false as const,
+      selectedMenuItems: VENDOR.menuItems,
+      hasAllergies: true,
+      declaredAllergens: ['Tree Nuts', 'Dairy'] as const,
+      dietaryPreferences: ['Vegan'],
+      freeTextNotes: 'no cashews, no cream'
+    };
+    const a = evaluateDietarySafety({ ...input, selectedMenuItems: [...VENDOR.menuItems] });
+    const b = evaluateDietarySafety({
+      ...input,
+      selectedMenuItems: [...VENDOR.menuItems].reverse()
+    });
+    const idsA = a.flags.map((f) => f.id).sort();
+    const idsB = b.flags.map((f) => f.id).sort();
+    assert.deepEqual(idsA, idsB);
+  });
+});

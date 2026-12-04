@@ -14,6 +14,6 @@
   "scripts": {
     "typecheck": "tsc --noEmit",
     "build": "tsc",
-    "test": "tsc && node --test dist/core.test.js"
+    "test": "tsc && node --test dist/*.test.js"
   }
 }

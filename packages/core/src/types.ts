@@ -69,6 +69,42 @@ export interface DietarySafetyBrief {
   fieldTeamReadConfirmedBy?: string;
 }
 
+export type SafetyFlagSeverity = 'info' | 'attention' | 'critical';
+
+export type SafetyFlagCode =
+  | 'ALLERGY_DECLARED_WITHOUT_ALLERGEN'
+  | 'ALLERGY_DENIED_IN_NOTES'
+  | 'ALLERGEN_MENTIONED_IN_NOTES_NOT_DECLARED'
+  | 'ALLERGENS_MENTIONED_WITH_NO_ALLERGY_DECLARED'
+  | 'SELECTED_DISH_DECLARES_CLIENT_ALLERGEN'
+  | 'DIETARY_TYPE_CONFLICT'
+  | 'PREVIOUSLY_DECLARED_ALLERGEN_OMITTED'
+  | 'NO_ALLERGEN_SAFETY_GUARANTEE';
+
+/**
+ * Deterministic, explainable safety observation produced by the shared core rule engine.
+ * Flags are never medical advice and never assert that a dish is allergen-free.
+ */
+export interface SafetyFlag {
+  id: string;
+  code: SafetyFlagCode;
+  severity: SafetyFlagSeverity;
+  requiresClientAcknowledgement: boolean;
+  message: string;
+}
+
+export interface TermsAcceptance {
+  version: string;
+  acceptedAt: string;
+  acceptedBy: string;
+}
+
+export interface SafetyConflictAcknowledgement {
+  acknowledgedBy: string;
+  acknowledgedAt: string;
+  acknowledgedFlagIds: readonly string[];
+}
+
 export interface EquipmentChecklist {
   chafingDishesSent: number;
   platesSent: number;
@@ -119,7 +155,16 @@ export interface BookingRecord {
   venueSummary: string;
   city: string;
   selectedMenuItemIds: readonly string[];
+  /**
+   * Client-chosen customization labels per menu item (operational instructions, e.g. "Jain").
+   * Never used for pricing; prices come from the vendor catalog plus the server rate config.
+   */
+  selectedCustomizations?: Readonly<Record<string, readonly string[]>>;
   safetyBrief: DietarySafetyBrief;
+  /** Versioned record of the terms the client accepted at submission time. */
+  termsAcceptance?: TermsAcceptance;
+  /** Explicit client acknowledgement of safety conflicts detected at submission. */
+  safetyConflictAcknowledgement?: SafetyConflictAcknowledgement;
   equipment: EquipmentChecklist;
   checkpoints: readonly StageCheckpoint[];
   quoteSnapshot: QuoteSnapshot;
@@ -144,7 +189,10 @@ export interface ScopedBookingView {
   venueSummary: string;
   city: string;
   selectedMenuItemIds: readonly string[];
+  selectedCustomizations?: Readonly<Record<string, readonly string[]>>;
   safetyBrief: DietarySafetyBrief;
+  termsAcceptance?: TermsAcceptance;
+  safetyConflictAcknowledgement?: SafetyConflictAcknowledgement;
   equipment: EquipmentChecklist;
   checkpoints: readonly StageCheckpoint[];
   /** Redacts internal settlement fields for non-admin/non-vendor principals */
@@ -154,15 +202,16 @@ export interface ScopedBookingView {
 
 export interface PublicQuoteView {
   currency: 'INR';
-  menuSubtotalPaise: number;
-  logisticsPaise: number;
-  servingTeamPaise: number;
-  equipmentPaise: number;
-  subtotalBeforeTaxPaise: number;
-  taxPaise: number;
-  clientTotalPaise: number;
-  depositDuePaise: number;
-  balanceDuePaise: number;
+  /** Price fields are omitted for field roles (least privilege), never zeroed. */
+  menuSubtotalPaise?: number;
+  logisticsPaise?: number;
+  servingTeamPaise?: number;
+  equipmentPaise?: number;
+  subtotalBeforeTaxPaise?: number;
+  taxPaise?: number;
+  clientTotalPaise?: number;
+  depositDuePaise?: number;
+  balanceDuePaise?: number;
   internalVendorCommissionPaise?: number;
   internalVendorNetPayoutPaise?: number;
   isConfiguredRateNotice: string;

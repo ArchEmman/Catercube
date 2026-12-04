@@ -1,6 +1,59 @@
 # CaterCube progress log
 
-## Current snapshot — 2026-12-04 (Implementation Session 2)
+## Current snapshot — 2026-12-04 (Implementation Session 3)
+- **Phase:** Gate 2/3 — client booking-creation vertical slice, completed end-to-end (domain → API → console UI → negative security tests → live HTTP evidence). Sandbox fixtures only; no live providers.
+- **Task plan & acceptance criteria:** `docs/SESSION_PLAN_S3.md` (14 acceptance criteria, all met; out-of-scope items listed explicitly).
+- **Completed this session:**
+  - **New core domain file `packages/core/src/safety.ts` (deterministic dietary-safety engine):**
+    - 12-label allergen lexicon with aliases (`groundnut` → Peanuts, `kaju` → Tree Nuts, `maida`/`atta` → Gluten, etc.).
+    - `canonicalizeAllergenLabel()` now matches **qualified catalog labels** — `"Tree Nuts (optional garnish)"` and `"Dairy / may contain traces"` resolve correctly. This fixed a real safety defect found mid-session: exact-match-only comparison let a nut-containing dish pass a declared Tree Nuts allergy with **no conflict flag** (regression test added).
+    - `evaluateDietarySafety()` returns explainable flags with stable ids: `ALLERGY_DECLARED_WITHOUT_ALLERGEN`, `ALLERGY_DENIED_IN_NOTES`, `ALLERGEN_MENTIONED_IN_NOTES_NOT_DECLARED`, `ALLERGENS_MENTIONED_WITH_NO_ALLERGY_DECLARED`, `SELECTED_DISH_DECLARES_CLIENT_ALLERGEN`, `DIETARY_TYPE_CONFLICT`, `PREVIOUSLY_DECLARED_ALLERGEN_OMITTED`, `NO_ALLERGEN_SAFETY_GUARANTEE`. Negation is clause-scoped, so "no peanuts, cashews allowed" does not mark cashews denied.
+    - No flag message may assert food is safe; a test asserts `/\bis (safe|allergen[- ]free|guaranteed)\b/i` never matches.
+  - **New core domain file `packages/core/src/booking-request.ts` (`createBookingRequest`):**
+    - Server is the only source of truth: `clientId` must equal the authenticated principal, prices are recomputed from the vendor catalog + rate config, client-supplied price fields are ignored (test injects one).
+    - Rejects unverified vendors, foreign menu items, unknown customizations, guest counts outside vendor min/max, events inside the vendor lead time, past dates, venue text bounds, missing/stale terms version, unknown allergen labels, `hasAllergies` without allergens, allergens without `hasAllergies`, unsupported dietary preferences, malformed idempotency keys.
+    - Safety conflicts must be **acknowledged by flag id**; the acknowledgement is stored (`safetyConflictAcknowledgement`) and audited. Terms acceptance is versioned (`BOOKING_TERMS_VERSION = 'pilot-2026-12-draft'`) with the caveat that commercial/legal terms are not approved.
+    - Idempotent per `(clientId, requestKey)`: replay returns the original booking with `created: false`.
+    - Equipment counts are recorded as zero at request stage (operations plans them at assignment) instead of fabricating dispatch numbers.
+  - **Least-privilege projection hardened (`packages/core/src/authz.ts`, `types.ts`):**
+    - `PublicQuoteView` price fields are now **omitted** for field worker/supervisor roles (previously they were fully visible — a genuine over-exposure). Verified live: field `quoteView` is `{currency, isConfiguredRateNotice}` only.
+    - `selectedCustomizations`, `termsAcceptance`, `safetyConflictAcknowledgement` carried through the scoped view.
+  - **`apps/admin` server (`src/lib/store.ts`, `src/app/api/v1/bookings/route.ts`, new `src/app/api/v1/sandbox/reset/route.ts`):**
+    - `createClientBookingRequest()` persists the booking, indexes the idempotency key, accumulates per-client declared allergens (sorted for stable flag ids) and applies a sandbox rate limit (10 submissions / 10 minutes → HTTP 429, per principal).
+    - `previewBookingSafety()` runs the *same* engine server-side so the UI cannot drift from enforcement; it also knows allergies declared on earlier bookings, which the browser cannot see.
+    - `POST /api/v1/bookings` split into `action: "create"` / `action: "preview_safety"` with strict schema parsing, 32 KB body cap (413), 401/403/404/422/429 responses. `GET` now also returns `quoteConfig` and `bookingTermsVersion`.
+    - Sandbox fixture reset moved to `POST /api/v1/sandbox/reset` (admin only) so no client can reach fixture state by choosing an `action` value.
+  - **`apps/admin` console UI (new `src/components/NewBookingRequest.tsx`, `src/app/page.tsx`, `src/app/globals.css`):**
+    - New client-only "+ New event request" tab: 5-step form (event/caterer → menu + customizations → dietary safety → indicative quote → terms & submit), debounced authoritative server safety review with loading/error/retry, per-flag acknowledgement, field-level errors, submitting state, success screen, and preserved draft on failure.
+    - All prices route through a `money()` helper so field roles see "Not shared with this role" rather than a blank or zero.
+    - New tokens-only CSS for form, chips, safety flags and quote rows; 44px+ targets, visible focus, `aria-invalid`/`role="alert"` error association, `aria-busy` on the safety review.
+  - **Testing (`packages/core/src/booking-request.test.ts`, `apps/admin/src/lib/admin-security.test.ts`, new `apps/admin/src/lib/ui/static-guards.test.ts`):**
+    - Core: 25 tests (was 7). Admin: 15 tests (was 4). Mobile: 1. **41 total, all passing.**
+    - Negative authorization: every non-client role denied (403), clientId spoofing denied, cross-client read/cross-vendor mutation denied, unassigned field crew cannot see the request, unverified vendor rejected.
+    - Safety: conflict acknowledgement required and recorded, omission of a previously declared allergy is flagged *and* acknowledgeable (it was initially a dead-end hard block — corrected), allergen label qualifier regression, determinism/order-independence, no "safe/allergen-free" claims.
+    - Static guards: a temporal-dead-zone tripwire for `useMemo` dependencies, an AbortController-in-timer tripwire, and a "no raw price formatting for field roles" check. Each guard was **deliberately re-broken to prove it fails**, then restored.
+- **Two runtime defects found by review (no browser available) and fixed:**
+  1. `NewBookingRequest` read `normalizedAllergenCount` inside a `useMemo` declared **above** its `const` — a temporal-dead-zone `ReferenceError` that would blank the form for clients. Moved the declaration above; the new static guard now catches this class.
+  2. The server-preview `AbortController` was created inside `setTimeout`, so effect cleanup could never abort the in-flight request (leaked request + late `setState`). Moved construction into the effect body.
+- **Checks & verification evidence:**
+  - `npm run typecheck`: passed — `0` `error TS` lines across all three workspaces.
+  - `npm test`: passed — `# tests 25 / # pass 25`, `# tests 15 / # pass 15`, `# tests 1 / # pass 1`.
+  - `npm run build`: passed (`@catercube/core` tsc + `@catercube/admin` Next.js 16.5.0, `✓ Compiled successfully`).
+  - `npm audit --audit-level=high`: `found 0 vulnerabilities`.
+  - Live server (`CATERCUBE_SESSION_SECRET=… npm run start -w @catercube/admin`, `0.0.0.0:3000`) HTTP evidence:
+    - unauthenticated create → `401`; vendor create → `403`; client fixture reset → `403`; malformed JSON → `400`; 40 KB body → `413`.
+    - create without acknowledgement → `422` with `fieldErrors.safetyAcknowledgement`; replay of the same `requestKey` → `200` `created:false` same booking id; fresh create → `201` with server-computed subtotal matching `(22000+24000)×45 = 2070000` paise.
+    - Full controlled loop executed **on a client-created booking** `BK-1001`: vendor ack → accept → admin assign → pickup → arrive → field safety read → serving → equipment return (blocked `422` without counts, `200` with) → field close `403` → supervisor close `200`. Final audit trail: 11 events, 5 checkpoints.
+    - Vendor view of that booking shows `Pilot City — India (TBD) (CaterCube pickup — exact client venue hidden from vendor)`; unassigned field crew cannot see it at all; field-role `quoteView` contains no price fields.
+- **Not available / skipped in this environment (reported honestly):**
+  - **No headless browser.** `npx playwright install chromium` failed: the sandbox allowlist permits only github.com/codeload/api.github.com/registry.npmjs.org/pypi.org/files.pythonhosted.org, and `--with-deps` also lacks apt font packages. Visual rendering was therefore **not** screenshot-verified this session; review was code-level + live HTML/JSON inspection + the static guards above. `playwright` was installed with `--no-save` for the attempt and removed; `package.json`/`package-lock.json` are unchanged.
+  - iOS Simulator / Android Emulator remain unavailable; `apps/mobile` is still not wired to the HTTP API.
+- **Still open (owner decisions):** `D-004` launch city/coverage, `D-005` capacity, `D-006` commercial rates/taxes/deposits/refunds, `D-007` India providers, `D-008` photo consent/retention, `D-012` mobile API authentication approach.
+- **Next:** mobile API wiring (`D-012`), then the vendor accept/reject timeout + escalation path, then persistent storage and the `PaymentProvider` sandbox adapter.
+
+---
+
+## Snapshot — 2026-12-04 (Implementation Session 2)
 - **Phase:** Gate 1 completion + Gate 2/3/4 server-authenticated vertical slice across `@catercube/core`, `@catercube/admin`, and `@catercube/mobile` (sandbox fixtures, no live providers).
 - **Completed this session:**
   - **Core domain & least-privilege engine (`packages/core`):**

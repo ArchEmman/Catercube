@@ -1,6 +1,6 @@
 # CaterCube project brain
 
-**Status:** Gate 1 foundation & initial Gate 2/3/4 sandbox vertical slice implemented (`@catercube/core`, `@catercube/admin`, `@catercube/mobile`, CI, initial threat model). No live providers, production deployment, or store submission has been activated.
+**Status:** Gate 1 foundation complete. Gate 2/3/4 sandbox vertical slices implemented (`@catercube/core`, `@catercube/admin`, `@catercube/mobile`, CI, threat model). Since Session 3 the **primary client journey is reachable end-to-end**: a client creates an allergy-aware booking request with server-computed pricing and explicit safety acknowledgement, and that request can be carried through vendor acceptance, operations dispatch, field execution and supervisor closeout. No live providers, production deployment, or store submission has been activated.
 **Last verified:** 2026-12-04 (UTC; session date provided by Arena).
 **Current repository:** `ArchEmman/Catercube` (work only on the active Arena branch named in the latest system message).
 
@@ -37,10 +37,12 @@ The owner selected India as the target country and confirmed the standalone mode
 
 ## Current operating truth
 - Workspace contains three TypeScript packages/apps:
-  - `packages/core` (`@catercube/core`): shared types, deny-by-default authorization & least-privilege booking projection, catering lifecycle + allergy/equipment invariants, configurable integer-paise hybrid quote engine, and clearly labelled synthetic fixtures.
-  - `apps/admin` (`@catercube/admin`): Next.js 16 App Router internal Operations & Role Sandbox Console with `HttpOnly` HMAC-signed sandbox sessions, server API routes (`/api/v1/*`), and `noindex`/`robots.txt` protection.
+  - `packages/core` (`@catercube/core`): shared types, deny-by-default authorization & least-privilege booking projection, catering lifecycle + allergy/equipment invariants, configurable integer-paise hybrid quote engine, a **deterministic dietary-safety rule engine** (`src/safety.ts`), **client booking-request creation** (`src/booking-request.ts`), and clearly labelled synthetic fixtures.
+  - `apps/admin` (`@catercube/admin`): Next.js 16 App Router internal Operations & Role Sandbox Console with `HttpOnly` HMAC-signed sandbox sessions, server API routes (`/api/v1/*` incl. booking creation and safety preview), a **5-step client booking-request form**, and `noindex`/`robots.txt` protection.
   - `apps/mobile` (`@catercube/mobile`): Expo / React Native cross-platform Android/iOS app with 3-tab role-separated navigation for Clients, Partner Caterers, Field Crew, and Supervisors.
 - All rates, vendors, and principals are explicitly marked synthetic sandbox values; live payments, call recording, event video, and continuous GPS remain disabled pending owner policy and provider approvals (`docs/DECISIONS.md`).
+- Sandbox data is in-memory and resets on server restart. The mobile app is not yet connected to the API (open decision `D-012`).
+- Allergy handling is deliberately conservative: structured allergens only, deterministic flags, explicit per-flag acknowledgement, and no claim that food is allergen-free. The lexicon needs professional review before production.
 
 ## Persistent context contract
 Start each new Arena session by reading `AGENTS.md`, then all files listed in its mandatory startup section. At session end, update the persistent files specified there. `docs/NEXT_SESSION_PROMPT.md` is the copy/paste bootstrap prompt, but the repo contract and latest handoff remain authoritative.

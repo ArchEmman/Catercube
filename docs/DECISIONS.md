@@ -48,6 +48,27 @@ Append dated decisions. Distinguish owner-confirmed facts from agent recommendat
 - **Status:** Recommended; consistent with the brief.
 - **Recommendation:** Validate the end-to-end catering plus field-team loop first. Defer future service categories, AI menus, video, loyalty, Swiggy, and advanced automation until service quality and capacity are proven.
 
+### D-011 — Client booking-creation safety rules are enforced server-side, with explicit acknowledgement (2026-12-04)
+- **Status:** Agent-implemented engineering control; the *wording* and the underlying safety claims still need owner/advisor review (`D-008`).
+- **Context:** Session 2 could only mutate seeded fixture bookings; there was no way to create the booking that drives the loop, and no tested rule for what a client must tell a caterer about allergies.
+- **Decision:**
+  1. `POST /api/v1/bookings` is the only creation path; it recomputes the quote from the vendor catalog + rate config and ignores any client-supplied price.
+  2. A reported allergy requires **structured allergens** from a 12-label lexicon; free text never satisfies it.
+  3. Deterministic rules (`packages/core/src/safety.ts`) raise flags that the client must **acknowledge individually by stable flag id** before submission; the acknowledgement is persisted and audited. Ambiguity is surfaced, never silently resolved in the client's favour.
+  4. Vendor catalog labels are matched including qualifiers (`"Tree Nuts (optional garnish)"` → Tree Nuts) so a qualified label can never bypass a declared allergy.
+  5. Submissions are idempotent per `(clientId, requestKey)` and rate-limited in the sandbox (10 / 10 min / principal).
+  6. No customer-facing text may state or imply that food is allergen-free or safe.
+- **Alternatives considered:** (a) Free-text-only allergy capture — rejected, unsafe and untestable; (b) AI/LLM classification of allergy notes — rejected for the pilot (non-deterministic safety path, data-protection burden, unauditable); (c) Hard-block on any conflict — rejected after it produced a dead end for clients with an earlier declared allergy; acknowledgement with a recorded audit trail is safer and still explicit.
+- **Consequences:** Real pilots must have an operations owner review every `critical` flag before the vendor accepts. The lexicon needs clinical/legal review before production; it currently covers common Indian-menu allergens only and is explicitly not exhaustive.
+- **Revisit criteria:** Owner approves final safety wording and escalation SOP (`D-008`); add allergens/regional food terms after advisor review.
+
+### D-012 — Mobile API authentication approach (OPEN, needs owner/architecture decision) (2026-12-04)
+- **Status:** Open. Recorded because it now blocks the next roadmap item.
+- **Context:** The console authenticates browsers with an `HttpOnly` HMAC-signed cookie. A React Native app has no cookie jar shared with the browser session, so the mobile app cannot reuse that mechanism.
+- **Options:** (a) Bearer session tokens issued by `/api/v1/auth/*` with short TTL + refresh + secure device storage (`expo-secure-store`); (b) device OTP flow via an India SMS provider (blocked on `D-007`); (c) keep the mobile app offline-fixture-only until providers are contracted.
+- **Recommendation:** (a) for the pilot, since it needs no third-party contract, keeps the same `Principal` model, and can be swapped for OTP later behind the same token endpoint. Needs owner sign-off because it changes how sessions are stored on device.
+- **Consequence until decided:** `apps/mobile` stays on local synthetic fixtures and is not presented as connected to the API.
+
 ## Open decisions / blockers
 
 - **D-004 Launch detail:** India is selected, but state/city/coverage, legal entity, languages, currency display, launch date and operating base are not yet supplied.

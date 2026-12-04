@@ -2,15 +2,24 @@ import {
   acknowledgeVendorAllergyBrief,
   assignOperationsTeam,
   confirmFieldSafetyBriefRead,
+  createBookingRequest,
   createInitialDemoBookings,
   DEMO_VENDORS,
+  evaluateDietarySafety,
+  normalizeAllergenInput,
+  PILOT_SANDBOX_QUOTE_CONFIG,
   projectBookingForPrincipal,
   transitionBookingStatus,
   type BookingRecord,
+  type BookingRequestInput,
   type BookingStatus,
+  type CreatedBookingResult,
+  type DietarySafetyBrief,
   type EquipmentChecklist,
   type OperationsAssignmentInput,
   type Principal,
+  type QuoteConfig,
+  type SafetyFlag,
   type ScopedBookingView,
   type VendorCatalogRecord,
   type VendorVerificationStatus
@@ -19,11 +28,22 @@ import {
 interface SandboxState {
   bookings: Map<string, BookingRecord>;
   vendors: Map<string, VendorCatalogRecord>;
+  /** (clientId, requestKey) -> bookingId, for idempotent booking submission. */
+  requestKeys: Map<string, string>;
+  /** clientId -> first allergen set the client declared, to prevent silent safety-data loss. */
+  clientDeclaredAllergens: Map<string, readonly string[]>;
+  /** clientId -> recent submission timestamps (ms) for sandbox abuse throttling. */
+  submissionTimestamps: Map<string, number[]>;
+  bookingSequence: number;
 }
 
 const globalForSandbox = globalThis as unknown as {
   __catercubeSandboxState?: SandboxState;
 };
+
+/** Sandbox-only abuse throttle. Production requires a shared rate-limit store. */
+export const SANDBOX_MAX_SUBMISSIONS_PER_10_MINUTES = 10;
+const SUBMISSION_WINDOW_MS = 10 * 60 * 1000;
 
 function createFreshState(): SandboxState {
   const bookings = new Map<string, BookingRecord>();
@@ -34,7 +54,20 @@ function createFreshState(): SandboxState {
   for (const v of DEMO_VENDORS) {
     vendors.set(v.id, v);
   }
-  return { bookings, vendors };
+  const clientDeclaredAllergens = new Map<string, readonly string[]>();
+  for (const booking of bookings.values()) {
+    if (booking.safetyBrief.allergens.length > 0) {
+      clientDeclaredAllergens.set(booking.clientId, booking.safetyBrief.allergens);
+    }
+  }
+  return {
+    bookings,
+    vendors,
+    requestKeys: new Map(),
+    clientDeclaredAllergens,
+    submissionTimestamps: new Map(),
+    bookingSequence: 1000
+  };
 }
 
 function getState(): SandboxState {
@@ -48,6 +81,10 @@ export function resetSandboxState(): void {
   globalForSandbox.__catercubeSandboxState = createFreshState();
 }
 
+function requestKeyIndex(clientId: string, requestKey: string): string {
+  return `${clientId}::${requestKey}`;
+}
+
 export function listScopedBookingsForPrincipal(principal: Principal): ScopedBookingView[] {
   const state = getState();
   const visible: ScopedBookingView[] = [];
@@ -57,7 +94,7 @@ export function listScopedBookingsForPrincipal(principal: Principal): ScopedBook
       visible.push(projected);
     }
   }
-  return visible;
+  return visible.sort((a, b) => (a.eventDateIso < b.eventDateIso ? -1 : 1));
 }
 
 export function listVendorsForPrincipal(principal: Principal): VendorCatalogRecord[] {
@@ -71,6 +108,173 @@ export function listVendorsForPrincipal(principal: Principal): VendorCatalogReco
     return all.filter((v) => v.verificationStatus === 'VERIFIED_PILOT_PARTNER');
   }
   return all;
+}
+
+export interface VendorSafetyPreview {
+  vendorId: string;
+  vendorName: string;
+  flags: readonly SafetyFlag[];
+  requiresAcknowledgement: boolean;
+  acknowledgementFlagIds: readonly string[];
+  menuItemAllergens: Readonly<Record<string, readonly string[]>>;
+  dietaryPreferences: readonly string[];
+}
+
+export type PreviewInput = Pick<
+  BookingRequestInput,
+  'vendorId' | 'menuSelections' | 'hasAllergies' | 'allergens' | 'dietaryPreferences' | 'freeTextNotes'
+>;
+
+/**
+ * Runs the same deterministic safety engine used at submission so the UI can show exactly the
+ * conflicts the server will require the client to acknowledge. No booking is created.
+ */
+export function previewBookingSafety(
+  input: PreviewInput,
+  clientId?: string
+): VendorSafetyPreview | null {
+  const state = getState();
+  const vendor = state.vendors.get(input.vendorId);
+  if (!vendor) return null;
+  const items = vendor.menuItems.filter((item) =>
+    input.menuSelections.some((sel) => sel.menuItemId === item.id)
+  );
+  const { accepted } = normalizeAllergenInput(input.allergens);
+  const prior = clientId ? state.clientDeclaredAllergens.get(clientId) : undefined;
+  const evaluation = evaluateDietarySafety({
+    vendorPureVegOnly: vendor.pureVegOnly,
+    selectedMenuItems: items,
+    hasAllergies: input.hasAllergies,
+    declaredAllergens: accepted,
+    dietaryPreferences: input.dietaryPreferences,
+    freeTextNotes: input.freeTextNotes,
+    ...(prior ? { previouslyDeclaredAllergens: prior } : {})
+  });
+  return {
+    vendorId: vendor.id,
+    vendorName: vendor.displayName,
+    flags: evaluation.flags,
+    requiresAcknowledgement: evaluation.requiresClientAcknowledgement,
+    acknowledgementFlagIds: evaluation.acknowledgementFlagIds,
+    menuItemAllergens: Object.fromEntries(
+      items.map((item) => [item.id, item.declaredAllergens])
+    ),
+    dietaryPreferences: input.dietaryPreferences
+  };
+}
+
+export interface CreateBookingOutcome {
+  ok: boolean;
+  statusHttp: number;
+  created?: boolean;
+  error?: string;
+  fieldErrors?: Readonly<Record<string, string>>;
+  booking?: ScopedBookingView;
+}
+
+export function getQuoteConfig(): QuoteConfig {
+  // Sandbox config only. Production rates/tax/deposit terms remain unapproved (D-006).
+  return PILOT_SANDBOX_QUOTE_CONFIG;
+}
+
+export function createClientBookingRequest(
+  principal: Principal,
+  input: BookingRequestInput,
+  nowIso: string = new Date().toISOString()
+): CreateBookingOutcome {
+  if (principal.role !== 'client') {
+    return {
+      ok: false,
+      statusHttp: 403,
+      error: 'Denied: only a client account may create a booking request.'
+    };
+  }
+  if (input.clientId !== principal.id) {
+    return { ok: false, statusHttp: 403, error: 'Denied: clientId mismatch.' };
+  }
+
+  const state = getState();
+
+  // Idempotent replay of an accepted submission.
+  const existingId = state.requestKeys.get(requestKeyIndex(principal.id, input.requestKey.trim()));
+  if (existingId) {
+    const existing = state.bookings.get(existingId);
+    if (existing) {
+      const projected = projectBookingForPrincipal(principal, existing);
+      if (!projected) {
+        return { ok: false, statusHttp: 403, error: 'Denied: cannot read booking.' };
+      }
+      return { ok: true, statusHttp: 200, created: false, booking: projected };
+    }
+  }
+
+  // Sandbox rate limit (per authenticated principal).
+  const nowMs = Date.parse(nowIso);
+  const recent = (state.submissionTimestamps.get(principal.id) ?? []).filter(
+    (ts) => nowMs - ts < SUBMISSION_WINDOW_MS
+  );
+  if (recent.length >= SANDBOX_MAX_SUBMISSIONS_PER_10_MINUTES) {
+    state.submissionTimestamps.set(principal.id, recent);
+    return {
+      ok: false,
+      statusHttp: 429,
+      error:
+        'Too many booking requests in a short period. Wait a few minutes or contact operations support.'
+    };
+  }
+
+  const vendor = state.vendors.get(input.vendorId);
+  const bookingId = `BK-${state.bookingSequence + 1}`;
+
+  const result: CreatedBookingResult = createBookingRequest(input, {
+    principal,
+    vendor,
+    quoteConfig: getQuoteConfig(),
+    nowIso,
+    bookingId,
+    ...(() => {
+      const prior = state.clientDeclaredAllergens.get(principal.id);
+      return prior ? { previousDeclaredAllergens: prior } : {};
+    })(),
+    findExistingByRequestKey: (clientId, key) => {
+      const id = state.requestKeys.get(requestKeyIndex(clientId, key.trim()));
+      return id ? state.bookings.get(id) : undefined;
+    }
+  });
+
+  if (!result.ok || !result.booking) {
+    const isDenied = (result.error ?? '').startsWith('Denied:');
+    return {
+      ok: false,
+      statusHttp: isDenied ? 403 : 422,
+      error: result.error ?? 'Booking request rejected.',
+      ...(result.fieldErrors ? { fieldErrors: result.fieldErrors } : {})
+    };
+  }
+
+  // Persist
+  state.bookingSequence += 1;
+  state.bookings.set(result.booking.id, result.booking);
+  state.requestKeys.set(
+    requestKeyIndex(principal.id, input.requestKey.trim()),
+    result.booking.id
+  );
+  const declared = result.booking.safetyBrief.allergens;
+  if (declared.length > 0) {
+    const prior = state.clientDeclaredAllergens.get(principal.id) ?? [];
+    // Sorted + de-duplicated so acknowledgement flag ids are stable across submissions.
+    state.clientDeclaredAllergens.set(
+      principal.id,
+      [...new Set([...prior, ...declared])].sort((a, b) => a.localeCompare(b))
+    );
+  }
+  state.submissionTimestamps.set(principal.id, [...recent, nowMs]);
+
+  const projected = projectBookingForPrincipal(principal, result.booking);
+  if (!projected) {
+    return { ok: false, statusHttp: 403, error: 'Denied: cannot read created booking.' };
+  }
+  return { ok: true, statusHttp: 201, created: result.created ?? true, booking: projected };
 }
 
 export type BookingCommandPayload =
@@ -198,3 +402,10 @@ export function updateVendorVerificationByAdmin(
   state.vendors.set(vendorId, updated);
   return { ok: true, statusHttp: 200, vendor: updated };
 }
+
+/** Test/review helper: read a booking's stored safety brief without role projection. */
+export function getRawBookingForReview(bookingId: string): BookingRecord | undefined {
+  return getState().bookings.get(bookingId);
+}
+
+export type { DietarySafetyBrief };

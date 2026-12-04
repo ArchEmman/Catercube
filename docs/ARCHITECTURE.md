@@ -17,6 +17,25 @@
 - Proposed technology direction for later ADR: TypeScript monorepo; Expo/React Native mobile; Next.js (or a simpler proven React web app) for admin; typed versioned API plus relational database. This fits cross-platform mobile and Vercel previews, but is not an approved stack yet. Choose after evaluating data residency, India's available provider contracts, access control, costs, deployment, offline needs, team's capabilities, dependency/security posture and operational complexity. Do not assume a backend vendor.
 - See `docs/TESTING_AND_RELEASE.md` for how preview, device testing, internal tracks and updates-in-place address the owner's concern about repeated installation. No public customer website is an MVP requirement.
 
+### Implemented surface (Session 3)
+`apps/admin` exposes the versioned sandbox API below. All routes are authenticated by an `HttpOnly`
+HMAC session cookie and enforce authorization server-side; the client UI is not a security boundary.
+
+| Route | Method | Purpose | Authorization |
+|---|---|---|---|
+| `/api/v1/session` | GET / POST / DELETE | Sandbox sign-in / identity / sign-out | none (issues synthetic principals only) |
+| `/api/v1/bookings` | GET | Scoped bookings + vendors + rate config + terms version | any signed-in principal, output projected per role |
+| `/api/v1/bookings` | POST `action: "preview_safety"` | Deterministic safety review of a draft (also considers allergies declared on earlier bookings) | `client` only |
+| `/api/v1/bookings` | POST `action: "create"` | Create a `REQUESTED` booking (server-computed quote, idempotency key, safety acknowledgement, versioned terms) | `client` whose id equals the session principal |
+| `/api/v1/bookings/[id]/actions` | POST | Vendor ack/decision, operations assignment, field stage, closeout | per-action `authorizeAction` + invariants |
+| `/api/v1/vendors/[id]/verify` | POST | Record vendor verification status + evidence note | `admin` only |
+| `/api/v1/sandbox/reset` | POST | Restore synthetic fixtures | `admin` only |
+
+Known structural limits: state lives in process memory (`globalThis`) so it is lost on restart and is not
+shared between instances; the rate limiter and idempotency index are per-process. Replacing the
+`apps/admin/src/lib/store.ts` boundary with a relational repository is the planned next step once
+`DATABASE_URL` is provisioned.
+
 ### Logical modules (independent of stack)
 - Identity and access control: principals, roles, organization membership, device/session controls.
 - Catalog: service categories, vendors, menus/items, allergens, customizations, capacity, availability.

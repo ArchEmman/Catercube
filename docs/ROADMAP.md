@@ -1,6 +1,6 @@
 # CaterCube roadmap
 
-**Overall state:** Gate 1 foundation complete; initial Gate 2/3/4 sandbox vertical slices implemented across `@catercube/core`, `@catercube/admin`, and `@catercube/mobile`. Market/provider/policy decisions in Gate 0 remain open before production integrations or store release.
+**Overall state:** Gate 1 foundation complete. Gate 2/3/4 sandbox vertical slices implemented across `@catercube/core`, `@catercube/admin`, and `@catercube/mobile`, and **the primary client journey is now reachable end-to-end** (Session 3): a client can create an allergy-aware booking request that a vendor acknowledges and accepts, an admin dispatches, the field crew executes with safety gates, and an assigned supervisor closes out. Market/provider/policy decisions in Gate 0 remain open before production integrations or store release.
 
 ## Gate 0 — Owner decisions and validation (OPEN FOR POLICY/MARKET LOCK)
 - [x] Select launch country: India (owner-selected). [ ] Confirm city/coverage, first language(s), legal entity and jurisdiction details. Currency/tax treatment remains to be verified.
@@ -24,12 +24,13 @@
 - [x] Sandbox session auth (`HttpOnly` HMAC-signed cookie in `apps/admin`) and server-enforced role/tenant/object authorization (`authorizeAction`, `projectBookingForPrincipal`). [ ] Production India OTP/SSO provider adapter & rate limiting (`D-007`).
 - [x] Admin vendor verification guardrails (`updateVendorVerificationByAdmin` requiring recorded evidence note; unverified vendors hidden from client discovery). [ ] Persistent document upload & compliance checklist workflow.
 - [x] Initial vendor catalog, menu items, allergens/customizations, capacity, and lead time domain model (`VendorCatalogRecord`). [ ] Admin/vendor CRUD persistence & availability calendar.
-- [ ] Full client search/filter/menu customization booking creation flow wired to backend API.
-- [x] Initial contract and negative authorization tests (`core.test.ts`, `admin-security.test.ts`). [ ] Browser Playwright & mobile simulator accessibility/responsive verification.
+- [x] **Client booking creation flow (Session 3):** `createBookingRequest` in `packages/core/src/booking-request.ts` + `POST /api/v1/bookings` (`action: "create"`) + client console form (`apps/admin/src/components/NewBookingRequest.tsx`). Verified: server-computed pricing, idempotency, capacity/lead-time/terms validation, 201/401/403/413/422/429 paths. [ ] Search/filter beyond verified-partner list and saved-address book remain open.
+- [x] **Deterministic allergy/dietary rule engine (Session 3):** `packages/core/src/safety.ts`, shared by client preview, server enforcement and vendor/field views. 8 flag codes incl. qualified catalog-label matching and previously-declared-allergen omission. [ ] Owner/advisor review of safety wording (`D-008`).
+- [x] Initial contract and negative authorization tests (`core.test.ts`, `admin-security.test.ts`). [x] Static UI tripwires (`apps/admin/src/lib/ui/static-guards.test.ts`) because no headless browser is installable here. [ ] Browser Playwright & mobile simulator accessibility/responsive verification (blocked: Chromium download not on the sandbox allowlist).
 
 ## Gate 3 — Safety-aware booking and commercial lifecycle
-- [ ] Client event booking submission API & form (date/venue, menu customization, structured allergy + free-text ambiguity detection, immutable quote snapshot, terms acceptance).
-- [x] Vendor accept/reject and mandatory allergy acknowledgment invariant (`acknowledgeVendorAllergyBrief` + `transitionBookingStatus` server guard). [ ] Timeout & operations escalation automation.
+- [x] Client event booking submission API & form (date/venue, menu customization, structured allergy + free-text ambiguity detection, immutable quote snapshot, terms acceptance). **Session 3**, see `docs/SESSION_PLAN_S3.md`.
+- [x] Vendor accept/reject and mandatory allergy acknowledgment invariant (`acknowledgeVendorAllergyBrief` + `transitionBookingStatus` server guard). [ ] Timeout & operations escalation automation (next unblocked Gate 3 item).
 - [ ] Payment provider sandbox adapter (`PaymentProvider` port), payment/refund state machine, signed webhook verification & idempotency; no production capture until approved.
 - [ ] Invoice/tax approach as approved for launch jurisdiction (`D-001`, `D-006`).
 - [ ] Cancellation/refund/support processes implemented and tested against approved policies.
@@ -38,7 +39,7 @@
 - [x] Operations order console, crew/supervisor/vehicle dispatch (`assignOperationsTeam`), and stage transition API (`apps/admin`).
 - [x] Field team least-privilege job view, mandatory safety-brief read confirmation (`confirmFieldSafetyBriefRead`), stage checkpoints, and returned plate/chafing/utensil inventory counts.
 - [ ] Private media evidence adapter (`PrivateMediaStore` port), upload validation, short-lived authorized retrieval, retention/deletion, incident report, and consent notice.
-- [ ] Client-facing live status sync & mobile API client wiring with offline retry/conflict handling.
+- [ ] Client-facing live status sync & mobile API client wiring with offline retry/conflict handling. **Blocked on `D-012`** (mobile session/API authentication approach — the console deliberately uses browser `HttpOnly` cookies, which a native app cannot reuse).
 - [ ] Post-event closeout report, separate vendor vs CaterCube team ratings/reviews, and support/dispute queue.
 - [ ] Masked-calling integration only after provider/legal approval; in-app/support fallback.
 

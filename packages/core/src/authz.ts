@@ -127,25 +127,43 @@ export function projectBookingForPrincipal(
     principal.role === 'admin' ||
     (principal.role === 'vendor' && principal.vendorId === booking.vendorId);
 
-  const quoteView: PublicQuoteView = {
+  /**
+   * Commercial detail (prices) is shared with the client who is paying, the owning vendor,
+   * and internal admin. Field workers and supervisors get only what their task needs.
+   * Prices are intentionally out of scope for field roles rather than displayed as zeroes.
+   */
+  const showCommercials =
+    principal.role === 'admin' ||
+    principal.role === 'client' ||
+    (principal.role === 'vendor' && principal.vendorId === booking.vendorId);
+
+  const quoteBase = {
     currency: booking.quoteSnapshot.currency,
-    menuSubtotalPaise: booking.quoteSnapshot.menuSubtotalPaise,
-    logisticsPaise: booking.quoteSnapshot.logisticsPaise,
-    servingTeamPaise: booking.quoteSnapshot.servingTeamPaise,
-    equipmentPaise: booking.quoteSnapshot.equipmentPaise,
-    subtotalBeforeTaxPaise: booking.quoteSnapshot.subtotalBeforeTaxPaise,
-    taxPaise: booking.quoteSnapshot.taxPaise,
-    clientTotalPaise: booking.quoteSnapshot.clientTotalPaise,
-    depositDuePaise: booking.quoteSnapshot.depositDuePaise,
-    balanceDuePaise: booking.quoteSnapshot.balanceDuePaise,
-    isConfiguredRateNotice: booking.quoteSnapshot.isConfiguredRateNotice,
+    ...(showCommercials
+      ? {
+          menuSubtotalPaise: booking.quoteSnapshot.menuSubtotalPaise,
+          logisticsPaise: booking.quoteSnapshot.logisticsPaise,
+          servingTeamPaise: booking.quoteSnapshot.servingTeamPaise,
+          equipmentPaise: booking.quoteSnapshot.equipmentPaise,
+          subtotalBeforeTaxPaise: booking.quoteSnapshot.subtotalBeforeTaxPaise,
+          taxPaise: booking.quoteSnapshot.taxPaise,
+          clientTotalPaise: booking.quoteSnapshot.clientTotalPaise,
+          depositDuePaise: booking.quoteSnapshot.depositDuePaise,
+          balanceDuePaise: booking.quoteSnapshot.balanceDuePaise
+        }
+      : {}),
+    isConfiguredRateNotice: showCommercials
+      ? booking.quoteSnapshot.isConfiguredRateNotice
+      : 'Client pricing is intentionally not shown to field roles; ask the supervisor for any billing question.',
     ...(showVendorSettlement
       ? {
           internalVendorCommissionPaise: booking.quoteSnapshot.internalVendorCommissionPaise,
           internalVendorNetPayoutPaise: booking.quoteSnapshot.internalVendorNetPayoutPaise
         }
       : {})
-  };
+  } satisfies PublicQuoteView;
+
+  const quoteView: PublicQuoteView = quoteBase;
 
   return {
     id: booking.id,
@@ -168,7 +186,16 @@ export function projectBookingForPrincipal(
         : booking.venueSummary,
     city: booking.city,
     selectedMenuItemIds: booking.selectedMenuItemIds,
+    ...(booking.selectedCustomizations !== undefined
+      ? { selectedCustomizations: booking.selectedCustomizations }
+      : {}),
     safetyBrief: booking.safetyBrief,
+    ...(booking.termsAcceptance !== undefined
+      ? { termsAcceptance: booking.termsAcceptance }
+      : {}),
+    ...(booking.safetyConflictAcknowledgement !== undefined
+      ? { safetyConflictAcknowledgement: booking.safetyConflictAcknowledgement }
+      : {}),
     equipment: booking.equipment,
     checkpoints: booking.checkpoints,
     quoteView,
