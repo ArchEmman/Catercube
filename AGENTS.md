@@ -12,7 +12,8 @@ This file is the repository-level entry point for every coding-agent session. Re
 ## Working rules
 
 - Continue from the recorded project state. Do not ask the user to repeat information already recorded. Ask only focused questions whose answers genuinely block safe product decisions; batch such questions where practical. If non-blocking, record an explicit assumption and continue.
-- Work only on the current Arena branch. Do not change branches. Do not commit or push unless explicitly requested by the user in the current session.
+- Work only on the current Arena branch (`git branch --show-current`). Never create, switch, or rename branches.
+- At the end of each session, after running the available checks and updating the handoff files, automatically commit the intended code and documentation changes and push them to that same active branch (`git push origin <active-branch>`). Do not open or merge a PR unless explicitly instructed. Never commit secrets. If checks fail, record the failure honestly and preserve the work as a clearly documented WIP commit.
 - Build in small, reviewable vertical slices. For each slice: define acceptance criteria, implement, test, inspect the rendered experience where possible, fix defects, then update project records.
 - Product behavior must come from the approved product spec and decisions. Never fabricate real vendors, prices, legal wording, certifications, compliance, payment success, tracking, phone masking, or AI results. Clearly marked fixtures/demo data are okay.
 - No dead controls, fake success states, hard-coded credentials, or unlabelled placeholders. If an external integration cannot be configured, build and test a documented adapter boundary and honest unavailable/error state.
@@ -31,6 +32,12 @@ Before ending any implementation/research session, update all of:
 - `docs/SECURITY/` records when threat model, risk, audit, or remediation status changes.
 
 Never mark a roadmap item complete based only on code being written. Record evidence. If no work was completed, still leave an accurate handoff.
+
+After updating the handoff files and running the available checks:
+1. Confirm the active branch with `git branch --show-current` and stay on it.
+2. Verify no secrets or `.env` files are staged.
+3. Commit all intended code and documentation changes (or a clearly labelled `WIP:` commit if checks failed, recording the failure honestly).
+4. Push to `origin <active-branch>` (`git push origin <active-branch>`), verify the push succeeded, and report the branch name, commit SHA, test results, and next task. Do not open or merge a PR, and do not claim the next session can see the code until the push is confirmed.
 
 ## Release and safety boundaries
 

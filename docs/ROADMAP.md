@@ -1,51 +1,51 @@
 # CaterCube roadmap
 
-**Overall state:** 0% implementation complete. This is a discovery-to-store plan; only repository context/bootstrap has been prepared. Dates are not estimated because market, provider, platform, and operations decisions are open.
+**Overall state:** Gate 1 foundation complete; initial Gate 2/3/4 sandbox vertical slices implemented across `@catercube/core`, `@catercube/admin`, and `@catercube/mobile`. Market/provider/policy decisions in Gate 0 remain open before production integrations or store release.
 
-## Gate 0 — Owner decisions and validation (CURRENT)
+## Gate 0 — Owner decisions and validation (OPEN FOR POLICY/MARKET LOCK)
 - [x] Select launch country: India (owner-selected). [ ] Confirm city/coverage, first language(s), legal entity and jurisdiction details. Currency/tax treatment remains to be verified.
 - [x] Choose product stance on Swiggy: standalone CaterCube; no integration without written approval.
-- [x] Confirm Android/iOS as primary; recommended baseline is one role-separated cross-platform app plus authenticated web admin. [ ] Record stack ADR.
+- [x] Confirm Android/iOS as primary; recommended baseline is one role-separated cross-platform app plus authenticated web admin. [x] Record stack ADR (`ADR-001` in `docs/DECISIONS.md`).
 - [x] Confirm operating model: partner caterers prepare food; CaterCube owns pickup, plates/utensils, serving, return and supervision. [ ] Validate supplier/fleet/staff capacity, maximum guests, coverage and escalation owner.
 - [x] Recommend transparent hybrid quote with separate service/logistics/equipment lines and vendor commission as internal settlement; no rates approved. [ ] Validate exact pricing, tax, deposit, refund/cancellation and settlement policy.
 - [x] Recommend limited private stage photos/checklists only; no call recording, event video or continuous client-visible GPS in pilot. [ ] Confirm consent, access/retention and incident policies for India.
 - [ ] Validate actual integrations/contracts/providers for India (payments, auth/OTP, messaging, maps, masked calls, media).
 - [ ] Conduct customer/vendor discovery and document MVP acceptance criteria / success metrics.
-- **Exit:** approved product spec, initial threat model, architecture ADR, design direction/tokens, and testable milestone plan.
+- **Exit:** approved product spec, initial threat model (`docs/SECURITY/THREAT_MODEL.md` drafted), architecture ADR (`ADR-001`), design direction/tokens, and testable milestone plan.
 
 ## Gate 1 — Product foundation and design system
 - [x] Confirm app structure and technical stack with ADR (`ADR-001` in `docs/DECISIONS.md`).
-- [x] Preserve and inspect provided brand mark/icon; draft tokenized visual system (`apps/admin/src/app/globals.css`) and obtain owner sign-off if required.
-- [ ] Build accessible reusable primitives and navigation per role; document loading/empty/error/offline states.
-- [x] Establish repository workspace (`package.json`, `packages/core`, `apps/admin`), `.env.example`, and local test/typecheck/build gates. [ ] Add CI workflow and database migration strategy.
-- **Exit:** project boots, lint/type/test/build checks run, design foundations approved, security baseline in place.
+- [x] Preserve and inspect provided brand mark/icon; draft tokenized visual system (`apps/admin/src/app/globals.css` and `apps/mobile/src/tokens.ts`) and obtain owner sign-off if required.
+- [x] Build accessible reusable primitives and role-separated navigation (`apps/mobile/src/navigation.ts`, `apps/admin/src/app/page.tsx`) with loading, unauthenticated, empty, populated, and error/retry states.
+- [x] Establish repository workspace (`package.json`, `packages/core`, `apps/admin`, `apps/mobile`), `.env.example`, GitHub Actions CI (`.github/workflows/ci.yml`), and local test/typecheck/audit/build gates. [ ] Add persistent relational database schema & migration strategy when `DATABASE_URL` target is selected.
+- **Exit:** project boots, type/test/audit/build checks pass; persistent database migration strategy and owner brand sign-off remain before locking Gate 1.
 
 ## Gate 2 — Secure identity, catalog, and discovery vertical slice
-- [ ] Auth/profile and role/organization authorization; server-enforced policies.
-- [ ] Admin vendor onboarding/verification workflow (verification evidence, no fake badges).
-- [ ] Vendor catalog, menu, allergens/customizations, capacity, lead time and availability.
-- [ ] Client search/filter/profile/menu experience with all primary states.
-- [ ] Contract and authorization tests; responsive/mobile/a11y review.
+- [x] Sandbox session auth (`HttpOnly` HMAC-signed cookie in `apps/admin`) and server-enforced role/tenant/object authorization (`authorizeAction`, `projectBookingForPrincipal`). [ ] Production India OTP/SSO provider adapter & rate limiting (`D-007`).
+- [x] Admin vendor verification guardrails (`updateVendorVerificationByAdmin` requiring recorded evidence note; unverified vendors hidden from client discovery). [ ] Persistent document upload & compliance checklist workflow.
+- [x] Initial vendor catalog, menu items, allergens/customizations, capacity, and lead time domain model (`VendorCatalogRecord`). [ ] Admin/vendor CRUD persistence & availability calendar.
+- [ ] Full client search/filter/menu customization booking creation flow wired to backend API.
+- [x] Initial contract and negative authorization tests (`core.test.ts`, `admin-security.test.ts`). [ ] Browser Playwright & mobile simulator accessibility/responsive verification.
 
 ## Gate 3 — Safety-aware booking and commercial lifecycle
-- [ ] Event details, price snapshot, explicit terms, customization and dietary/allergy form.
-- [ ] Vendor accept/reject/timeout, mandatory safety acknowledgment, operations escalation.
-- [ ] Payment provider sandbox adapter, payment/refund state model, webhook verification/idempotency; no production capture until approved.
-- [ ] Invoice/tax approach as approved for launch jurisdiction.
+- [ ] Client event booking submission API & form (date/venue, menu customization, structured allergy + free-text ambiguity detection, immutable quote snapshot, terms acceptance).
+- [x] Vendor accept/reject and mandatory allergy acknowledgment invariant (`acknowledgeVendorAllergyBrief` + `transitionBookingStatus` server guard). [ ] Timeout & operations escalation automation.
+- [ ] Payment provider sandbox adapter (`PaymentProvider` port), payment/refund state machine, signed webhook verification & idempotency; no production capture until approved.
+- [ ] Invoice/tax approach as approved for launch jurisdiction (`D-001`, `D-006`).
 - [ ] Cancellation/refund/support processes implemented and tested against approved policies.
 
 ## Gate 4 — Operations, field evidence, and closeout
-- [ ] Operations order console, staff/vehicle assignment and exception handling.
-- [ ] Field team job details, least-privilege event information, stage checklists, inventory counts.
-- [ ] Private media evidence, access controls, retention, consent, incident report and supervisor sign-off.
-- [ ] Honest status tracking / client updates; handle offline/retries/conflicts.
-- [ ] Closeout report, feedback/reviews, dispute/support queue.
+- [x] Operations order console, crew/supervisor/vehicle dispatch (`assignOperationsTeam`), and stage transition API (`apps/admin`).
+- [x] Field team least-privilege job view, mandatory safety-brief read confirmation (`confirmFieldSafetyBriefRead`), stage checkpoints, and returned plate/chafing/utensil inventory counts.
+- [ ] Private media evidence adapter (`PrivateMediaStore` port), upload validation, short-lived authorized retrieval, retention/deletion, incident report, and consent notice.
+- [ ] Client-facing live status sync & mobile API client wiring with offline retry/conflict handling.
+- [ ] Post-event closeout report, separate vendor vs CaterCube team ratings/reviews, and support/dispute queue.
 - [ ] Masked-calling integration only after provider/legal approval; in-app/support fallback.
 
 ## Gate 5 — MVP hardening and pilot readiness
-- [ ] Full role-based functional and integration testing with synthetic fixtures.
+- [ ] Full role-based functional and integration testing with persistent DB and synthetic fixtures.
 - [ ] Security threat-model review, focused audit, remediation, privacy/data lifecycle review.
-- [ ] Accessibility and design review (mobile and admin), performance/network/offline testing, backup/restore drill.
+- [ ] Accessibility and design review (mobile simulators/devices and admin browser), performance/network/offline testing, backup/restore drill.
 - [ ] Operational runbooks, monitoring/alerts, support process, vendor/staff training, incident response.
 - [ ] Pilot release with real contracted vendors and human-supervised operations; feature flags and rollback.
 - **Exit:** release criteria and safety/compliance sign-offs are met; unresolved risks documented and approved by owner.

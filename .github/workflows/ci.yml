@@ -1,0 +1,42 @@
+name: CaterCube CI
+
+on:
+  push:
+    branches:
+      - '**'
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: Typecheck, Security Tests, Audit & Build
+    runs-on: ubuntu-latest
+    env:
+      NEXT_TELEMETRY_DISABLED: '1'
+      CATERCUBE_SESSION_SECRET: 'ci-ephemeral-test-secret-do-not-use-in-prod-32b'
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Install dependencies cleanly
+        run: npm ci
+
+      - name: Audit dependencies (high/critical gate)
+        run: npm audit --audit-level=high
+
+      - name: Strict TypeScript check across workspaces
+        run: npm run typecheck
+
+      - name: Run domain, negative-authz, and mobile navigation tests
+        run: npm test
+
+      - name: Production build (@catercube/core + @catercube/admin)
+        run: npm run build

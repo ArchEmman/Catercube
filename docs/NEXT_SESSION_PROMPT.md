@@ -37,7 +37,7 @@ A focused catering MVP remains the priority. Never scrape, imitate trademarks, o
 
 ## Non-negotiable policies
 
-- Work only on the current Arena branch; never switch/create/rename a branch. Do not commit/push unless the user explicitly asks in the current session.
+- Work only on the current Arena branch (`git branch --show-current`); never switch/create/rename a branch. At the end of each session, after running the available checks and updating the handoff records, automatically commit the intended code and documentation changes and push them to that same active branch (`git push origin <active-branch>`). Do not open or merge a PR unless explicitly asked. If checks fail, record the failure honestly and preserve the work as a clearly documented WIP commit. Never claim the next session can see the code until the push is confirmed.
 - Security/privacy/safety are first-class, particularly tenant isolation, role/object authorization, allergies, payment/refund integrity, private evidence media, location, OTP/contact data, and privileged operations. Follow `docs/skills/security-and-privacy.md` for all sensitive work. Do not claim the app is secure or compliant merely because tests pass.
 - Never hardcode, request, print, commit, or paste secrets or credentials. Use documented environment-variable names and secret-management guidance. Use only sandbox/test provider credentials in local development. Do not ask for GitHub/store/provider passwords, tokens, or 2FA codes.
 - Never claim that an unconfigured external integration works. Use honest, tested adapters/sandbox paths and real unavailable/error states. Do not invent successful payments, calls, messages, live tracking, vendor verification, legal terms, or safety guarantees.
@@ -55,7 +55,8 @@ A focused catering MVP remains the priority. Never scrape, imitate trademarks, o
 5. Run relevant formatting/lint/type/test/build checks. Run the app and inspect the rendered experience at relevant breakpoints/device context if tools are available. Use actual evidence to fix defects. Clearly report tests not available/skipped/failed.
 6. For user-interface work, read and apply relevant design, adaptation, interaction, component, and critique skills. For auth/data/payment/media/admin work, apply threat modeling and negative authorization tests. For major architecture/brand/commercial/security decisions, record an ADR or decision with alternatives and rationale.
 7. Before ending, **must update** `docs/PROGRESS.md`, `docs/ROADMAP.md`, `docs/DECISIONS.md`, and `docs/SESSION_HANDOFF.md`. Update project brain/spec/architecture/skills/security records whenever affected. Include exact file paths, verified behavior, exact commands/results, outstanding blockers, and a precise first action for the next session. Mark complete only with test/evidence; preserve the distinction between approved, proposed, and unknown.
-8. In the final response, tell the owner what is actually completed, what was tested, what remains blocked, and the next action. Be concise; no aspirational completion claims.
+8. Confirm the active branch (`git branch --show-current`), verify no secrets are staged, commit the intended code and documentation changes (using an honest `WIP:` commit if any check failed), and push to `origin <active-branch>`. Do not open or merge a PR. Confirm the push succeeded before reporting completion.
+9. In the final response, tell the owner what is actually completed, the active branch name and pushed commit SHA, what was tested, what remains blocked, and the next action. Be concise; no aspirational completion claims.
 
 ## Quality gates for a release candidate
 

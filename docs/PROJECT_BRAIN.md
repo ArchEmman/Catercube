@@ -1,8 +1,8 @@
 # CaterCube project brain
 
-**Status:** Discovery / pre-implementation. No app code, backend, deployment, or store submission has been started.
+**Status:** Gate 1 foundation & initial Gate 2/3/4 sandbox vertical slice implemented (`@catercube/core`, `@catercube/admin`, `@catercube/mobile`, CI, initial threat model). No live providers, production deployment, or store submission has been activated.
 **Last verified:** 2026-12-04 (UTC; session date provided by Arena).
-**Current repository:** `ArchEmman/Catercube`, branch `arena/e4382f25-catercube` (work only on current branch).
+**Current repository:** `ArchEmman/Catercube` (work only on the active Arena branch named in the latest system message).
 
 ## Product in one sentence
 CaterCube is envisioned as a trustworthy event-services booking and operations platform, launching with catering: clients book menus for events and a company-operated field team handles pickup, delivery, serving, supervision, equipment return, and traceable proof.
@@ -36,9 +36,11 @@ The owner selected India as the target country and confirmed the standalone mode
 - These are source-brief proposals, not all verified as launch scope. See product spec, open decisions, roadmap.
 
 ## Current operating truth
-- Repository started nearly empty (README only at baseline); do not presume an existing stack or features.
-- The context files and original source PDFs/assets are staged in this branch to make future sessions self-contained.
-- Current work is documentation/bootstrap only; no app has been implemented. Product/provider/capacity details remain open; see `docs/SESSION_HANDOFF.md` and `docs/DECISIONS.md`.
+- Workspace contains three TypeScript packages/apps:
+  - `packages/core` (`@catercube/core`): shared types, deny-by-default authorization & least-privilege booking projection, catering lifecycle + allergy/equipment invariants, configurable integer-paise hybrid quote engine, and clearly labelled synthetic fixtures.
+  - `apps/admin` (`@catercube/admin`): Next.js 16 App Router internal Operations & Role Sandbox Console with `HttpOnly` HMAC-signed sandbox sessions, server API routes (`/api/v1/*`), and `noindex`/`robots.txt` protection.
+  - `apps/mobile` (`@catercube/mobile`): Expo / React Native cross-platform Android/iOS app with 3-tab role-separated navigation for Clients, Partner Caterers, Field Crew, and Supervisors.
+- All rates, vendors, and principals are explicitly marked synthetic sandbox values; live payments, call recording, event video, and continuous GPS remain disabled pending owner policy and provider approvals (`docs/DECISIONS.md`).
 
 ## Persistent context contract
 Start each new Arena session by reading `AGENTS.md`, then all files listed in its mandatory startup section. At session end, update the persistent files specified there. `docs/NEXT_SESSION_PROMPT.md` is the copy/paste bootstrap prompt, but the repo contract and latest handoff remain authoritative.

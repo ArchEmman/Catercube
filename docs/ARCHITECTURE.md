@@ -1,6 +1,6 @@
-# CaterCube architecture (initial proposal, not yet approved)
+# CaterCube architecture (provisional baseline — ADR-001 implemented)
 
-**Status:** No implementation stack chosen; repository currently contains context/assets only. Owner selected India as the target country, standalone CaterCube, own field operations, Android/iOS as primary, and asked the agent to recommend the admin approach. This document records a recommended surface architecture and a bounded reference architecture, not a claim of existing implementation.
+**Status:** Provisional baseline stack (`ADR-001`) implemented in sandbox across `packages/core`, `apps/admin`, and `apps/mobile`. External India provider contracts, persistent production database hosting, and commercial/legal policies remain pending (`docs/DECISIONS.md`).
 
 ## Requirements that architecture must satisfy
 - First release supports distinct client, vendor, field-team, supervisor, and admin permissions.

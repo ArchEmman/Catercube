@@ -1,7 +1,14 @@
 import { authorizeAction, type BookingAction } from './authz.js';
-import type { AuditEvent, BookingRecord, BookingStatus, Principal } from './types.js';
+import type {
+  AuditEvent,
+  BookingRecord,
+  BookingStatus,
+  EquipmentChecklist,
+  Principal,
+  StageCheckpoint
+} from './types.js';
 
-const ALLOWED_TRANSITIONS: Record<BookingStatus, readonly BookingStatus[]> = {
+export const ALLOWED_TRANSITIONS: Record<BookingStatus, readonly BookingStatus[]> = {
   DRAFT: ['REQUESTED', 'CANCELLED'],
   REQUESTED: ['VENDOR_ACCEPTED', 'VENDOR_REJECTED', 'CANCELLED'],
   VENDOR_ACCEPTED: ['OPERATIONS_ASSIGNED', 'CANCELLED'],
@@ -42,12 +49,157 @@ export interface TransitionResult {
   booking?: BookingRecord;
 }
 
+export function acknowledgeVendorAllergyBrief(
+  booking: BookingRecord,
+  actor: Principal,
+  timestampIso: string,
+  note?: string
+): TransitionResult {
+  const authz = authorizeAction(actor, 'booking:vendor_acknowledge_allergy', booking);
+  if (!authz.allowed) {
+    return { ok: false, error: authz.reason };
+  }
+  if (booking.status !== 'REQUESTED') {
+    return {
+      ok: false,
+      error: `Vendor allergy acknowledgment is only valid in REQUESTED status (current: ${booking.status}).`
+    };
+  }
+
+  const auditEvent: AuditEvent = {
+    id: `evt_${booking.auditLog.length + 1}_${timestampIso}`,
+    bookingId: booking.id,
+    actorId: actor.id,
+    actorRole: actor.role,
+    action: 'safety:vendor_acknowledged_allergy_brief',
+    timestamp: timestampIso,
+    ...(note !== undefined ? { note } : {})
+  };
+
+  return {
+    ok: true,
+    booking: {
+      ...booking,
+      safetyBrief: {
+        ...booking.safetyBrief,
+        vendorAcknowledgedAt: timestampIso,
+        vendorAcknowledgedBy: actor.id
+      },
+      auditLog: [...booking.auditLog, auditEvent]
+    }
+  };
+}
+
+export function confirmFieldSafetyBriefRead(
+  booking: BookingRecord,
+  actor: Principal,
+  timestampIso: string,
+  note?: string
+): TransitionResult {
+  const authz = authorizeAction(actor, 'booking:field_confirm_safety_brief', booking);
+  if (!authz.allowed) {
+    return { ok: false, error: authz.reason };
+  }
+  if (
+    booking.status !== 'OPERATIONS_ASSIGNED' &&
+    booking.status !== 'PICKUP_COMPLETED' &&
+    booking.status !== 'ARRIVED_AT_VENUE'
+  ) {
+    return {
+      ok: false,
+      error: `Field safety brief confirmation requires active field assignment (current: ${booking.status}).`
+    };
+  }
+
+  const checkpoint: StageCheckpoint = {
+    stage: 'SERVING_SAFETY_CHECK',
+    recordedAt: timestampIso,
+    recordedBy: actor.id,
+    actorRole: actor.role,
+    summary: note ?? 'Field team read and confirmed dietary & allergy separation protocol.'
+  };
+
+  const auditEvent: AuditEvent = {
+    id: `evt_${booking.auditLog.length + 1}_${timestampIso}`,
+    bookingId: booking.id,
+    actorId: actor.id,
+    actorRole: actor.role,
+    action: 'safety:field_team_confirmed_safety_brief',
+    timestamp: timestampIso,
+    ...(note !== undefined ? { note } : {})
+  };
+
+  return {
+    ok: true,
+    booking: {
+      ...booking,
+      safetyBrief: {
+        ...booking.safetyBrief,
+        fieldTeamReadConfirmedAt: timestampIso,
+        fieldTeamReadConfirmedBy: actor.id
+      },
+      checkpoints: [...booking.checkpoints, checkpoint],
+      auditLog: [...booking.auditLog, auditEvent]
+    }
+  };
+}
+
+export interface OperationsAssignmentInput {
+  fieldWorkerIds: readonly string[];
+  supervisorId: string;
+  vehicleLabel: string;
+  equipment: EquipmentChecklist;
+}
+
+export function assignOperationsTeam(
+  booking: BookingRecord,
+  assignment: OperationsAssignmentInput,
+  actor: Principal,
+  timestampIso: string,
+  note?: string
+): TransitionResult {
+  const authz = authorizeAction(actor, 'booking:assign_operations', booking);
+  if (!authz.allowed) {
+    return { ok: false, error: authz.reason };
+  }
+  if (booking.status !== 'VENDOR_ACCEPTED') {
+    return {
+      ok: false,
+      error: `Operations team can only be assigned after VENDOR_ACCEPTED (current: ${booking.status}).`
+    };
+  }
+  if (assignment.fieldWorkerIds.length === 0 || !assignment.supervisorId.trim()) {
+    return {
+      ok: false,
+      error: 'Operations assignment requires at least one field worker and one supervisor.'
+    };
+  }
+
+  const updated: BookingRecord = {
+    ...booking,
+    assignedFieldWorkerIds: [...assignment.fieldWorkerIds],
+    assignedSupervisorId: assignment.supervisorId.trim(),
+    assignedVehicleLabel: assignment.vehicleLabel.trim() || 'CaterCube Van (Unlabelled)',
+    equipment: assignment.equipment
+  };
+
+  return transitionBookingStatus(
+    updated,
+    'OPERATIONS_ASSIGNED',
+    actor,
+    timestampIso,
+    note ??
+      `Assigned ${assignment.fieldWorkerIds.length} field staff, supervisor ${assignment.supervisorId}, vehicle ${assignment.vehicleLabel}.`
+  );
+}
+
 export function transitionBookingStatus(
   booking: BookingRecord,
   toStatus: BookingStatus,
   actor: Principal,
   timestampIso: string,
-  note?: string
+  note?: string,
+  equipmentUpdate?: Partial<EquipmentChecklist>
 ): TransitionResult {
   const allowedNext = ALLOWED_TRANSITIONS[booking.status];
   if (!allowedNext.includes(toStatus)) {
@@ -71,6 +223,17 @@ export function transitionBookingStatus(
     };
   }
 
+  // Operations invariant: cannot mark pickup completed without assigned supervisor & field staff
+  if (
+    toStatus === 'PICKUP_COMPLETED' &&
+    (booking.assignedFieldWorkerIds.length === 0 || !booking.assignedSupervisorId)
+  ) {
+    return {
+      ok: false,
+      error: 'Operations invariant: field staff and supervisor must be assigned before pickup.'
+    };
+  }
+
   // Safety invariant: serving cannot start without field team safety brief read confirmation
   if (toStatus === 'SERVING_STARTED' && !booking.safetyBrief.fieldTeamReadConfirmedAt) {
     return {
@@ -79,6 +242,45 @@ export function transitionBookingStatus(
         'Safety invariant: assigned field team must confirm reading the allergy/safety brief before serving.'
     };
   }
+
+  const nextEquipment: EquipmentChecklist = equipmentUpdate
+    ? { ...booking.equipment, ...equipmentUpdate }
+    : booking.equipment;
+
+  // Equipment return invariant: return counts must be recorded when transitioning to EQUIPMENT_RETURNED
+  if (
+    toStatus === 'EQUIPMENT_RETURNED' &&
+    (nextEquipment.platesReturned === undefined ||
+      nextEquipment.chafingDishesReturned === undefined ||
+      nextEquipment.servingUtensilsReturned === undefined)
+  ) {
+    return {
+      ok: false,
+      error:
+        'Operations invariant: returned counts for plates, chafing dishes, and serving utensils are required before marking EQUIPMENT_RETURNED.'
+    };
+  }
+
+  const checkpointStageMap: Partial<Record<BookingStatus, StageCheckpoint['stage']>> = {
+    PICKUP_COMPLETED: 'PICKUP_CHECKLIST',
+    ARRIVED_AT_VENUE: 'ARRIVAL_CHECKLIST',
+    EQUIPMENT_RETURNED: 'EQUIPMENT_RETURN_CHECK',
+    CLOSED: 'SUPERVISOR_SIGNOFF'
+  };
+
+  const mappedStage = checkpointStageMap[toStatus];
+  const nextCheckpoints = mappedStage
+    ? [
+        ...booking.checkpoints,
+        {
+          stage: mappedStage,
+          recordedAt: timestampIso,
+          recordedBy: actor.id,
+          actorRole: actor.role,
+          summary: note ?? `Stage ${toStatus} recorded.`
+        }
+      ]
+    : booking.checkpoints;
 
   const auditEvent: AuditEvent = {
     id: `evt_${booking.auditLog.length + 1}_${timestampIso}`,
@@ -97,6 +299,8 @@ export function transitionBookingStatus(
     booking: {
       ...booking,
       status: toStatus,
+      equipment: nextEquipment,
+      checkpoints: nextCheckpoints,
       auditLog: [...booking.auditLog, auditEvent]
     }
   };

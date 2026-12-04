@@ -6,13 +6,16 @@
     "apps/*"
   ],
   "scripts": {
-    "typecheck": "npm run typecheck --workspaces --if-present",
-    "test": "npm run test --workspaces --if-present",
-    "build": "npm run build --workspaces --if-present",
+    "typecheck": "npm run build -w @catercube/core && npm run typecheck --workspaces --if-present",
+    "test": "npm run build -w @catercube/core && npm run test --workspaces --if-present",
+    "build": "npm run build -w @catercube/core && npm run build -w @catercube/admin",
     "lint": "npm run lint --workspaces --if-present"
   },
   "engines": {
     "node": ">=20.0.0"
+  },
+  "overrides": {
+    "minimatch": "^11.0.10"
   },
   "devDependencies": {
     "@types/node": "^22.20.7",

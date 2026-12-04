@@ -1,0 +1,33 @@
+{
+  "expo": {
+    "name": "CaterCube",
+    "slug": "catercube",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "icon": "./assets/brand/catercube-icon.png",
+    "userInterfaceStyle": "light",
+    "splash": {
+      "image": "./assets/brand/catercube-logo.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#0d0d0b"
+    },
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.catercube.pilot"
+    },
+    "android": {
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/brand/catercube-icon.png",
+        "backgroundColor": "#0d0d0b"
+      },
+      "package": "com.catercube.pilot"
+    },
+    "extra": {
+      "pilotCountry": "IN",
+      "livePaymentsEnabled": false,
+      "callRecordingEnabled": false,
+      "eventVideoEnabled": false,
+      "continuousClientGpsEnabled": false
+    }
+  }
+}
