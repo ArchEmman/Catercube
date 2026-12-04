@@ -64,7 +64,13 @@
 - **Owner action still required:** add `CATERCUBE_SESSION_SECRET` in Vercel (Preview scope, type
   Sensitive, freshly generated ≥32 chars). Never paste it in chat or commit it. Without it sign-in
   returns 500 by design (D-015).
-- **Preview blocker root cause FIXED (2026-12-04); deployment not yet re-attempted.**
+- **Project is currently PAUSED (`paused: true`) by someone other than the agent.** The post-merge push
+  produced `dpl_ALAVqNQrDCvrDVWFY7GDUybr9a1Y`, which is `BLOCKED` ("couldn't be built because the project
+  was paused") — never built, no alias, all hosts `HTTP 000`. The same account also set
+  `autoAssignCustomDomains: false` and a `crons` block referencing an unknown deployment
+  `dpl_8WaKo5pkaHqAzdAdPzKCNBUFCbgZ`. Do not unpause or change these without the owner asking: pausing is
+  currently the thing preventing a production-labelled build from going live.
+- **Preview blocker root cause FIXED (2026-12-04); classification still unproven.**
   `origin/main` was merged into the working branch with `--allow-unrelated-histories` (merge commit
   `f9bcb28`, no conflicts, docs only, `main` unchanged). `main` is now an ancestor, so the branch
   *does* descend from the Production Branch. The next single deployment attempt proves whether Vercel

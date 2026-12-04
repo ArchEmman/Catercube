@@ -128,10 +128,21 @@ conflicts** — `main`'s only file (`README.md`) is identical to ours — and ch
 from the Production Branch" is no longer true. Checks after the merge: typecheck 0 errors, 76/76 tests,
 production build OK, 0 vulnerabilities.
 
-**A Preview deployment has not yet been re-attempted.** The next single attempt is the proof that the
-classification changed. Because a failure mode is a production-labelled build, the attempt must be
-watched: if the response carries `target: "production"`, cancel it immediately and report rather than
-proceeding to test.
+**The push after the merge produced a deployment that did not build.** `dpl_ALAVqNQrDCvrDVWFY7GDUybr9a1Y`
+(commit `c93261c`, ref `arena/93c462e8-catercube`) came back `readyState: "BLOCKED"` with
+`errorMessage: "This deployment couldn't be built because the project was paused."` It was **never
+built, never reached READY, and was never assigned an alias**. `catercube.vercel.app`, the deployment
+hostname and the branch alias all return `HTTP 000`.
+
+**Project state observed at that moment (owner activity, not the agent's):** `paused: true`,
+`autoAssignCustomDomains: false`, and a `crons` block referencing a deployment id `dpl_8WaKo5pkaHqAzdAdPzKCNBUFCbgZ`
+that the agent never created. The agent did not pause the project, disable custom domains, or create
+cron jobs. This means the deployment classification question (D-017) is **still unproven** — a blocked
+deployment reveals nothing about how a built one would be labelled.
+
+`autoAssignCustomDomains: false` is in fact protective: it prevents a build from claiming the
+`catercube-surexend.vercel.app` alias automatically. Keep it unless there is a deliberate reason to
+change it.
 
 **Do not retry `create_deployment` against this project repeatedly to see what the label says.**
 

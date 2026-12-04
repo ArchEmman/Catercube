@@ -299,7 +299,12 @@ condition that caused Vercel to treat the branch as production no longer holds.
 `main` was **not** modified, neither locally nor on the remote; the GitHub default branch is unchanged.
 The merge commit is `f9bcb28` (parents `ab2719d` + `7fcb98d`).
 
-**Still to prove:** that Vercel now classifies a build from this branch as a Preview. That requires one
-deployment attempt, which the owner must authorise — see the retry warning below.
+**Still to prove:** that Vercel now classifies a build from this branch as a Preview. The push that
+followed the merge created `dpl_ALAVqNQrDCvrDVWFY7GDUybr9a1Y`, which was **`BLOCKED` — never built**,
+because the project was paused (`paused: true`, set outside this session). No alias was assigned and
+every host returns `HTTP 000`. A blocked build therefore proves nothing about the classification, so
+D-017 remains **unresolved pending a build that is actually allowed to run**. The owner also set
+`autoAssignCustomDomains: false`, which usefully prevents a build from claiming the project alias on its
+own.
 
 **Revisit when** the owner chooses an option above.
