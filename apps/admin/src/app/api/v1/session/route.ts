@@ -1,6 +1,7 @@
 import { cookies } from 'next/headers';
 import { NextResponse } from 'next/server';
 import { DEMO_PRINCIPALS } from '@catercube/core';
+import { describeAuthBoundary } from '@/lib/auth-strategy';
 import {
   createSignedSessionToken,
   SESSION_COOKIE_NAME,
@@ -18,14 +19,19 @@ function shouldRequireSecureCookie(request: Request): boolean {
 export async function GET() {
   const cookieStore = await cookies();
   const token = cookieStore.get(SESSION_COOKIE_NAME)?.value;
-  const principal = verifySignedSessionToken(token);
+  const boundary = describeAuthBoundary();
+  // If the boundary refuses sandbox auth, an existing cookie must not keep granting access.
+  const principal = boundary.sandboxAuthAllowed ? verifySignedSessionToken(token) : null;
 
   return NextResponse.json(
     {
       authenticated: Boolean(principal),
       principal,
-      availableSandboxPrincipals: DEMO_PRINCIPALS,
-      environmentMode: 'SANDBOX_FIXTURES_ONLY'
+      availableSandboxPrincipals: boundary.sandboxAuthAllowed ? DEMO_PRINCIPALS : [],
+      environmentMode: boundary.sandboxAuthAllowed
+        ? 'SANDBOX_FIXTURES_ONLY'
+        : 'SANDBOX_AUTH_DISABLED',
+      authBoundary: boundary
     },
     {
       headers: {
@@ -47,6 +53,15 @@ export async function POST(request: Request) {
     typeof body === 'object' && body !== null && 'principalId' in body
       ? (body as { principalId?: unknown }).principalId
       : undefined;
+
+  const boundary = describeAuthBoundary();
+  if (!boundary.sandboxAuthAllowed) {
+    // Fail closed: never mint a synthetic session on a production-looking deployment.
+    return NextResponse.json(
+      { error: boundary.refusalReason ?? 'Sandbox sign-in is disabled.', code: 'SANDBOX_AUTH_DISABLED' },
+      { status: 403 }
+    );
+  }
 
   if (typeof principalId !== 'string' || !principalId.trim()) {
     return NextResponse.json({ error: 'principalId is required.' }, { status: 400 });

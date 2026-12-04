@@ -1,8 +1,10 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
+import EscalationQueue from '@/components/EscalationQueue';
 import NewBookingRequest from '@/components/NewBookingRequest';
 import {
+  describeVendorResponseSlaState,
   formatInrFromPaise,
   type AuditEvent,
   type BookingStatus,
@@ -13,7 +15,7 @@ import {
   type VendorVerificationStatus
 } from '@catercube/core';
 
-type ActiveTab = 'bookings' | 'vendors' | 'new_request';
+type ActiveTab = 'bookings' | 'vendors' | 'new_request' | 'escalations';
 
 interface SessionResponse {
   authenticated: boolean;
@@ -472,6 +474,15 @@ export default function OperationsConsolePage() {
                 >
                   Partner Caterers &amp; Verification ({vendors.length})
                 </button>
+                {principal.role === 'admin' ? (
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab('escalations')}
+                    className={activeTab === 'escalations' ? 'cc-btn' : 'cc-btn cc-btn-secondary'}
+                  >
+                    Caterer Response Queue
+                  </button>
+                ) : null}
                 {principal.role === 'client' ? (
                   <button
                     type="button"
@@ -508,7 +519,15 @@ export default function OperationsConsolePage() {
               </div>
             </div>
 
-            {activeTab === 'new_request' ? (
+            {activeTab === 'escalations' ? (
+              <EscalationQueue
+                onOpenBooking={(bookingId) => {
+                  setSelectedBookingId(bookingId);
+                  setStatusFilter('ALL');
+                  setActiveTab('bookings');
+                }}
+              />
+            ) : activeTab === 'new_request' ? (
               createdNotice ? (
                 <section className="cc-card" role="status" aria-live="polite">
                   <h2 style={{ fontSize: '1.1rem', fontWeight: 700 }}>Request submitted</h2>
@@ -844,6 +863,27 @@ export default function OperationsConsolePage() {
                           </span>
                         </div>
                       </div>
+
+                      {/* Vendor response clock — the same authoritative state the ops queue uses */}
+                      {selected.vendorResponseSla ? (
+                        <div
+                          className={`cc-sla cc-sla--${selected.vendorResponseSla.state.toLowerCase()}`}
+                          role="status"
+                          aria-live="polite"
+                        >
+                          <div className="cc-sla-head">
+                            <strong>{describeVendorResponseSlaState(selected.vendorResponseSla.state)}</strong>
+                            {selected.vendorResponseSla.minutesRemaining !== undefined ? (
+                              <span className="cc-sla-clock">
+                                {selected.vendorResponseSla.minutesRemaining >= 0
+                                  ? `${selected.vendorResponseSla.minutesRemaining} min left`
+                                  : `${Math.abs(selected.vendorResponseSla.minutesRemaining)} min past window`}
+                              </span>
+                            ) : null}
+                          </div>
+                          <p className="cc-muted">{selected.vendorResponseSla.guidance}</p>
+                        </div>
+                      ) : null}
 
                       {/* Role-Scoped Action Panel */}
                       <div

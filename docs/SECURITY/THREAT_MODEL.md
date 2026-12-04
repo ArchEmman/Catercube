@@ -36,3 +36,19 @@
 - **External providers:** Payment webhooks, OTP throttling, masked calling, and signed private media object storage are not yet wired to external providers (`D-006`, `D-007`). No live capture, recording, or continuous GPS is enabled.
 - **Browser rendering & automation:** Chromium cannot be downloaded in this sandbox (network allowlist), so no automated accessibility scan, no screenshot review and no browser e2e run were performed. Console UI quality was assessed by code review, live HTML/JSON inspection and the static guards in `apps/admin/src/lib/ui/static-guards.test.ts`. This is **not** a substitute for a real browser/device pass.
 - **Mobile:** `apps/mobile` is not connected to the API (`D-012`), so no authenticated mobile request has ever been made; its screens remain local-fixture only.
+
+
+## Session 4 additions — vendor response escalation & auth boundary
+
+| Threat | Surface | Control | Verified by |
+| --- | --- | --- | --- |
+| A client, vendor or field worker reads other parties' pending bookings via the escalation queue | `GET /api/v1/escalations` | Admin-only check in `listEscalationsForPrincipal` **and** in the route (defence in depth); aggregation across caterers is the reason it cannot be role-widened | Live HTTP matrix: 401 unauthenticated, 403 for client / vendor / field worker / supervisor, 200 admin; unit test iterates all four roles |
+| A synthetic sandbox session is minted on a production deployment | `POST /api/v1/session` | `sandboxAuthRefusalReason` fails **closed**: production-looking env without an explicit opt-in returns `403 SANDBOX_AUTH_DISABLED`; an existing cookie stops granting access too | Live `next start` without opt-in returned 403; unit tests cover dev / preview / production / Vercel-production |
+| A missing or corrupted request clock silently reads as "healthy" | SLA engine | Missing/invalid `requestedAt` and misconfigured policy both yield `UNKNOWN` **with** `requiresOperationsAttention: true` | Unit tests assert the flag is true for both paths |
+| Escalation copy invents commercial consequences (refund, penalty, credit) or blames the caterer | Core SLA text + console UI | Generated strings contain no consequence or blame language; the API returns `isApprovedPolicy: false`; a static guard test rejects promise-shaped phrasing while permitting the explicit denial disclaimer | `sla.test.ts` regex assertions + `static-guards.test.ts` |
+| Allergy bookings get deprioritised among routine escalations | Escalation queue | Declared-allergy bookings escalate as `severity: 'critical'` and their next action always references the allergy plan | Unit test asserts severity, summary and next-action content |
+| The console reports "nothing needs attention" when the queue actually failed to load | `EscalationQueue.tsx` | Explicit `loading` / `ready` / `error` states with `role="alert"` and retry; a failed fetch never renders the empty state | Static guard test requires `setState('error')`, the error heading and `role="alert"` |
+
+**Still open (unchanged, production blockers):** D-012 identity/OTP provider selection and
+implementation; removal or disabling of sandbox authentication for production; secured
+multi-instance storage (state is still in-process memory).

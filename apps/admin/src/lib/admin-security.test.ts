@@ -1,10 +1,12 @@
 import { describe, it, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { BOOKING_TERMS_VERSION, DEMO_PRINCIPALS } from '@catercube/core';
+import { describeAuthBoundary, sandboxAuthRefusalReason } from './auth-strategy.ts';
 import { createSignedSessionToken, verifySignedSessionToken } from './session.ts';
 import {
   createClientBookingRequest,
   executeBookingCommand,
+  listEscalationsForPrincipal,
   listScopedBookingsForPrincipal,
   listVendorsForPrincipal,
   previewBookingSafety,
@@ -372,5 +374,167 @@ describe('client booking creation (server-enforced authorization & safety)', () 
       }),
       null
     );
+  });
+});
+
+
+describe('vendor response escalation queue (admin-only aggregation)', () => {
+  beforeEach(() => {
+    resetSandboxState();
+  });
+
+  const admin = () => DEMO_PRINCIPALS.find((p) => p.id === 'demo_admin_1')!;
+  const client1 = () => DEMO_PRINCIPALS.find((p) => p.id === 'demo_client_1')!;
+  const vendor1 = () => DEMO_PRINCIPALS.find((p) => p.id === 'demo_vendor_user_1')!;
+  const fieldWorker = () => DEMO_PRINCIPALS.find((p) => p.id === 'demo_fw_1')!;
+  const supervisor = () => DEMO_PRINCIPALS.find((p) => p.id === 'demo_sup_1')!;
+
+  function createRequestingBooking(key: string): string {
+    const res = createClientBookingRequest(client1(), {
+      clientId: client1().id,
+      vendorId: 'demo_vendor_spice',
+      eventDateIso: new Date(Date.now() + 20 * 24 * 3600 * 1000).toISOString(),
+      guestCount: 40,
+      venueSummary: 'Hall D, Synthetic Convention Centre',
+      menuSelections: [{ menuItemId: 'item_dal_makhani', customizations: [] }],
+      hasAllergies: false,
+      allergens: [],
+      dietaryPreferences: [],
+      freeTextNotes: '',
+      acceptedTermsVersion: BOOKING_TERMS_VERSION,
+      requestKey: key,
+      safetyAcknowledgement: {
+        acknowledgedFlagIds: ['PREVIOUSLY_DECLARED_ALLERGEN_OMITTED:Peanuts|Tree Nuts']
+      }
+    });
+    assert.equal(res.ok, true, res.error);
+    return res.booking!.id;
+  }
+
+  it('denies every non-admin role with 403 — the queue spans caterers and clients', () => {
+    for (const principal of [client1(), vendor1(), fieldWorker(), supervisor()]) {
+      const res = listEscalationsForPrincipal(principal);
+      assert.equal(res.ok, false, `role ${principal.role} must not read the escalation queue`);
+      if (!res.ok) {
+        assert.equal(res.statusHttp, 403);
+        assert.match(res.error, /^Denied:/);
+      }
+    }
+  });
+
+  it('admits admin and returns an array, never throwing on fixture data', () => {
+    const res = listEscalationsForPrincipal(admin());
+    assert.equal(res.ok, true);
+    if (res.ok) {
+      assert.ok(Array.isArray(res.escalations));
+      // Seeded fixtures are dated 2026-12-04; at any later "now" they are long decided or requested.
+      for (const escalation of res.escalations) {
+        assert.notEqual(escalation.slaState, 'NOT_APPLICABLE');
+        assert.ok(escalation.bookingId.length > 0);
+        assert.ok(escalation.nextAction.length > 0);
+      }
+    }
+  });
+
+  it('surfaces a fresh request as an escalation once its window has passed, and stops once accepted', () => {
+    const bookingId = createRequestingBooking('escalation-key-0001');
+    const farFuture = new Date(Date.now() + 3 * 24 * 3600 * 1000).toISOString();
+
+    const overdue = listEscalationsForPrincipal(admin(), farFuture);
+    assert.equal(overdue.ok, true);
+    if (!overdue.ok) return;
+    const found = overdue.escalations.find((e) => e.bookingId === bookingId);
+    assert.ok(found, 'an unanswered request must appear in the queue once overdue');
+    assert.equal(found!.slaState, 'BREACHED');
+
+    // The vendor acknowledges and accepts -> the response clock stops.
+    const ack = executeBookingCommand(bookingId, vendor1(), {
+      command: 'acknowledge_vendor_allergy',
+      note: 'Reviewed allergy brief.'
+    });
+    assert.equal(ack.ok, true, ack.error);
+    const accept = executeBookingCommand(bookingId, vendor1(), {
+      command: 'transition_status',
+      toStatus: 'VENDOR_ACCEPTED'
+    });
+    assert.equal(accept.ok, true, accept.error);
+
+    const after = listEscalationsForPrincipal(admin(), farFuture);
+    assert.equal(after.ok, true);
+    if (!after.ok) return;
+    assert.equal(
+      after.escalations.some((e) => e.bookingId === bookingId),
+      false,
+      'a decided booking must leave the escalation queue'
+    );
+  });
+
+  it('records requestedAt on the booking so the clock is auditable from the client view', () => {
+    const bookingId = createRequestingBooking('escalation-key-0002');
+    const view = listScopedBookingsForPrincipal(client1()).find((b) => b.id === bookingId);
+    assert.ok(view);
+    assert.ok(view!.requestedAt, 'requestedAt must be persisted at creation');
+    assert.ok(view!.vendorResponseSla, 'the SLA must be projected with the booking');
+    assert.ok(
+      ['ON_TRACK', 'DUE_SOON', 'OVERDUE', 'BREACHED'].includes(view!.vendorResponseSla!.state),
+      'a freshly created request must have a computable state'
+    );
+  });
+});
+
+
+describe('D-012 authentication boundary (sandbox auth must fail closed in production)', () => {
+  it('allows sandbox auth for local dev and Vercel previews', () => {
+    assert.equal(sandboxAuthRefusalReason({ NODE_ENV: 'development' }), null);
+    assert.equal(sandboxAuthRefusalReason({ NODE_ENV: 'production', VERCEL_ENV: 'preview' }), null);
+    assert.equal(
+      sandboxAuthRefusalReason({ NODE_ENV: 'production', CATERCUBE_ALLOW_SANDBOX_AUTH: 'true' }),
+      null
+    );
+  });
+
+  it('refuses sandbox auth on a production-looking deployment', () => {
+    const reason = sandboxAuthRefusalReason({ NODE_ENV: 'production' });
+    assert.ok(reason);
+    assert.match(reason!, /production deployment/i);
+    assert.match(reason!, /D-012/);
+
+    // Vercel production is explicitly refused, not treated as a preview.
+    assert.ok(
+      sandboxAuthRefusalReason({ NODE_ENV: 'production', VERCEL_ENV: 'production' })
+    );
+  });
+
+  it('never reports production authentication as ready', () => {
+    for (const env of [
+      { NODE_ENV: 'production' },
+      { NODE_ENV: 'production', VERCEL_ENV: 'preview' },
+      { NODE_ENV: 'development' }
+    ]) {
+      const boundary = describeAuthBoundary(env);
+      assert.equal(
+        boundary.productionAuthReady,
+        false,
+        'a documented plan is not evidence that production auth exists'
+      );
+      assert.match(boundary.blocker, /D-012/);
+      // The native bearer strategy must stay disabled until it is real.
+      const native = boundary.strategies.find((s) => s.surface === 'native_app');
+      assert.ok(native);
+      assert.equal(native!.enabled, false);
+      assert.equal(native!.status, 'target_not_implemented');
+    }
+  });
+
+  it('marks the web cookie strategy as the only enabled mechanism, and only as sandbox', () => {
+    const boundary = describeAuthBoundary({ NODE_ENV: 'development' });
+    const enabled = boundary.strategies.filter((s) => s.enabled);
+    assert.deepEqual(
+      enabled.map((s) => s.strategy),
+      ['web_http_only_cookie']
+    );
+    for (const strategy of enabled) {
+      assert.equal(strategy.status, 'sandbox_only');
+    }
   });
 });

@@ -160,6 +160,11 @@ export interface BookingRecord {
    * Never used for pricing; prices come from the vendor catalog plus the server rate config.
    */
   selectedCustomizations?: Readonly<Record<string, readonly string[]>>;
+  /**
+   * When the client submitted the request. The vendor response clock starts here and stops once the
+   * vendor decides or the booking is cancelled. Optional so older fixtures cannot be assumed healthy.
+   */
+  requestedAt?: string;
   safetyBrief: DietarySafetyBrief;
   /** Versioned record of the terms the client accepted at submission time. */
   termsAcceptance?: TermsAcceptance;
@@ -190,6 +195,7 @@ export interface ScopedBookingView {
   city: string;
   selectedMenuItemIds: readonly string[];
   selectedCustomizations?: Readonly<Record<string, readonly string[]>>;
+  requestedAt?: string;
   safetyBrief: DietarySafetyBrief;
   termsAcceptance?: TermsAcceptance;
   safetyConflictAcknowledgement?: SafetyConflictAcknowledgement;
@@ -197,6 +203,8 @@ export interface ScopedBookingView {
   checkpoints: readonly StageCheckpoint[];
   /** Redacts internal settlement fields for non-admin/non-vendor principals */
   quoteView: PublicQuoteView;
+  /** Server-computed vendor response SLA; present so clients/vendors see the same clock as ops. */
+  vendorResponseSla?: VendorResponseSla;
   auditLog: readonly AuditEvent[];
 }
 
@@ -246,4 +254,70 @@ export interface QuoteSnapshot {
   internalVendorCommissionPaise: number;
   internalVendorNetPayoutPaise: number;
   isConfiguredRateNotice: string;
+}
+
+/** ------------------------------------------------------------------ *
+ * Vendor response SLA & operations escalation
+ *
+ * The policy below is deliberately a *configurable* structure, not an approved commercial or
+ * legal promise. Response windows, breach consequences and vendor penalties are owner decisions
+ * (`D-005` capacity/operations, `D-006` commercials). Core only computes state deterministically.
+ * ------------------------------------------------------------------ */
+
+export type VendorResponseSlaState =
+  | 'NOT_APPLICABLE'
+  | 'UNKNOWN'
+  | 'ON_TRACK'
+  | 'DUE_SOON'
+  | 'OVERDUE'
+  | 'BREACHED';
+
+export interface VendorResponsePolicy {
+  /** Window in which the vendor is expected to decide, measured from `requestedAt`. */
+  responseWindowMinutes: number;
+  /**
+   * How long before the deadline the request becomes DUE_SOON, so operations can nudge the vendor.
+   * Must be smaller than `responseWindowMinutes`.
+   */
+  dueSoonLeadMinutes: number;
+  /**
+   * Grace period after the deadline before the request is treated as BREACHED (needs an explicit
+   * operations decision) rather than merely OVERDUE. Must be >= 0.
+   */
+  breachGraceMinutes: number;
+  /** Shown to staff so the window is never mistaken for an approved service guarantee. */
+  policyNotice: string;
+}
+
+export interface VendorResponseSla {
+  state: VendorResponseSlaState;
+  /** ISO timestamp of the decision deadline, when computable. */
+  deadlineIso?: string;
+  /** Minutes remaining (positive) or minutes overdue (negative), when computable. */
+  minutesRemaining?: number;
+  /** True when operations should act now (OVERDUE or BREACHED). */
+  requiresOperationsAttention: boolean;
+  /** Neutral, blame-free operational guidance for the current state. */
+  guidance: string;
+  /** Honest note when state is UNKNOWN/NOT_APPLICABLE. */
+  reason?: string;
+}
+
+export type EscalationSeverity = 'warning' | 'critical';
+
+export interface VendorResponseEscalation {
+  bookingId: string;
+  vendorId: string;
+  clientId: string;
+  severity: EscalationSeverity;
+  slaState: VendorResponseSlaState;
+  requestedAt?: string;
+  deadlineIso?: string;
+  minutesRemaining?: number;
+  /** True when the vendor has acknowledged the allergy brief but still has not decided. */
+  allergyBriefAcknowledged: boolean;
+  /** True when the client declared a medical allergy — raises operational urgency, not fault. */
+  hasDeclaredAllergy: boolean;
+  summary: string;
+  nextAction: string;
 }

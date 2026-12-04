@@ -1,8 +1,8 @@
 # CaterCube session handoff
 
-**Updated:** 2026-12-04 (UTC — Implementation Session 3)
+**Updated:** 2026-12-04 (UTC — Implementation Session 4)
 **Current branch:** `arena/93c462e8-catercube` (stay on the active branch named in Arena's system message; commit & push intended changes to `origin <active-branch>` at the end of every session per `AGENTS.md` and `D-010`; do not open/merge a PR unless requested).
-**State:** Monorepo foundation + server-authenticated sandbox vertical slice. **Session 3 made the primary client journey reachable end-to-end**: a client creates an allergy-aware booking request in the console, and that request can be carried by the existing vendor → operations → field → supervisor flow to `CLOSED` with a full audit trail.
+**State:** Monorepo foundation + server-authenticated sandbox vertical slice. Session 3 made the primary client journey reachable end-to-end (client request → vendor → operations → field → supervisor → `CLOSED`, full audit trail). **Session 4 added vendor-response tracking with an admin-only escalation queue, and made sandbox sign-in fail closed in production-looking deployments.** All work remains synthetic sandbox data: no providers, no real users, no approved commercial terms.
 
 ## Read first (mandatory)
 1. `AGENTS.md`
@@ -10,16 +10,23 @@
 3. `docs/skills/README.md` plus `product-and-session-workflow.md`, `security-and-privacy.md`, and relevant UI skills before editing code.
 
 ## Exact workspace map & verified commands
-- `packages/core` (`@catercube/core`): `src/types.ts`, `src/authz.ts` (deny-by-default authz + least-privilege projection), `src/booking.ts` (lifecycle/safety/equipment state machine), **`src/safety.ts` (NEW: deterministic dietary-safety rule engine)**, **`src/booking-request.ts` (NEW: `createBookingRequest`, `BOOKING_TERMS_VERSION`)**, `src/pricing.ts`, `src/fixtures.ts`, tests in `src/core.test.ts` + `src/booking-request.test.ts` (25 tests).
-- `apps/admin` (`@catercube/admin`): Next.js 16.5.0 console. Pages `src/app/page.tsx`, **`src/components/NewBookingRequest.tsx` (NEW: 5-step client request form)**, `src/app/globals.css`. Server: `src/lib/session.ts`, `src/lib/store.ts`, API routes `/api/v1/session`, `/api/v1/bookings` (GET + POST `create`/`preview_safety`), `/api/v1/bookings/[id]/actions`, `/api/v1/vendors/[id]/verify`, **`/api/v1/sandbox/reset` (NEW, admin-only fixture reset)**. Tests: `src/lib/admin-security.test.ts` (11) + **`src/lib/ui/static-guards.test.ts` (NEW, 4)**.
+- `packages/core` (`@catercube/core`): `src/types.ts`, `src/authz.ts` (deny-by-default authz + least-privilege projection; now projects `requestedAt` + `vendorResponseSla`), `src/booking.ts` (lifecycle/safety/equipment state machine), `src/safety.ts` (dietary-safety rule engine), `src/booking-request.ts` (`createBookingRequest`, `BOOKING_TERMS_VERSION`, now stamps `requestedAt`), **`src/sla.ts` (NEW: vendor-response SLA engine + escalation queue builder, clock-injected and pure)**, `src/pricing.ts`, `src/fixtures.ts`, tests in `src/core.test.ts` + `src/booking-request.test.ts` + **`src/sla.test.ts` (NEW, 18)** — 42 total.
+- `apps/admin` (`@catercube/admin`): Next.js 16.5.0 console. Pages `src/app/page.tsx`, `src/components/NewBookingRequest.tsx` (5-step client request form), **`src/components/EscalationQueue.tsx` (NEW: admin escalation panel with loading/empty/error/retry)**, `src/app/globals.css` (SLA + escalation styles, status never colour-only). Server: `src/lib/session.ts`, **`src/lib/auth-strategy.ts` (NEW: D-012 boundary + `sandboxAuthRefusalReason`)**, `src/lib/store.ts`, API routes `/api/v1/session`, `/api/v1/bookings` (GET + POST `create`/`preview_safety`), `/api/v1/bookings/[id]/actions`, `/api/v1/vendors/[id]/verify`, `/api/v1/sandbox/reset` (admin-only), **`/api/v1/escalations` (NEW, admin-only)**. Tests: `src/lib/admin-security.test.ts` (16) + `src/lib/ui/static-guards.test.ts` (11) — 27 total.
 - `apps/mobile` (`@catercube/mobile`): Expo app on local fixtures only. **Not yet connected to the API — blocked on `D-012`.**
 - Run all verification gates from repo root:
   - `npm audit --audit-level=high` (currently `found 0 vulnerabilities`)
   - `npm run typecheck` (currently 0 errors)
-  - `npm test` (currently 41 passing: 25 core + 15 admin + 1 mobile)
+  - `npm test` (currently **70 passing: 42 core + 27 admin + 1 mobile**)
   - `npm run build`
-  - Preview server: `CATERCUBE_SESSION_SECRET='local-preview-sandbox-secret-32bytes-minimum!!' npm run start -w @catercube/admin` (binds `0.0.0.0:3000`)
+  - Preview server: `CATERCUBE_SESSION_SECRET='local-preview-sandbox-secret-32bytes-minimum!!' CATERCUBE_ALLOW_SANDBOX_AUTH=true npm run start -w @catercube/admin` (binds `0.0.0.0:3000`). **`CATERCUBE_ALLOW_SANDBOX_AUTH=true` is required for `next start`** — without it (and without `VERCEL_ENV=preview`) sandbox sign-in returns `403 SANDBOX_AUTH_DISABLED`. That refusal is the intended D-012 behaviour, not a bug.
   - Sign in as a client over HTTP: `curl -c /tmp/cj -X POST localhost:3000/api/v1/session -H 'Content-Type: application/json' -d '{"principalId":"demo_client_1"}'`
+
+## What Session 4 verified (do not redo)
+- **Vendor-response SLA** (`packages/core/src/sla.ts`): 120 min window / 30 min due-soon lead / 240 min breach grace as sandbox values. Boundaries are tested at 89 / 90 / 91 min elapsed (30 min remaining is DUE_SOON, 31 is ON_TRACK), at the deadline (OVERDUE, 0 remaining), and at 360 min (BREACHED). `UNKNOWN` covers missing/invalid `requestedAt` **and** misconfigured policy, and always sets `requiresOperationsAttention: true`.
+- **Queue ordering**: BREACHED → OVERDUE → UNKNOWN → DUE_SOON, then earliest deadline. `ON_TRACK` and decided bookings never enter it. `UNKNOWN` outranks `DUE_SOON` by design.
+- **Escalations authorization, proven live**: `GET /api/v1/escalations` → 401 unauthenticated; 403 for client, vendor, field worker **and** supervisor; 200 for admin. `POST` → 405. The store check and the route check are both present deliberately.
+- **Fail-closed auth**: `next start` in production mode without `CATERCUBE_ALLOW_SANDBOX_AUTH=true` refuses to mint a session (`403 SANDBOX_AUTH_DISABLED`), and an already-issued cookie stops authenticating. Verified by running the real production server.
+- **Copy guardrails**: no refund/penalty/credit/guarantee language in generated SLA text or UI; a static guard test rejects promise-shaped phrasing but permits the required explicit denial ("No refund, penalty or service credit is applied automatically"). Blame language is rejected too. Do not "simplify" these assertions away.
 
 ## What Session 3 verified (do not redo)
 - Creation contract: `POST /api/v1/bookings` with `action: "create" | "preview_safety"`. Required body fields and semantics are in `apps/admin/src/app/api/v1/bookings/route.ts` (`parseCreateBody`) and `packages/core/src/booking-request.ts`.
@@ -27,17 +34,30 @@
 - `demo_client_1` has seeded allergies **Peanuts, Tree Nuts**; `demo_client_2` has **Shellfish, Peanuts**. Any request that omits them correctly requires `PREVIOUSLY_DECLARED_ALLERGEN_OMITTED` acknowledgement. Factor that into new tests rather than deleting the assertion.
 - Full loop on a client-created booking was executed over HTTP to `CLOSED` (11 audit events, 5 checkpoints).
 
-## Immediate next actions (Session 4)
+## Immediate next actions (Session 5)
+0. **Ask the owner the two pending decisions first (batched, one message):**
+   - D-013: approve the vendor response window (120 min) and what CaterCube may do when it is missed. Until answered, keep the values sandbox-only and `isApprovedPolicy: false`.
+   - D-012: approve bearer-token pilot sessions for mobile vs. keep mobile fixture-only until an India OTP provider is contracted.
 1. **Mobile API wiring (`D-012` is the blocker — ask the owner, do not guess).**
    - Ask one batched question: approve bearer-token pilot sessions (`/api/v1/auth/*`, short TTL, `expo-secure-store`) vs. keep mobile fixture-only until an India OTP provider is contracted (`D-007`).
    - If approved: add the token endpoint + tests, then wire `apps/mobile` with explicit offline/retry/expired-session states. Do not reuse the browser cookie.
 2. **If the owner has not answered `D-012`, continue unblocked Gate 3 work instead:**
-   - Vendor response timeout + operations escalation (`VENDOR_RESPONSE_TIMEOUT` → ops queue) with deterministic clock injection and tests.
+   - Payment provider sandbox adapter (`PaymentProvider` port), payment/refund state machine, signed webhook verification, idempotency — no production capture.
    - Cancellation path using the existing `booking:cancel` authorization, with an explicit "policy not yet approved" notice instead of inventing refund rules.
+   - Invoice/tax approach once `D-001`/`D-006` are answered.
 3. **When `DATABASE_URL` is provisioned:** replace the `globalThis` sandbox state in `apps/admin/src/lib/store.ts` with a repository interface (the store boundary is already narrow: `createClientBookingRequest`, `previewBookingSafety`, `executeBookingCommand`, `listScoped*`, `updateVendorVerificationByAdmin`, `resetSandboxState`). Keep the in-memory implementation as the test double.
 
 ## Blocked on owner account action
 - **Vercel deployment:** `create_project` is rejected with `You need admin or write access to the repository "Catercube" to link it.` — the Vercel GitHub App has no access to `ArchEmman/Catercube`. Owner must grant it in Vercel → Git Integrations, then create project `catercube` with Root Directory `apps/admin` and an encrypted `CATERCUBE_SESSION_SECRET`. Until then, review via the Arena live preview (`npm run start -w @catercube/admin` on `0.0.0.0:3000`). Do not claim a Vercel URL exists.
+
+## Production-release blockers (must not be reported complete)
+- **D-012 production authentication**: no identity provider, no OTP, no bearer tokens, no
+  SecureStore integration exists. `productionAuthReady` is hard-coded `false`. Sandbox auth is
+  temporary scaffolding, not a solution. Do not mark D-012 complete because a plan exists — verify
+  the provider, implementation, expiry/revocation/disabled-account/cross-tenant tests, and removal of
+  sandbox auth, then ask the owner to confirm the transition.
+- **D-013**: response window and any consequence policy are unapproved sandbox values.
+- **Persistence**: `globalThis` in-memory state; not safe for multiple instances or restarts.
 
 ## Known limitations / honest gaps
 - **No headless browser in this sandbox** (`npx playwright install chromium` fails; only GitHub/npm/PyPI hosts are allowlisted). Visual/rendering verification is code-level plus static guards only. Do not claim screenshot review.

@@ -5,6 +5,7 @@ import {
   createBookingRequest,
   createInitialDemoBookings,
   DEMO_VENDORS,
+  buildEscalationQueue,
   evaluateDietarySafety,
   normalizeAllergenInput,
   PILOT_SANDBOX_QUOTE_CONFIG,
@@ -22,6 +23,8 @@ import {
   type SafetyFlag,
   type ScopedBookingView,
   type VendorCatalogRecord,
+  type VendorResponseEscalation,
+  type VendorResponsePolicy,
   type VendorVerificationStatus
 } from '@catercube/core';
 
@@ -85,16 +88,45 @@ function requestKeyIndex(clientId: string, requestKey: string): string {
   return `${clientId}::${requestKey}`;
 }
 
-export function listScopedBookingsForPrincipal(principal: Principal): ScopedBookingView[] {
+export function listScopedBookingsForPrincipal(
+  principal: Principal,
+  nowIso: string = new Date().toISOString()
+): ScopedBookingView[] {
   const state = getState();
   const visible: ScopedBookingView[] = [];
   for (const booking of state.bookings.values()) {
-    const projected = projectBookingForPrincipal(principal, booking);
+    // A single clock value for the whole read keeps every SLA on one page consistent.
+    const projected = projectBookingForPrincipal(principal, booking, { nowIso });
     if (projected) {
       visible.push(projected);
     }
   }
   return visible.sort((a, b) => (a.eventDateIso < b.eventDateIso ? -1 : 1));
+}
+
+/**
+ * Operations escalation queue (vendor response overdue/breached).
+ * Admin-only: this aggregates across caterers, so any other role would learn about bookings that
+ * are not theirs. The check lives here as well as in the route (defence in depth).
+ */
+export function listEscalationsForPrincipal(
+  principal: Principal,
+  nowIso: string = new Date().toISOString(),
+  policy?: VendorResponsePolicy
+): { ok: true; escalations: VendorResponseEscalation[] } | { ok: false; statusHttp: number; error: string } {
+  if (principal.role !== 'admin') {
+    return {
+      ok: false,
+      statusHttp: 403,
+      error: 'Denied: only internal operations admin may view the escalation queue.'
+    };
+  }
+  const state = getState();
+  const all = Array.from(state.bookings.values());
+  return {
+    ok: true,
+    escalations: buildEscalationQueue(all, nowIso, policy)
+  };
 }
 
 export function listVendorsForPrincipal(principal: Principal): VendorCatalogRecord[] {

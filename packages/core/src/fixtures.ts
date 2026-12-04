@@ -156,6 +156,7 @@ export function createInitialDemoBookings(): BookingRecord[] {
     {
       id: 'DEMO-BK-101',
       clientId: 'demo_client_1',
+      requestedAt: '2026-12-04T08:10:00.000Z',
       vendorId: 'demo_vendor_spice',
       assignedFieldWorkerIds: ['demo_fw_1'],
       assignedSupervisorId: 'demo_sup_1',
@@ -228,6 +229,7 @@ export function createInitialDemoBookings(): BookingRecord[] {
     {
       id: 'DEMO-BK-102',
       clientId: 'demo_client_2',
+      requestedAt: '2026-12-04T09:30:00.000Z',
       vendorId: 'demo_vendor_spice',
       assignedFieldWorkerIds: [],
       status: 'REQUESTED',

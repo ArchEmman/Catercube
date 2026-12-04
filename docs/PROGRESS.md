@@ -1,6 +1,70 @@
 # CaterCube progress log
 
-## Current snapshot — 2026-12-04 (Implementation Session 3)
+## Current snapshot — 2026-12-04 (Implementation Session 4)
+
+- **Phase:** Gate 3 — vendor response SLA + operations escalation (Slice A); D-012 authentication
+  boundary hardening (Slice B, partial — scaffolding and fail-closed enforcement only).
+- **Branch:** `arena/93c462e8-catercube`. Base at session start: `367683a`.
+
+- **Completed (Slice A — vendor response SLA + escalation queue):**
+  - `packages/core/src/sla.ts`: pure, clock-injected `computeVendorResponseSla`,
+    `buildEscalationQueue`, `validateVendorResponsePolicy`, `describeVendorResponseSlaState`, and
+    the labelled `SANDBOX_VENDOR_RESPONSE_POLICY` (120 min window / 30 min due-soon lead /
+    240 min breach grace). States: `NOT_APPLICABLE`, `UNKNOWN`, `ON_TRACK`, `DUE_SOON`, `OVERDUE`,
+    `BREACHED`.
+  - `BookingRecord.requestedAt` is now persisted at creation and projected onto `ScopedBookingView`
+    together with `vendorResponseSla`.
+  - `listEscalationsForPrincipal` in the store is **admin-only** (403 for client, vendor, field
+    worker and supervisor) with the same check repeated in the route.
+  - `GET /api/v1/escalations` — admin-only, `no-store`, returns `isApprovedPolicy: false` and the
+    policy notice so no consumer can mistake the window for an approved promise.
+  - `EscalationQueue.tsx` panel with explicit loading / empty / error / retry states, an SLA banner
+    in the booking inspector, and CSS that never signals status by colour alone.
+  - Fixtures `DEMO-BK-101/102` now carry `requestedAt` so the clock is exercised in the demo.
+  - Recorded **D-013** (response window is an internal operations aid, not a commercial SLA).
+
+- **Completed (Slice B — D-012 boundary, scaffolding only):**
+  - `apps/admin/src/lib/auth-strategy.ts` documents both strategies and hard-codes
+    `productionAuthReady: false`.
+  - Sandbox sign-in now **fails closed** on a production-looking deployment: `next start` without
+    `CATERCUBE_ALLOW_SANDBOX_AUTH=true` and without `VERCEL_ENV=preview` returns
+    `403 SANDBOX_AUTH_DISABLED`. Verified live (see evidence below).
+  - No OTP, no bearer tokens, no SecureStore integration was written. D-012 remains **open**.
+
+- **Checks & verification evidence:**
+  - `npm run typecheck`: passed — 0 TypeScript errors across all three workspaces.
+  - `npm test`: passed — **70/70** (42 core, 27 admin, 1 mobile). Session start baseline was 41.
+  - `npm run build`: passed (core `tsc` + admin Next.js 16.5 production build, `✓ Compiled successfully`).
+  - `npm audit --audit-level=high`: passed — `found 0 vulnerabilities`.
+  - Live HTTP verification on `0.0.0.0:3000`:
+    - `GET /api/v1/escalations` unauthenticated → **401**.
+    - As client, vendor, field worker, supervisor → **403** (all four roles).
+    - As admin → **200**, `isApprovedPolicy: false`, 0 escalations (fixtures genuinely on-track).
+    - `POST /api/v1/escalations` → **405**; unknown principal at `POST /api/v1/session` → **404**.
+    - `GET /api/v1/bookings` shows `DEMO-BK-101` `NOT_APPLICABLE` (already OPERATIONS_ASSIGNED) and
+      `DEMO-BK-102` `ON_TRACK` with 66 minutes remaining — projection is live, not stubbed.
+    - **Fail-closed proof:** `next start` without the sandbox opt-in returned
+      `403 {"code":"SANDBOX_AUTH_DISABLED"}` instead of minting a session.
+  - **Not available / skipped (reported honestly):** no headless browser (Chromium download is
+    blocked in this sandbox) and no iOS/Android emulator, so there is **no screenshot or
+    native-device evidence**. UI verification was code review, CSS responsive audit, static-guard
+    tests and live HTTP assertions only.
+
+- **Blocked on owner action:**
+  - **Vercel Preview — still blocked.** `list_projects` returns `[]`; no project or repo link
+    exists. Do not retry `create_project`. Owner must grant the Vercel GitHub App access to
+    `ArchEmman/Catercube`, then create project `catercube` with root directory `apps/admin`.
+  - **D-012 production authentication** — remains a production-release blocker. A plan existing is
+    not evidence of completion.
+  - Response-window approval and any consequence policy (**D-013**).
+
+- **Next:** Owner approves response-window and escalation consequences (D-013) and either grants
+  Vercel access or explicitly defers it. Engineering next unblocked Gate 3 items: payment provider
+  sandbox adapter with signed webhook verification and idempotency, then invoice/tax approach.
+
+---
+
+## Snapshot — 2026-12-04 (Implementation Session 3)
 - **Phase:** Gate 2/3 — client booking-creation vertical slice, completed end-to-end (domain → API → console UI → negative security tests → live HTTP evidence). Sandbox fixtures only; no live providers.
 - **Task plan & acceptance criteria:** `docs/SESSION_PLAN_S3.md` (14 acceptance criteria, all met; out-of-scope items listed explicitly).
 - **Completed this session:**

@@ -87,3 +87,36 @@ Append dated decisions. Distinguish owner-confirmed facts from agent recommendat
   3. `apps/mobile`: Expo / React Native cross-platform Android/iOS app (`@catercube/mobile`) consuming `@catercube/core` with 3-tab role-separated navigation for Client, Partner Caterer, Field Crew, and Supervisor, using native semantic tokens (`apps/mobile/src/tokens.ts`) and the supplied CaterCube brand assets.
 - **Alternatives considered:** Separate repositories per surface (rejected due to contract/invariant drift); forcing web CSS/shadcn into React Native (rejected per native UI craft rules); splitting 3–4 separate mobile binaries now (deferred per `R-001` until pilot operations prove necessary).
 - **Rationale:** Strict TypeScript + shared domain invariants prevent client/admin drift, enforce least-privilege redaction in one tested place, keep rates/providers configurable, and fit Vercel previews for `apps/admin` without requiring a custom domain.
+
+### D-013 — Vendor response window is an internal operations aid, not a commercial SLA (2026-12-04)
+
+**Status:** Proposed (sandbox defaults active; owner approval required before any customer-facing promise).
+
+**Context.** Nothing tracked how long a partner caterer had gone without answering a booking
+request. In a catering workflow a silent caterer is a real operational risk — especially where the
+client has declared a medical allergy — but CaterCube has no approved commercial terms for
+late responses (`D-005` rates/licensing, `D-006` pricing disclaimers both remain open).
+
+**Decision.**
+1. Compute a vendor-response state per booking in `packages/core/src/sla.ts`, clock-injected and pure,
+   using an explicitly labelled **sandbox** policy (`SANDBOX_VENDOR_RESPONSE_POLICY`):
+   120-minute response window, 30-minute due-soon lead, 240-minute breach grace.
+2. States are `NOT_APPLICABLE` (decided or never awaited a vendor), `UNKNOWN` (request time missing
+   or policy misconfigured), `ON_TRACK`, `DUE_SOON`, `OVERDUE`, `BREACHED`.
+3. `UNKNOWN` and a misconfigured policy both set `requiresOperationsAttention: true`. A missing clock
+   must never look healthy.
+4. The escalation queue is **admin-only**. It aggregates across caterers, so vendor, client, field
+   worker and supervisor roles receive `403` (store check + route check, defence in depth).
+5. Copy is blame-free and consequence-free: no refund, penalty, service credit or "guarantee"
+   language anywhere in generated text or UI. The sandbox policy self-identifies as
+   "not yet a commercial promise".
+6. Allergy bookings escalate as `severity: 'critical'` and their next action always references the
+   allergy plan.
+
+**Consequences.** Operations gets a prioritised queue today without inventing commercial terms.
+Owner must still approve (a) the actual response window, (b) what CaterCube may do when it is
+missed, and (c) whether clients ever see this state. Until then the values stay sandbox-only and
+the API returns `isApprovedPolicy: false`.
+
+**Revisit when** the owner approves vendor terms, or when real caterer response-time data from the
+pilot shows the 120/30/240 defaults are unrealistic.

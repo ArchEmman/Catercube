@@ -381,6 +381,7 @@ export function createBookingRequest(
     vendorId: vendor.id,
     assignedFieldWorkerIds: [],
     status: 'REQUESTED',
+    requestedAt: nowIso,
     paymentStatus: 'QUOTE_ONLY_SANDBOX',
     guestCount: input.guestCount,
     eventDateIso: input.eventDateIso,

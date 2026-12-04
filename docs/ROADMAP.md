@@ -30,7 +30,8 @@
 
 ## Gate 3 — Safety-aware booking and commercial lifecycle
 - [x] Client event booking submission API & form (date/venue, menu customization, structured allergy + free-text ambiguity detection, immutable quote snapshot, terms acceptance). **Session 3**, see `docs/SESSION_PLAN_S3.md`.
-- [x] Vendor accept/reject and mandatory allergy acknowledgment invariant (`acknowledgeVendorAllergyBrief` + `transitionBookingStatus` server guard). [ ] Timeout & operations escalation automation (next unblocked Gate 3 item).
+- [x] Vendor accept/reject and mandatory allergy acknowledgment invariant (`acknowledgeVendorAllergyBrief` + `transitionBookingStatus` server guard).
+- [x] Vendor response window + operations escalation queue (`packages/core/src/sla.ts`, `GET /api/v1/escalations`, admin-only `EscalationQueue` panel). Sandbox window values only — **not** an approved commercial promise (D-005, D-006). [ ] Owner approves response window + consequence policy (currently sandbox-only; no refund/penalty/credit terms exist).
 - [ ] Payment provider sandbox adapter (`PaymentProvider` port), payment/refund state machine, signed webhook verification & idempotency; no production capture until approved.
 - [ ] Invoice/tax approach as approved for launch jurisdiction (`D-001`, `D-006`).
 - [ ] Cancellation/refund/support processes implemented and tested against approved policies.

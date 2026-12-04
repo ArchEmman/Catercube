@@ -1,4 +1,11 @@
-import type { BookingRecord, Principal, PublicQuoteView, ScopedBookingView } from './types.js';
+import { computeVendorResponseSla, SANDBOX_VENDOR_RESPONSE_POLICY } from './sla.js';
+import type {
+  BookingRecord,
+  Principal,
+  PublicQuoteView,
+  ScopedBookingView,
+  VendorResponsePolicy
+} from './types.js';
 
 export type BookingAction =
   | 'booking:read'
@@ -116,7 +123,8 @@ export function authorizeAction(
  */
 export function projectBookingForPrincipal(
   principal: Principal,
-  booking: BookingRecord
+  booking: BookingRecord,
+  options?: { nowIso?: string; vendorResponsePolicy?: VendorResponsePolicy }
 ): ScopedBookingView | null {
   const canRead = authorizeAction(principal, 'booking:read', booking);
   if (!canRead.allowed) {
@@ -189,6 +197,7 @@ export function projectBookingForPrincipal(
     ...(booking.selectedCustomizations !== undefined
       ? { selectedCustomizations: booking.selectedCustomizations }
       : {}),
+    ...(booking.requestedAt !== undefined ? { requestedAt: booking.requestedAt } : {}),
     safetyBrief: booking.safetyBrief,
     ...(booking.termsAcceptance !== undefined
       ? { termsAcceptance: booking.termsAcceptance }
@@ -199,6 +208,11 @@ export function projectBookingForPrincipal(
     equipment: booking.equipment,
     checkpoints: booking.checkpoints,
     quoteView,
+    vendorResponseSla: computeVendorResponseSla(
+      booking,
+      options?.nowIso ?? new Date().toISOString(),
+      options?.vendorResponsePolicy ?? SANDBOX_VENDOR_RESPONSE_POLICY
+    ),
     auditLog: booking.auditLog
   };
 }

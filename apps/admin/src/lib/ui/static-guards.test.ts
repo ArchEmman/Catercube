@@ -19,6 +19,11 @@ const componentPath = fileURLToPath(
 const source = readFileSync(componentPath, 'utf8');
 const lines = source.split('\n');
 
+function readComponent(name: string): { raw: string; lines: string[] } {
+  const raw = readFileSync(fileURLToPath(new URL(`../../components/${name}`, import.meta.url)), 'utf8');
+  return { raw, lines: raw.split('\n') };
+}
+
 interface HookCall {
   name: string;
   startLine: number;
@@ -155,5 +160,53 @@ describe('client booking form static guards', () => {
       'quote fields are optional for field roles — use money() instead of formatInrFromPaise()'
     );
     assert.match(page, /function money\(paise: number \| undefined\)/, 'money() helper must exist');
+  });
+});
+
+
+describe('escalation queue component static guards', () => {
+  const { raw } = readComponent('EscalationQueue.tsx');
+
+  it('declares hook dependencies before the hook that uses them', () => {
+    const violations: string[] = [];
+    const topLevel = new Map<string, number>();
+    const componentLines = raw.split('\n');
+    componentLines.forEach((line, idx) => {
+      const declaration = /^  const (\w+)/.exec(line);
+      if (declaration && !topLevel.has(declaration[1]!)) topLevel.set(declaration[1]!, idx);
+    });
+    for (const hook of extractMemoHooks(componentLines)) {
+      for (const dep of hook.deps) {
+        const declaredAt = topLevel.get(dep);
+        if (declaredAt !== undefined && declaredAt > hook.startLine) {
+          violations.push(`${hook.name} depends on ${dep} declared later`);
+        }
+      }
+    }
+    assert.deepEqual(violations, []);
+  });
+
+  it('treats a fetch failure as an explicit error state, not an empty list', () => {
+    // Regression class: rendering "no escalations" when the request failed would tell operations
+    // that nothing needs attention when in fact nothing was checked.
+    assert.match(raw, /setState\('error'\)/, 'must enter an explicit error state');
+    assert.match(raw, /Could not load the escalation queue/i, 'must name the failure to the user');
+    assert.match(raw, /aria-busy/, 'loading state must be announced');
+    assert.match(raw, /role="alert"/, 'error must be announced');
+  });
+
+  it('never promises refunds, penalties or service credits', () => {
+    // A denial such as "No refund ... is applied automatically" is required and must be allowed.
+    // What must never appear is an affirmative promise of a commercial consequence.
+    const promisesOfConsequence =
+      /(will|shall|we|you)\s+(be\s+)?(receive|get|receive a|issue|apply|entitled to)\s+(a\s+)?(refund|penalt|credit|compensation|discount)/i;
+    assert.doesNotMatch(raw, promisesOfConsequence,
+      'escalation copy must not invent unapproved commercial consequences');
+    // And the honest disclaimer must actually be present.
+    assert.match(raw, /No refund, penalty or service credit is applied automatically/i);
+  });
+
+  it('does not blame the caterer', () => {
+    assert.doesNotMatch(raw, /failed to|unreliable|negligent|non-?compliant/i);
   });
 });

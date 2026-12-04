@@ -17,7 +17,22 @@
 - Proposed technology direction for later ADR: TypeScript monorepo; Expo/React Native mobile; Next.js (or a simpler proven React web app) for admin; typed versioned API plus relational database. This fits cross-platform mobile and Vercel previews, but is not an approved stack yet. Choose after evaluating data residency, India's available provider contracts, access control, costs, deployment, offline needs, team's capabilities, dependency/security posture and operational complexity. Do not assume a backend vendor.
 - See `docs/TESTING_AND_RELEASE.md` for how preview, device testing, internal tracks and updates-in-place address the owner's concern about repeated installation. No public customer website is an MVP requirement.
 
-### Implemented surface (Session 3)
+### Vendor response SLA (Session 4)
+
+`packages/core/src/sla.ts` computes a per-booking vendor-response state with an injected clock, so
+the same code is deterministic in tests and correct at runtime. `NOT_APPLICABLE` (decided, or never
+awaited a vendor) → `UNKNOWN` (no `requestedAt`, or misconfigured policy) → `ON_TRACK` →
+`DUE_SOON` → `OVERDUE` → `BREACHED`. `UNKNOWN` is deliberately *not* a healthy state: it sets
+`requiresOperationsAttention: true`, because a booking whose clock cannot be computed needs a human
+far more than one with time left on a known clock.
+
+The escalation queue is a narrow subset of `requiresOperationsAttention`: it carries `BREACHED`,
+`OVERDUE`, `UNKNOWN` and `DUE_SOON`, ranked in that order and then by earliest deadline. `ON_TRACK`
+never enters it. Aggregation across caterers is why the endpoint is admin-only at both the store and
+route layers. Window values are sandbox defaults (`D-013`) — not an approved commercial promise, and
+no refund/penalty/credit is ever applied automatically.
+
+## Implemented surface (Session 3)
 `apps/admin` exposes the versioned sandbox API below. All routes are authenticated by an `HttpOnly`
 HMAC session cookie and enforce authorization server-side; the client UI is not a security boundary.
 
@@ -30,6 +45,7 @@ HMAC session cookie and enforce authorization server-side; the client UI is not 
 | `/api/v1/bookings/[id]/actions` | POST | Vendor ack/decision, operations assignment, field stage, closeout | per-action `authorizeAction` + invariants |
 | `/api/v1/vendors/[id]/verify` | POST | Record vendor verification status + evidence note | `admin` only |
 | `/api/v1/sandbox/reset` | POST | Restore synthetic fixtures | `admin` only |
+| `/api/v1/escalations` | GET | Vendor-response escalation queue (blame-free copy, `isApprovedPolicy: false`) | `admin` only — aggregates across caterers |
 
 Known structural limits: state lives in process memory (`globalThis`) so it is lost on restart and is not
 shared between instances; the rate limiter and idempotency index are per-process. Replacing the
