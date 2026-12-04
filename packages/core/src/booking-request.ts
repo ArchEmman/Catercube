@@ -22,14 +22,15 @@ import type {
  * Version of the client-facing booking terms acknowledgement.
  * Bump this when the wording in `apps/admin`/`apps/mobile` changes so accepted versions stay auditable.
  */
-export const BOOKING_TERMS_VERSION = 'pilot-2026-12-draft';
+export const BOOKING_TERMS_VERSION = 'pilot-2026-12-draft-2';
 
 export const BOOKING_TERMS_TEXT =
-  'I understand this is a sandbox pilot request, not a confirmed booking. Final prices, taxes, ' +
-  'payment schedule, cancellation/refund rules and service terms are not yet approved and will be ' +
-  'shown for confirmation before any payment. I understand the caterer must acknowledge my ' +
-  'dietary/allergy brief before accepting, and that partner kitchens are not certified ' +
-  'allergen-free facilities.';
+  'I understand this is a sandbox pilot request, not a confirmed booking. It becomes confirmed only ' +
+  'once the caterer accepts and CaterCube confirms it has field-team capacity for my venue and date; ' +
+  'submitting a request does not reserve capacity. Final prices, taxes, payment schedule, ' +
+  'cancellation/refund rules and service terms are not yet approved and will be shown for ' +
+  'confirmation before any payment. I understand the caterer must acknowledge my dietary/allergy ' +
+  'brief before accepting, and that partner kitchens are not certified allergen-free facilities.';
 
 export interface BookingRequestInput {
   clientId: string;
@@ -79,6 +80,16 @@ export interface CreateBookingContext {
 }
 
 const MIN_LEAD_TIME_GRACE_MS = 0;
+
+/**
+ * Platform-wide advance-booking floor, independent of any caterer's own setting.
+ *
+ * The owner confirmed "at least 48 hours' advance booking" as product direction. Per-vendor
+ * `leadTimeHours` remains a *stricter* caterer-specific preference, but it must never fall below this
+ * floor: a vendor configured for 6 hours would otherwise silently contradict published policy. Like the
+ * confirmed intent itself, the number is a product rule pending operational validation — see `D-020`.
+ */
+export const MIN_ADVANCE_BOOKING_HOURS = 48;
 const MAX_GUESTS_HARD_LIMIT = 5000;
 
 export function normalizeAllergenInput(allergens: readonly string[]): {
@@ -217,11 +228,17 @@ export function createBookingRequest(
   if (Number.isNaN(eventTime)) {
     fieldErrors['eventDateIso'] = 'Enter a valid event date and time.';
   } else {
-    const earliest = Date.parse(nowIso) + vendor.leadTimeHours * 60 * 60 * 1000 - MIN_LEAD_TIME_GRACE_MS;
+    // Take the stricter of the platform floor and the caterer's own requirement. Never trust the
+    // vendor record to be at or above the published minimum.
+    const requiredHours = Math.max(MIN_ADVANCE_BOOKING_HOURS, vendor.leadTimeHours);
+    const earliest = Date.parse(nowIso) + requiredHours * 60 * 60 * 1000 - MIN_LEAD_TIME_GRACE_MS;
     if (eventTime <= Date.parse(nowIso)) {
       fieldErrors['eventDateIso'] = 'The event date must be in the future.';
     } else if (eventTime < earliest) {
-      fieldErrors['eventDateIso'] = `This caterer needs at least ${vendor.leadTimeHours} hours notice.`;
+      fieldErrors['eventDateIso'] =
+        vendor.leadTimeHours > MIN_ADVANCE_BOOKING_HOURS
+          ? `This caterer needs at least ${requiredHours} hours notice.`
+          : `CaterCube needs at least ${MIN_ADVANCE_BOOKING_HOURS} hours notice to arrange a confirmed booking.`;
     }
   }
 

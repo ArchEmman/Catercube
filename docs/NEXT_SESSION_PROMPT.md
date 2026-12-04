@@ -51,6 +51,25 @@ The recommended product surface recorded for continuation is one role-separated 
 
 A focused catering MVP remains the priority. Never scrape, imitate trademarks, or reverse-engineer a third-party service. Ask one concise, batched set of questions only if an unanswered decision blocks safe progress. Continue reversible market-independent work where possible, and do not encode unapproved rates, legal rules, or provider behavior as fact.
 
+## Confirmed product direction (`D-020`) — settled intent, unvalidated facts
+
+**Confirmed by the owner/board:** nationwide India launch intent, English first, public access; Swiggy
+as **broad UX inspiration only** (no integration/copying/brand imitation); intended **caterer↔customer
+contract** with a **single CaterCube-collected checkout** and **later caterer settlement**; **≥48 hours'
+advance booking** (enforced in code); **refund if CaterCube fails to deliver a confirmed booking**;
+**auditable customer-facing charge breakdown**.
+
+**Not validated — never present as settled:** seller status / merchant of record / GST /
+e-commerce-operator TCS/TDS / invoicing / refund liability (**CA + legal review**); refund **amount,
+timing and exceptions**; charge-breakdown **contents and rates**; whether 48 hours is operationally
+achievable nationwide.
+
+**Unresolved:** **capacity limits and coverage matrix (`D-005`)**. **Never imply availability.** A
+caterer listing is not availability; confirmation requires verified caterer **and** CaterCube field-team
+capacity for that location and date, and must fail closed to "not confirmed". **Payments stay
+sandbox-only** — no live provider, no live checkout, no Production deploy before professional review
+and owner approval.
+
 ## Non-negotiable policies
 
 - Work only on the current Arena branch (`git branch --show-current`); never switch/create/rename a branch. At the end of each session, after running the available checks and updating the handoff records, automatically commit the intended code and documentation changes and push them to that same active branch (`git push origin <active-branch>`). Do not open or merge a PR unless explicitly asked. If checks fail, record the failure honestly and preserve the work as a clearly documented WIP commit. Never claim the next session can see the code until the push is confirmed.

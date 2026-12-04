@@ -28,7 +28,17 @@ Owner says Android and iOS are primary. Recommended baseline: one cross-platform
 The user supplied a logo and icon. Preserve the mark; use the actual files rather than redrawing/approximating them. The provided image art uses a cream/ivory geometric cube and open C on near-black. Exact brand palette, font, logo clear-space, and light/dark usage have not been provided; document a proposed accessible token system for approval before treating it as locked. Inspect assets visually before producing application UI.
 
 ## Product and market caution
-The owner selected India as the target country and confirmed the standalone model and CaterCube-owned field operations. Launch city/cities, service coverage, first language(s), capacity, providers, exact commercial policies and legal entity remain open. INR/GST/FSSAI references in the brief are not a legal determination; verify current requirements for the actual state/city and business model. Do not silently assume details not yet approved.
+The owner selected India as the target country and confirmed the standalone model and CaterCube-owned field operations.
+
+**Product direction confirmed 2026-12-04 (`D-020`)** — treat as settled *intent*, not as settled facts:
+- **Nationwide India launch intent, English first, public access.**
+- **Swiggy is broad UX inspiration only** — no integration, no API dependency, no copying or brand imitation.
+- **Intended contract: caterer ↔ customer**, with a **single CaterCube-collected checkout** and **later caterer settlement**. **Pending CA/legal validation** (seller status, merchant of record, GST, TCS/TDS, invoicing, refund liability).
+- **At least 48 hours' advance booking** — enforced in code as `max(48, vendor lead time)`.
+- **Refund if CaterCube fails to deliver a confirmed booking** — the trigger is confirmed; **amount, timing and exceptions are undecided**.
+- **Customer-facing, auditable charge breakdown** required; **exact rates and terms deferred**.
+
+Still open: **service coverage matrix and capacity limits (`D-005`)**, city rollout sequence, additional languages, providers (`D-007`), exact commercial policies and legal entity. **Nationwide intent is not a coverage claim, and availability must never be implied** — confirmation requires verified caterer *and* CaterCube field-team capacity for that location and date. INR/GST/FSSAI references in the brief are not a legal determination; verify current requirements for the actual state/city and business model. Do not silently assume details not yet approved. **Payments remain sandbox-only.**
 
 ## Product scope baseline from brief
 - MVP emphasis: catering only; client/vendor/field-team/admin workflows; menu customization and allergy fields; booking/payments/invoices; order-stage tracking; field checklists and photo evidence; masked calling/support; ratings/reviews.

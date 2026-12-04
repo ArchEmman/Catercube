@@ -32,6 +32,46 @@ never enters it. Aggregation across caterers is why the endpoint is admin-only a
 route layers. Window values are sandbox defaults (`D-013`) — not an approved commercial promise, and
 no refund/penalty/credit is ever applied automatically.
 
+## Money movement and availability boundaries (Session 6, `D-020`)
+
+Two architectural boundaries now carry owner-confirmed intent. Both are deliberately **narrow and
+incomplete**, because the confirming facts are not yet validated.
+
+### 1. Collections and settlement are separate flows
+
+The intended model is **one CaterCube-collected checkout** with **later caterer settlement**
+(`D-020` A3). Architecturally that means:
+
+- **Collection** is a customer-facing flow: one payment from the customer to CaterCube, producing an
+  auditable charge breakdown (`D-020` A6 — content deferred to `D-006`).
+- **Settlement** is an internal, caterer-facing flow. The customer must never see settlement status as
+  something they must resolve, and settlement must never be modelled as "the customer pays the caterer
+  directly".
+- These are **not the same state machine**. Conflating them would hide who owes whom. The current
+  sandbox engine (`packages/core/src/payments.ts`) models **collection-side intents and events only**
+  and has **no settlement/payout implementation** — deliberately, because the payout chain depends on
+  the unresolved merchant-of-record question.
+- **Nothing here is legally validated.** Merchant of record, GST, e-commerce-operator TCS/TDS,
+  invoicing and refund liability all remain open (see `docs/PAYMENT_PROVIDER_RESEARCH.md`).
+
+### 2. Availability is a computed permission, never a default
+
+`D-020` E requires verified capacity. The architecture must therefore treat availability as an
+**explicit, expensive-to-earn assertion**:
+
+- **Absence of a conflict is not availability.** No availability engine exists today. There is no
+  calendar, no per-location inventory, no concurrent-event counter, and no field-team throughput model.
+- A booking is created as `REQUESTED`, never as confirmed. Confirmation requires **both** vendor
+  acceptance **and** operations assignment — two independent human-verified facts.
+- Any future availability surface must require **verified caterer capacity AND verified CaterCube
+  field-team capacity for that location and date**, and must fail closed to "request received — not
+  confirmed" when either is unknown. A response shaped like a boolean `available: true` is not
+  acceptable, because it cannot express "we don't know".
+- The confirmed **48-hour floor** (`MIN_ADVANCE_BOOKING_HOURS`) is enforced in
+  `packages/core/src/booking-request.ts` as `max(48, vendor.leadTimeHours)` — the platform rule can no
+  longer be undercut by a caterer record. Whether 48 hours is *operationally* enough to verify capacity
+  nationwide is unproven.
+
 ## Implemented surface (Session 3)
 `apps/admin` exposes the versioned sandbox API below. All routes are authenticated by an `HttpOnly`
 HMAC session cookie and enforce authorization server-side; the client UI is not a security boundary.

@@ -8,6 +8,7 @@ import {
   describeKnownAllergens,
   evaluateDietarySafety,
   formatInrFromPaise,
+  MIN_ADVANCE_BOOKING_HOURS,
   normalizeAllergenInput,
   type Principal,
   type SafetyFlag,
@@ -218,8 +219,16 @@ export default function NewBookingRequest({
     } else {
       const t = Date.parse(eventDateLocal);
       if (Number.isNaN(t)) errors['eventDateIso'] = 'Enter a valid event date and time.';
-      else if (vendor && nowMs !== null && t < nowMs + vendor.leadTimeHours * 3600_000) {
-        errors['eventDateIso'] = `This caterer needs ${vendor.leadTimeHours} hours notice.`;
+      else if (vendor && nowMs !== null) {
+        // Mirror the server floor exactly: max(platform 48h, caterer's own lead time). The browser is
+        // a convenience, not the enforcement point — the server rejects short notice regardless.
+        const requiredHours = Math.max(MIN_ADVANCE_BOOKING_HOURS, vendor.leadTimeHours);
+        if (t < nowMs + requiredHours * 3600_000) {
+          errors['eventDateIso'] =
+            vendor.leadTimeHours > MIN_ADVANCE_BOOKING_HOURS
+              ? `This caterer needs ${requiredHours} hours notice.`
+              : `CaterCube needs at least ${MIN_ADVANCE_BOOKING_HOURS} hours notice to arrange a confirmed booking.`;
+        }
       }
     }
     if (vendor) {
@@ -464,7 +473,9 @@ export default function NewBookingRequest({
                 required
               />
               <span id="hint-eventDate" className="cc-hint">
-                Needs at least {vendor?.leadTimeHours ?? 48} hours notice.
+                Needs at least{' '}
+                {vendor ? Math.max(MIN_ADVANCE_BOOKING_HOURS, vendor.leadTimeHours) : MIN_ADVANCE_BOOKING_HOURS}{' '}
+                hours notice.
               </span>
               {visibleErrors['eventDateIso'] ? (
                 <FieldError id="err-eventDate" text={visibleErrors['eventDateIso']} />

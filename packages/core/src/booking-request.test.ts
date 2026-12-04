@@ -1,6 +1,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  BOOKING_TERMS_TEXT,
   BOOKING_TERMS_VERSION,
   canonicalizeAllergenLabel,
   createBookingRequest,
@@ -143,6 +144,19 @@ describe('allergen label matching against catalog qualifiers', () => {
   });
 });
 
+describe('booking terms integrity', () => {
+  it('never lets the accepted terms claim more confirmation than the product actually gives', () => {
+    // The terms text is audit evidence of what a client agreed to. It must state that a request is not
+    // a confirmed booking AND that submitting does not reserve capacity (D-020 E). If the wording
+    // changes, BOOKING_TERMS_VERSION must be bumped so old acceptances are not silently re-labelled.
+    assert.match(BOOKING_TERMS_TEXT, /not a confirmed booking/i);
+    assert.match(BOOKING_TERMS_TEXT, /does not reserve capacity/i);
+    assert.match(BOOKING_TERMS_TEXT, /field-team capacity/i);
+    assert.match(BOOKING_TERMS_TEXT, /not yet approved/i);
+    assert.notEqual(BOOKING_TERMS_VERSION, 'pilot-2026-12-draft', 'text changed ⇒ version must change');
+  });
+});
+
 describe('client booking request creation', () => {
   it('creates a REQUESTED booking with a server-computed quote, audit trail and terms record', () => {
     const res = create();
@@ -226,6 +240,40 @@ describe('client booking request creation', () => {
     const staleTerms = create({ acceptedTermsVersion: 'pilot-2020-old' });
     assert.equal(staleTerms.ok, false);
     assert.ok(staleTerms.fieldErrors?.['acceptedTermsVersion']);
+  });
+
+  it('enforces the platform-wide 48-hour floor even when a caterer is configured for less', () => {
+    // Owner-confirmed product direction (D-020): at least 48 hours' advance booking. A caterer record
+    // must never be able to undercut that published minimum.
+    const shortNoticeVendor = { ...VENDOR, leadTimeHours: 6 };
+
+    // 12 hours out: passes this caterer's own 6-hour rule, must still be refused by the platform floor.
+    const twelveHoursOut = create(
+      { eventDateIso: '2026-12-05T10:00:00.000Z' },
+      { vendor: shortNoticeVendor }
+    );
+    assert.equal(twelveHoursOut.ok, false);
+    assert.match(
+      twelveHoursOut.fieldErrors?.['eventDateIso'] ?? '',
+      /at least 48 hours/i,
+      'a short-lead-time caterer must not bypass the platform floor'
+    );
+
+    // 49 hours out: outside the floor, so the request is accepted.
+    const justOutside = create(
+      { eventDateIso: '2026-12-06T23:00:00.000Z' },
+      { vendor: shortNoticeVendor }
+    );
+    assert.equal(justOutside.ok, true, JSON.stringify(justOutside.fieldErrors));
+
+    // A stricter caterer still wins: 72 hours required means 49 hours is refused.
+    const stricterVendor = { ...VENDOR, leadTimeHours: 72 };
+    const stricter = create(
+      { eventDateIso: '2026-12-06T23:00:00.000Z' },
+      { vendor: stricterVendor }
+    );
+    assert.equal(stricter.ok, false);
+    assert.match(stricter.fieldErrors?.['eventDateIso'] ?? '', /at least 72 hours/i);
   });
 
   it('requires structured allergens when an allergy is reported, and rejects contradictions', () => {

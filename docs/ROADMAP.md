@@ -3,12 +3,15 @@
 **Overall state:** Gate 1 foundation complete. Gate 2/3/4 sandbox vertical slices implemented across `@catercube/core`, `@catercube/admin`, and `@catercube/mobile`, and **the primary client journey is now reachable end-to-end** (Session 3): a client can create an allergy-aware booking request that a vendor acknowledges and accepts, an admin dispatches, the field crew executes with safety gates, and an assigned supervisor closes out. Market/provider/policy decisions in Gate 0 remain open before production integrations or store release.
 
 ## Gate 0 — Owner decisions and validation (OPEN FOR POLICY/MARKET LOCK)
-- [x] Select launch country: India (owner-selected). [ ] Confirm city/coverage, first language(s), legal entity and jurisdiction details. Currency/tax treatment remains to be verified.
-- [x] Choose product stance on Swiggy: standalone CaterCube; no integration without written approval.
+- [x] Select launch country: India (owner-selected). [x] **Nationwide India launch intent, English first, public access confirmed (`D-020`).** [ ] **Still open:** serviceable-area/coverage matrix, city rollout sequence, additional languages, legal entity, and currency/tax treatment verification. **Nationwide intent is not a coverage or readiness claim.**
+- [x] Choose product stance on Swiggy: standalone CaterCube; no integration without written approval. [x] **Confirmed as broad UX inspiration only — no copying or brand imitation (`D-020` A2).**
 - [x] Confirm Android/iOS as primary; recommended baseline is one role-separated cross-platform app plus authenticated web admin. [x] Record stack ADR (`ADR-001` in `docs/DECISIONS.md`).
-- [x] Confirm operating model: partner caterers prepare food; CaterCube owns pickup, plates/utensils, serving, return and supervision. [ ] Validate supplier/fleet/staff capacity, maximum guests, coverage and escalation owner.
-- [x] Recommend transparent hybrid quote with separate service/logistics/equipment lines and vendor commission as internal settlement; no rates approved. [ ] Validate exact pricing, tax, deposit, refund/cancellation and settlement policy.
+- [x] Confirm operating model: partner caterers prepare food; CaterCube owns pickup, plates/utensils, serving, return and supervision. [ ] Validate supplier/fleet/staff capacity, maximum guests, coverage and escalation owner. **Capacity and a coverage matrix remain unresolved (`D-005`) and block any availability claim (`D-020` E).**
+- [x] Recommend transparent hybrid quote with separate service/logistics/equipment lines and vendor commission as internal settlement; no rates approved. [x] **Customer-facing, auditable charge breakdown confirmed as a requirement (`D-020` A6); exact rates/terms deferred.** [ ] Validate exact pricing, tax, deposit, refund/cancellation and settlement policy.
 - [x] Recommend limited private stage photos/checklists only; no call recording, event video or continuous client-visible GPS in pilot. [ ] Confirm consent, access/retention and incident policies for India.
+- [x] **Intended contract shape confirmed as product intent (`D-020` A3):** caterer↔customer contract, single CaterCube-collected checkout, later caterer settlement. [ ] **CA/legal validation required** on seller status, GST, e-commerce-operator TCS/TDS, invoicing, merchant of record and refund liability.
+- [x] **At least 48 hours' advance booking confirmed (`D-020` A4), enforced in code** as `max(48, vendor lead time)`. [ ] Validate operationally that caterer + field-team capacity can be verified inside 48 hours at nationwide scale.
+- [x] **Refund principle confirmed (`D-020` A5):** refund if CaterCube fails to deliver a confirmed booking. [ ] **Undecided:** amount, timing/SLA, partial vs full, and exceptions.
 - [ ] Validate actual integrations/contracts/providers for India (payments, auth/OTP, messaging, maps, masked calls, media).
 - [ ] Conduct customer/vendor discovery and document MVP acceptance criteria / success metrics.
 - **Exit:** approved product spec, initial threat model (`docs/SECURITY/THREAT_MODEL.md` drafted), architecture ADR (`ADR-001`), design direction/tokens, and testable milestone plan.
@@ -36,6 +39,14 @@
 - [x] Sandbox payment engine: `SandboxPaymentProvider` port with a synthetic double, deposit/refund state machine, server-side order/amount/currency binding, idempotent intent creation, duplicate/stale/out-of-order event handling, `GET/POST /api/v1/bookings/[id]/payments`. **Session 6**, `D-019`, `docs/PAYMENT_PROVIDER_RESEARCH.md`. No provider SDK, no credentials, no network call, no production capture.
 - [ ] Real provider adapter + **signature-verified** webhook endpoint. Deliberately not built: the port is in place, but implementing it requires an approved provider (`D-007`). Signature verification is unreachable work until then.
 - [ ] Owner selects India payment provider and payout/settlement model (`D-007`); options and source conflicts recorded in `docs/PAYMENT_PROVIDER_RESEARCH.md`.
+- [ ] **CA/legal review of the intended contract shape** (`D-020` A3): seller status, merchant of record, GST, e-commerce-operator TCS/TDS, invoicing, escrow/payout chain, refund liability. **Blocks any live checkout.**
+- [ ] **Refund policy decided** (`D-020` A5): amount, timing/SLA, partial vs full, exceptions — before any refund promise is shown to a customer.
+- [ ] **Charge-breakdown contents approved** (`D-020` A6, `D-006`): exact line items, rates, taxes and terms; then encoded as configuration rather than copy.
+- [ ] **Coverage matrix + capacity model supplied** (`D-005`): serviceable areas, verified caterer inventory per area, field-team throughput, max guests, concurrent-event limit. **Blocks any availability or nationwide claim.**
+- [ ] **Availability engine** that requires verified caterer **and** CaterCube field-team capacity per location/date and fails closed to "not confirmed". Must not exist as a boolean `available` flag.
+- [ ] **Collections vs settlement split** implemented (customer-facing collection only; internal caterer settlement as a separate flow) once merchant-of-record is settled.
+- [ ] Validate that the confirmed **48-hour floor** is operationally achievable at nationwide scale, and revisit the value if not.
+- [ ] Public-access readiness review: English-first copy review, consumer-protection obligations, and a production launch gate that explicitly requires professional review + owner approval.
 - [ ] Owner + CA resolve seller-vs-facilitator structure and TCS/TDS position — blocks `D-006` and any live money.
 - [ ] Approved fee/deposit/tax/refund/cancellation terms encoded as configuration (`D-006`); current values remain labelled illustrative sandbox figures.
 - [ ] Invoice/tax approach as approved for launch jurisdiction (`D-001`, `D-006`).

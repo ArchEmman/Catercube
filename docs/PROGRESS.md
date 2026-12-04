@@ -1,5 +1,60 @@
 # CaterCube progress log
 
+## Current snapshot — 2026-12-04 (Session 6b — owner/board product direction recorded)
+
+- **Phase:** Gate 0 policy/market lock — recording confirmed direction, not building features.
+- **Branch:** `arena/93c462e8-catercube`. **State note:** the sandbox presented this session as a fresh
+  clone at base `9a028f9` with all prior session work present as **uncommitted** changes (the branch had
+  1 commit; `main` = `7fcb98d`). All 142 prior tests were re-verified green from that state before any
+  edit. Payments remain **sandbox-only**.
+
+- **Skills applied (standing policy, read before editing):** `product-and-session-workflow`,
+  `security-and-privacy`.
+
+- **Recorded owner/board direction as `D-020`** — separating confirmed intent from unvalidated facts:
+  - **Confirmed:** nationwide India launch intent, **English first**, **public access**; **Swiggy as
+    broad UX inspiration only** (no integration/copying/brand imitation); **intended caterer↔customer
+    contract with a single CaterCube-collected checkout and later caterer settlement**; **at least 48
+    hours' advance booking**; **refund if CaterCube fails to deliver a confirmed booking**;
+    **customer-facing, auditable charge breakdown**.
+  - **Not validated (explicitly flagged):** seller status / merchant of record / GST /
+    e-commerce-operator TCS/TDS / invoicing / refund liability (**CA + legal**); refund **amount,
+    timing, partial-vs-full and exceptions**; charge-breakdown **contents and rates**; whether 48 hours
+    is operationally achievable nationwide.
+  - **Unresolved:** **capacity limits and a detailed coverage matrix** (`D-005`).
+
+- **Code change justified by confirmed intent (A4):** the 48-hour rule previously existed only as
+  whatever `leadTimeHours` a caterer fixture carried — a caterer configured for 6 hours would have
+  contradicted published policy. Now `MIN_ADVANCE_BOOKING_HOURS = 48` in
+  `packages/core/src/booking-request.ts`, with the effective requirement `max(48, vendor.leadTimeHours)`.
+  - New test proves a **12-hours-out request is refused even for a 6-hour caterer**, that 49 hours
+    passes, and that a stricter 72-hour caterer still wins.
+  - **Guard proven to fail**: replacing `Math.max(...)` with the vendor value alone fails the new test
+    (1 failure), then restored green.
+
+- **Documents updated:** `PRODUCT_SPEC.md` (direction banner, market/vision, journey steps 1/4/9, new
+  **Money, contracts and booking confidence** section, owner-decision list, trust section, acceptance
+  principles), `DECISIONS.md` (**D-020**), `PAYMENT_PROVIDER_RESEARCH.md` (intended contract shape,
+  merchant-of-record questions, provider questions to ask, coverage warning, refund-principle
+  guardrail), `ARCHITECTURE.md` (**collections vs settlement**, **availability as a computed
+  permission**), `ROADMAP.md` (Gate 0 and Gate 3 items split into confirmed/open), `THREAT_MODEL.md`
+  (Session 6b availability + policy-undercut + refund-promise + tax-as-truth rows), this file and
+  `SESSION_HANDOFF.md`.
+
+- **Client-side alignment + terms integrity:** `NewBookingRequest.tsx` validation and the date hint now
+  use `max(48, vendor.leadTimeHours)` so the browser cannot advertise a shorter notice than the server
+  enforces. `BOOKING_TERMS_TEXT` now states explicitly that a request is **not** a confirmed booking,
+  becomes confirmed only after caterer acceptance **and** CaterCube field-team capacity confirmation,
+  and that **submitting does not reserve capacity** (`D-020` E). Because the text is audit evidence of
+  what a client accepted, `BOOKING_TERMS_VERSION` was bumped to `pilot-2026-12-draft-2`, and a test
+  pins the required wording and fails if the version is left un-bumped.
+- **Checks:** `npm audit` **0 vulnerabilities**; `npm run typecheck` **0 errors**; `npm test`
+  **144/144** (core **79**, admin 46, mobile 19); `npm run build` **OK**. No provider, credential, live
+  checkout or Production change.
+
+- **Not claimed:** nothing here validates availability, coverage, capacity, pricing, or legal
+  structure. **No availability is implied anywhere in code or copy.**
+
 ## Current snapshot — 2026-12-04 (Session 6 — sandbox payment vertical slice)
 
 - **Phase:** Gate 3 — first payment slice, **sandbox only**. No provider selected, no credentials, no

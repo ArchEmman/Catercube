@@ -388,3 +388,69 @@ new UI library, no new brand tokens.
   exposed HTTP surface is `POST/GET /api/v1/bookings/[id]/payments`, authenticated and scoped.
 - **Revisit when** `D-007` (provider) and `D-006` (fees/deposit/tax/refund) are approved, or when the
   owner's adviser resolves the seller-vs-facilitator question.
+
+### D-020 — Owner/board product direction: nationwide India, one CaterCube checkout, 48-hour floor (2026-12-04)
+- **Status:** **Owner/board-confirmed product intent.** Each clause below is separated into what was
+  *decided* and what remains a **legal, tax or operational fact still to be validated**. This entry
+  records direction; it does not approve any live provider, rate, or release.
+- **Context:** The owner/board confirmed the commercial and market direction for CaterCube. Several
+  earlier entries treated these as open (`D-001` launch geography, `R-002` pricing, `D-007` provider),
+  so they are recorded here rather than silently re-scoped.
+
+**A. Confirmed product intent**
+1. **Nationwide India launch intent, English first, public access.** India is the launch market and the
+   intent is nationwide reach (not a single pilot city). English is the first interface language, and
+   the product is intended to be publicly accessible. *Supersedes the "launch city/cities open"
+   framing in `D-001` as intent — it does not by itself confirm readiness in any specific location.*
+2. **Swiggy is broad UX inspiration only.** Convenience and breadth of experience may inform design.
+   **No integration, no API use, no copying of interface/asset/brand, no imitation of identity.**
+   This restates and keeps `D-002` in force.
+3. **Intended contract shape: caterer↔customer, collected by CaterCube.** The intended structure is
+   that **the caterer contracts with the customer**, while **CaterCube collects a single checkout**
+   and **settles to the caterer afterwards**. *This is intent, not a settled legal position.*
+4. **At least 48 hours' advance booking.** A platform-wide minimum notice before an event.
+5. **Refund if CaterCube fails to deliver a confirmed booking.** CaterCube stands behind a *confirmed*
+   booking: if CaterCube fails to deliver it, the customer is refunded.
+6. **Customer-facing, auditable charge breakdown.** The customer must see an itemised, traceable
+   breakdown of what they are charged.
+
+**B. Still requires professional validation — do NOT treat as settled**
+- **Contract structure (A3) needs CA/legal review.** Who is the legal seller, who is the merchant of
+  record for the payment, and therefore who carries **GST on supply, TCS/TDS (e-commerce operator
+  status), invoicing, and refund liability**. `docs/PAYMENT_PROVIDER_RESEARCH.md` shows these are
+  materially different under the two structures, and that sources disagree on the rates themselves.
+- **Refund scope is undecided (A5).** The *trigger* is confirmed (CaterCube fails to deliver a
+  confirmed booking). **Amount, timing/SLA, partial vs full, and exceptions** are **not** decided.
+  Nothing may be published or coded as a specific refund promise until they are.
+- **Charge breakdown content is undecided (A6).** The *requirement* for an auditable, customer-facing
+  breakdown is confirmed. **Exact line items, rates, taxes and terms are deferred** (`D-006`).
+- **48 hours (A4) is a product rule pending operational validation.** Whether CaterCube can actually
+  confirm caterer + field-team capacity within 48 hours across a nationwide footprint is unproven.
+- **Coverage and capacity remain unresolved.** There is **no** serviceable-area matrix and **no**
+  approved maximum guest count / concurrent-event capacity (`D-005`). Nationwide intent must not be
+  read as "available everywhere".
+
+**C. Explicitly forbidden until professional review and owner approval**
+- No live payment provider selection or activation; no live checkout; payments stay **sandbox-only**
+  (`D-019`, `R-002`).
+- No Production deployment or public launch.
+- No availability, coverage, capacity, refund or pricing claim presented as confirmed.
+
+**D. Engineering consequence applied this session**
+The confirmed 48-hour floor is now enforced **server-side and independently of vendor configuration**:
+`MIN_ADVANCE_BOOKING_HOURS = 48` in `packages/core/src/booking-request.ts`, and the effective
+requirement is `max(48, vendor.leadTimeHours)`. Previously the floor existed only as whatever value a
+caterer record happened to carry, so a caterer configured for 6 hours would have contradicted published
+policy. A regression test proves a 12-hour-out request is refused even for a 6-hour caterer, and that a
+stricter 72-hour caterer still wins.
+
+**E. Availability must be earned, not implied (no code change claims this)**
+No capacity or availability engine exists. A booking request is a *request*: it becomes a confirmed
+booking only through vendor acceptance plus operations assignment, and neither is automatic. Any future
+surface must require **verified caterer capacity and verified CaterCube field-team capacity for that
+specific location and date** before showing availability, and must default to "request received, not
+confirmed" when either is unknown.
+
+- **Revisit when:** the owner's CA/legal adviser rules on the contract structure; refund amount/timing
+  and charge-breakdown content are approved; a coverage/capacity matrix (`D-005`) is supplied; a
+  provider is approved (`D-007`).

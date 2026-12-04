@@ -1,8 +1,8 @@
 # CaterCube session handoff
 
-**Updated:** 2026-12-04 (UTC — Implementation Session 6)
+**Updated:** 2026-12-04 (UTC — Implementation Session 6b)
 **Current branch:** `arena/93c462e8-catercube` (stay on the active branch named in Arena's system message; commit & push intended changes to `origin <active-branch>` at the end of every session per `AGENTS.md` and `D-010`; do not open/merge a PR unless requested).
-**State:** Monorepo foundation + server-authenticated sandbox vertical slice. Session 3 made the primary client journey reachable end-to-end (client request → vendor → operations → field → supervisor → `CLOSED`, full audit trail). Session 4 added vendor-response tracking with an admin-only escalation queue, and made sandbox sign-in fail closed in production-looking deployments. **Session 5 polished the mobile sandbox identity chooser and fixed a session-hygiene defect.** **Session 6 added the first payment slice: a sandbox-only payment engine (deposit + refund state machine, server-side order/amount/currency binding, idempotent intent creation, duplicate/stale/out-of-order event handling) behind a provider port whose only implementation is a synthetic in-process double, exposed at `GET/POST /api/v1/bookings/[id]/payments`.** **No provider was selected, no credentials exist, no network call is made, and no money can move.** India provider/fee/settlement/tax options were researched and recorded for the owner to decide (`docs/PAYMENT_PROVIDER_RESEARCH.md`, `D-019`); `D-005`/`D-006`/`D-007` remain **open**. All work remains synthetic sandbox data: no real users, no approved commercial terms.
+**State:** Monorepo foundation + server-authenticated sandbox vertical slice. Session 3 made the primary client journey reachable end-to-end (client request → vendor → operations → field → supervisor → `CLOSED`, full audit trail). Session 4 added vendor-response tracking with an admin-only escalation queue, and made sandbox sign-in fail closed in production-looking deployments. **Session 5 polished the mobile sandbox identity chooser and fixed a session-hygiene defect.** **Session 6 added the first payment slice: a sandbox-only payment engine (deposit + refund state machine, server-side order/amount/currency binding, idempotent intent creation, duplicate/stale/out-of-order event handling) behind a provider port whose only implementation is a synthetic in-process double, exposed at `GET/POST /api/v1/bookings/[id]/payments`.** **No provider was selected, no credentials exist, no network call is made, and no money can move.** **Session 6b recorded the owner/board product direction as `D-020`** (nationwide India intent, English first, public access; Swiggy as UX inspiration only; intended caterer↔customer contract with one CaterCube checkout; ≥48-hour advance booking; refund if CaterCube fails to deliver a confirmed booking; auditable charge breakdown) and enforced the 48-hour floor in code. **Legal/tax/operational validation, refund amount/timing/exceptions, and coverage/capacity remain unresolved.** India provider/fee/settlement/tax options were researched and recorded for the owner to decide (`docs/PAYMENT_PROVIDER_RESEARCH.md`, `D-019`); `D-005`/`D-006`/`D-007` remain **open**. All work remains synthetic sandbox data: no real users, no approved commercial terms.
 
 **⚠ The owner's reference screenshot was NOT present in this workspace.** The right-edge floating
 controls were judged to be Android/Chrome system overlays from source inspection (the app has no
@@ -21,10 +21,37 @@ screenshot.
 - Run all verification gates from repo root:
   - `npm audit --audit-level=high` (currently `found 0 vulnerabilities`)
   - `npm run typecheck` (currently 0 errors)
-  - `npm test` (currently **142 passing: 77 core + 46 admin + 19 mobile**)
+  - `npm test` (currently **144 passing: 79 core + 46 admin + 19 mobile**)
   - `npm run build`
   - Preview server: `CATERCUBE_SESSION_SECRET='local-preview-sandbox-secret-32bytes-minimum!!' CATERCUBE_ALLOW_SANDBOX_AUTH=true npm run start -w @catercube/admin` (binds `0.0.0.0:3000`). **`CATERCUBE_ALLOW_SANDBOX_AUTH=true` is required for `next start`** — without it (and without `VERCEL_ENV=preview`) sandbox sign-in returns `403 SANDBOX_AUTH_DISABLED`. That refusal is the intended D-012 behaviour, not a bug.
   - Sign in as a client over HTTP: `curl -c /tmp/cj -X POST localhost:3000/api/v1/session -H 'Content-Type: application/json' -d '{"principalId":"demo_client_1"}'`
+
+## What Session 6b verified (do not redo)
+- **Owner/board direction is recorded as `D-020`**, split into (A) confirmed product intent,
+  (B) facts still needing professional validation, (C) what is forbidden until review/approval,
+  (D) the engineering consequence applied, (E) the availability rule. **Do not re-litigate these as
+  open questions, and do not upgrade a B-item to settled.**
+- **48-hour floor is now platform-enforced.** `MIN_ADVANCE_BOOKING_HOURS = 48` in
+  `packages/core/src/booking-request.ts`; effective requirement is `max(48, vendor.leadTimeHours)`.
+  Before this, the "48 hours" in docs was only whatever a caterer fixture happened to carry
+  (`leadTimeHours: 48` / `72`), so a differently-configured caterer could have undercut it.
+  New test: 12-hours-out refused for a 6-hour caterer, 49 hours accepted, 72-hour caterer still wins.
+  **Guard proven to fail** when `Math.max(...)` is replaced by the vendor value alone.
+- **Availability is still not implemented and must not be implied.** No calendar, no per-location
+  inventory, no concurrent-event counter, no field-team throughput model. Bookings are `REQUESTED`;
+  confirmation requires vendor acceptance **and** operations assignment. Any future availability
+  surface must require verified caterer **and** CaterCube field-team capacity per location/date and
+  fail closed to "not confirmed" — a boolean `available` flag is explicitly rejected in the records.
+- **Collections ≠ settlement.** `payments.ts` models collection-side intents/events only. There is
+  **no payout/settlement implementation**, deliberately, because merchant-of-record is unresolved.
+- **Client-side floor parity + terms integrity**: `NewBookingRequest.tsx` validation and hint use
+  `max(48, vendor.leadTimeHours)`, matching the server. `BOOKING_TERMS_TEXT` explicitly says a request
+  is not a confirmed booking, requires caterer acceptance **and** field-team capacity confirmation, and
+  that submitting does not reserve capacity; `BOOKING_TERMS_VERSION` bumped to
+  `pilot-2026-12-draft-2` with a test that pins the wording and the bump.
+- **Test counts**: core **79** (was 77), admin 46, mobile 19 — **144 total**.
+- **Not claimed**: nationwide coverage, capacity, availability, pricing, refund terms, or any legal/tax
+  position. No provider, credential, live checkout or Production change.
 
 ## What Session 6 verified (do not redo)
 - **Payment engine invariants** (`packages/core/src/payments.ts`, 32 tests): amount always comes from
@@ -85,9 +112,22 @@ screenshot.
 - Full loop on a client-created booking was executed over HTTP to `CLOSED` (11 audit events, 5 checkpoints).
 
 ## Immediate next actions (Session 7)
-0. **Ask the owner the two pending decisions first (batched, one message):**
-   - D-013: approve the vendor response window (120 min) and what CaterCube may do when it is missed. Until answered, keep the values sandbox-only and `isApprovedPolicy: false`.
-   - D-012: approve bearer-token pilot sessions for mobile vs. keep mobile fixture-only until an India OTP provider is contracted.
+
+**Ask the owner these first (batched, one message) — they are now the gating questions:**
+- **CA/legal review of the intended contract shape** (`D-020` A3): who is the seller / merchant of
+  record, who invoices, GST on supply, e-commerce-operator TCS/TDS, escrow-payout chain, refund
+  liability. **Nothing live moves before this.**
+- **Refund policy** (`D-020` A5): amount, timing/SLA, partial vs full, exceptions.
+- **Coverage matrix + capacity model** (`D-005`): serviceable areas, verified caterer inventory per
+  area, field-team throughput, maximum guests, concurrent-event limit.
+- **Charge-breakdown contents** (`D-006`): exact line items, rates, taxes and terms.
+
+**Do not** treat nationwide intent as readiness, and **do not** build an availability claim without
+`D-005`. Unblocked engineering work that does **not** require the answers above:
+
+0. **Also still open from earlier sessions** (batch with the above, do not re-ask if already answered):
+   - `D-013`: approve the vendor response window (120 min) and what CaterCube may do when it is missed. Until answered, keep the values sandbox-only and `isApprovedPolicy: false`.
+   - `D-012`: approve bearer-token pilot sessions for mobile vs. keep mobile fixture-only until an India OTP provider is contracted.
 1. **Mobile API wiring (`D-012` is the blocker — ask the owner, do not guess).**
    - Ask one batched question: approve bearer-token pilot sessions (`/api/v1/auth/*`, short TTL, `expo-secure-store`) vs. keep mobile fixture-only until an India OTP provider is contracted (`D-007`).
    - If approved: add the token endpoint + tests, then wire `apps/mobile` with explicit offline/retry/expired-session states. Do not reuse the browser cookie.

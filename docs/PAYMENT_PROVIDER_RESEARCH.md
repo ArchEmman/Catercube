@@ -1,8 +1,15 @@
 # India payment provider & settlement research — options for owner decision
 
-**Status:** Research only. **Nothing here is approved, and no choice has been made.** This document
-exists so the owner can decide `D-007` (provider), `D-006` (fees/deposit/tax/refund) and the payout
-model with the trade-offs in front of them rather than a silent default.
+**Status:** Research only. **Nothing here is approved, and no provider choice has been made.** This
+document exists so the owner can decide `D-007` (provider), `D-006` (fees/deposit/tax/refund) and the
+payout model with the trade-offs in front of them rather than a silent default.
+
+> **Owner/board direction now recorded in `D-020` (2026-12-04).** The **intended** model is a
+> **caterer↔customer contract** in which **CaterCube collects one checkout and settles the caterer
+> afterwards**, with a **refund if CaterCube fails to deliver a confirmed booking**. That intent makes
+> the *split-settlement* column below more important than raw headline rate — but it is **pending
+> CA/legal validation**, and the refund amount/timing/exceptions are undecided. Nothing in this file
+> moves the project off sandbox-only (`D-019`).
 
 **Date:** 2026-12-04 · **Researched by:** agent, via public web sources · **Network research:** possible.
 
@@ -84,18 +91,34 @@ Recorded honestly rather than averaged into a fake certainty:
 | Income-tax TDS on marketplace payouts | One source says **1%** under old §194-O; two others say **0.1%** (and cite a §393 successor in the Income-tax Act 2025). **Materially different — must be confirmed by a CA.** |
 | Who is the "operator" | Depends on CaterCube's legal structure as seller vs facilitator — not resolvable from provider docs. |
 
-## Structural question the owner must answer first
+## Structural question: answered as *intent*, still needing validation
 
 **Does the client contract with CaterCube, or with the caterer?**
 
-- **If CaterCube is the seller** (client pays CaterCube; CaterCube pays the caterer): CaterCube likely
-  carries e-commerce-operator tax obligations (TCS and/or TDS), and needs a payout mechanism plus a
-  refund policy it controls. Route-style split settlement fits.
-- **If CaterCube is a facilitator** (client pays the caterer; CaterCube takes a commission): the tax
-  and settlement design changes, and per-caterer onboarding/KYC becomes a real workload.
+**Owner/board answer (`D-020` A3):** the **intended** structure is a **caterer↔customer contract**, with
+**CaterCube collecting one checkout** and **settling the caterer later**. That is confirmed *product
+intent* — it is **not** a settled legal position, and it is exactly where the hard questions land:
 
-This drives `D-006` (commission, deposit %, refund window) and the payout timing. **It is not mine to
-choose** — it depends on the owner's vendor agreements and CA advice.
+- **Who is the merchant of record** for the collected payment, and whose name appears on the customer's
+  card statement?
+- **Who invoices the customer**, and who is liable for **GST on the supply**?
+- **Is CaterCube an e-commerce operator** for TCS (§52 CGST) and income-tax TDS purposes once it
+  collects on behalf of caterers? The sources disagree on the rate (1% vs 0.1%) before you even reach
+  the question of applicability.
+- **Who carries refund liability** when CaterCube fails to deliver a confirmed booking — CaterCube,
+  the caterer, or both contractually?
+- **Escrow and payout timing:** under RBI payment-aggregator rules customer money sits in the
+  aggregator's escrow account and is settled to the *merchant*. If the caterer is the supplier but
+  CaterCube is the collecting entity, the **payout chain needs explicit design** (Route-style split
+  settlement, a nodal/escrow arrangement, or CaterCube as merchant with a separate payout contract).
+
+**Consequence for provider choice:** a gateway that only does "collect and settle to one merchant"
+is **not obviously sufficient** for this shape. Split settlement (Razorpay Route, Cashfree/Easebuzz
+split payments) is likely to matter more than a few basis points of MDR. That is a hypothesis to
+validate with the providers, not a recommendation to act on.
+
+**Still not mine to choose** — the contract structure, tax position and payout design must be
+confirmed by the owner's CA/legal adviser before any live checkout.
 
 ## Recommendation (provisional — for the owner to accept or reject)
 
@@ -110,6 +133,34 @@ Not a decision, and deliberately not implemented:
 4. Then decide: acquiring provider, payout mechanism, settlement cadence, refund window, and who
    absorbs MDR/GST on the fee (CaterCube or the caterer).
 
+**Questions to put to each provider in writing** (they follow directly from `D-020` A3):
+
+1. Can you split-settle a single customer payment to a **third-party caterer** who is the intended
+   supplier, and who is the merchant of record on the customer's statement?
+2. Whose GSTIN appears on the customer invoice, and how do you report e-commerce-operator TCS/TDS for
+   a platform that collects on behalf of suppliers?
+3. What is your **refund mechanism when the platform cancels**, and can a refund be issued by the
+   platform rather than the supplier?
+4. What is the **settlement cadence and reserve** for caterers, and what happens to funds in flight if
+   a booking is cancelled after capture?
+5. Provide an **auditable, itemised settlement and fee export** usable for a customer-facing charge
+   breakdown (`D-020` A6).
+
+## Coverage and capacity are NOT resolved by this direction
+
+Nationwide-India intent (`D-020` A1) says nothing about **where CaterCube can actually serve**:
+
+- There is **no serviceable-area matrix** — no city list, radius, or verified-caterer inventory per area.
+- There is **no approved capacity model** — no maximum guests per event, no concurrent-event limit, no
+  field-team throughput figure (`D-005` remains open).
+- The confirmed **48-hour floor** is feasible only if caterer *and* field-team capacity can be verified
+  inside that window for that specific location and date. That is an operational claim, currently
+  untested.
+
+**Therefore: never render nationwide coverage as availability.** Any UI must require verified caterer
+capacity **and** verified CaterCube field-team capacity for the location/date before implying
+availability, and otherwise show "request received, not confirmed".
+
 ## What this session's code deliberately does NOT do
 
 - No provider SDK, API key, webhook secret, or network call of any kind.
@@ -119,3 +170,6 @@ Not a decision, and deliberately not implemented:
 - No claim that the simulated results are payments. Every result carries `isSimulation: true` and the
   `PAYMENT_SIMULATION_NOTICE` string, and the audit actor is `payment_provider_sandbox` with the note
   "No money moved."
+- No live checkout, no merchant/contract configuration, no refund policy encoded as a promise. The
+  confirmed refund *principle* (`D-020` A5) is deliberately **not** turned into a percentage, deadline
+  or user-facing promise, because amount/timing/exceptions are undecided.

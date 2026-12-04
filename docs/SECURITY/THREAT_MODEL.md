@@ -110,3 +110,26 @@ no card data or PAN storage (nothing in the code path accepts card data at all).
 payment intents vanish on restart and are per-process. That is acceptable for a synthetic preview and
 **unacceptable for a live payment**; it is one more reason `R-002` blocks live money until a real
 store and the owner's `D-006`/`D-007` decisions exist.
+
+## Session 6b — product-direction review (`D-020`): availability and money-movement trust boundaries
+
+Reviewing the owner/board's confirmed direction turned up two places where the product could
+**mislead a customer** if the code were left as-is. Both are honesty/abuse boundaries, not
+authentication boundaries, and both were reviewed against the skill's "never claim more than is true"
+and "deny by default" rules.
+
+| Threat | Why it matters | Control | Evidence |
+| --- | --- | --- | --- |
+| **Implied availability** — a caterer shown for a date reads as "you can book this" | A customer could reasonably treat a listed caterer/price as a confirmed commitment, then discover CaterCube has no field team in that area. Risk grows directly with nationwide intent (`D-020` A1). | No availability engine exists. Bookings are created `REQUESTED`, and confirmation requires **both** vendor acceptance and operations assignment. Requirement recorded for any future surface: availability needs verified caterer **and** CaterCube field-team capacity for that location/date, and must fail closed to "not confirmed" when either is unknown. | `docs/ARCHITECTURE.md` §availability boundaries; `PRODUCT_SPEC` guardrails |
+| **Policy undercut via vendor config** — a caterer record with a short lead time overrides the published 48-hour minimum | A customer could book 6 hours out while public copy promised 48 hours, so the product silently breaks its own stated rule. | Floor moved into code: `MIN_ADVANCE_BOOKING_HOURS = 48`, effective requirement `max(48, vendor.leadTimeHours)`. | New test: 12-hours-out refused even for a 6-hour caterer; 72-hour caterer still wins. Guard proven to fail when `max()` is removed. |
+| **Refund principle mistaken for a refund policy** — "refunded if we fail to deliver" rendered as a specific promise | Publishing an amount/deadline that the owner has not approved creates a consumer commitment CaterCube may not honour. | Amount, timing and exceptions remain undecided (`D-020` B). No refund percentage, deadline or promise is encoded in copy or config. Only the confirmed *principle* may be stated, with a "terms pending" note. | Code review of payment copy; `PAYMENT_PROVIDER_RESEARCH.md` |
+| **Settlement modelled as customer-facing** | If collection and settlement share a state machine, a customer could be shown caterer-payout status as if they must resolve it, or a failure could be misattributed. | Collection-side only in `payments.ts`; **no payout implementation exists**. Settlement is documented as a separate internal flow. | `docs/ARCHITECTURE.md` §collections vs settlement |
+| **Tax/contract facts encoded as implementation truth** | If the code assumed CaterCube is the seller, GST/TCS/TDS and invoice logic would bake in an unvalidated legal position. | No tax rate, GSTIN, invoice entity, merchant-of-record, or TCS/TDS logic exists in code. Recorded as pending CA/legal validation. | grep: no `gstin`, no tax rate constants beyond the labelled illustrative quote config |
+
+**Residual risk, stated plainly:** nationwide intent with no coverage matrix means the *organisation*
+cannot yet honour availability at national scale. The code cannot fix that; it can only refuse to imply
+it. That refusal is the control, and it is enforced socially by these records plus the "request, not
+confirmed" lifecycle rather than by a technical gate — a genuine gate needs the `D-005` capacity data.
+
+**Unchanged:** payments stay sandbox-only (`D-019`); no provider, credential, live capture, or
+Production deployment was added in this review.
