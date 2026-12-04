@@ -159,3 +159,51 @@ it may sit before refunding is an **open legal/consumer-terms decision**, not a 
 **Unchanged:** payments remain sandbox-only; no provider chosen; no credentials; no live checkout; no
 Production setting touched. Every result still carries `isSimulation: true` and the "no money moved"
 notice.
+
+## Session 7 — D-012 production-auth assessment (reviewed; nothing activated)
+
+Assessing a production identity provider means enumerating the attack surface **before** it exists, so
+the controls are specified while they are still cheap to design in.
+
+### Current boundary — what is already sound
+
+| Property | Evidence |
+| --- | --- |
+| Deny-by-default authorization independent of credential type | `authorizeAction` scoped by role **and** object; 30+ negative-authz tests incl. cross-tenant |
+| Timing-safe signature comparison | `timingSafeEqual` in `session.ts`, with length check first |
+| Cookie is `HttpOnly` + `SameSite=Lax`, `Secure` derived from `x-forwarded-proto` | `session/route.ts` |
+| Public fallback secret unusable when deployed | Throws on `NODE_ENV=production` or any `VERCEL_ENV` |
+| Sandbox sign-in refuses production-looking deployments **and** invalidates existing cookies | `auth-strategy.ts` + `GET /api/v1/session` |
+| Production auth cannot be marked ready by accident | `productionAuthReady: false` hard-coded; 4 tests fail if flipped (verified) |
+
+### Gaps that must be closed before production (not yet fixable in sandbox)
+
+| Gap | Risk if shipped | Required control |
+| --- | --- | --- |
+| No user store / no account disable | Cannot revoke a compromised or departing user | Directory with disable + role-change taking effect immediately |
+| No token revocation | Stolen cookie valid until expiry (8h) | Server-side session store + revocation endpoint |
+| No refresh/rotation | Mobile sessions would be long-lived and unrevocable | Rotation + reuse detection (RFC 9700) |
+| **No sign-in rate limiting** | Credential stuffing; once OTP exists, **denial-of-wallet** | Per-number cooldown, per-IP/device limits, daily spend ceiling, sent-vs-verified ratio alerts |
+| No device/session list | Users cannot detect or end a foreign session | Session listing + "sign out everywhere" |
+| Mobile: no secure storage | Refresh token at rest unprotected | AES-256 key in SecureStore, ciphertext in AsyncStorage |
+| iOS Keychain survives uninstall | "Reinstalled to sign out" silently fails | Explicit server-side revocation on logout |
+
+### Threats specific to the planned OTP flow
+
+| Threat | Control |
+| --- | --- |
+| **SMS traffic pumping / toll fraud** — attacker triggers codes to premium/expensive ranges; cost accrues per message *sent* | SMS region allowlist (India only), per-number + per-IP caps, reCAPTCHA before send, spend ceiling that **fails closed**, alert on sent-to-verified ratio |
+| **OTP brute force** | Short code TTL (~5 min), max attempts per code, then invalidate; per-number attempt limits |
+| **OTP interception / SIM swap** | Out of app control; mitigate with short TTL, attempt limits, and re-auth for sensitive actions. Do not treat OTP as sole factor for admin operations |
+| **Refresh-token theft** | Rotation + reuse detection revoking the family; short access lifetime (10–15 min) |
+| **Authorization-code interception in native redirect** | PKCE S256 (RFC 8252 §6); external user agent only; exact redirect matching |
+| **Client-supplied role escalation** | `Principal` always resolved server-side; token role is a claim, never a decision |
+| **Home-grown token service bugs** (if option C chosen) | Prefer managed provider; if not, treat rotation/reuse/revocation as security-critical with dedicated tests |
+
+### Honest residual risk
+
+Nothing in this assessment has been executed against a provider — **no OTP was sent, no token issued,
+no provider contacted.** Every control above is a **specification**, not a verified implementation. The
+existing sandbox remains the only thing tested, and it uses synthetic fixture identities with no real
+user data. `docs/AUTH_PROVIDER_ASSESSMENT.md` records which source claims conflict and therefore need
+verification before commitment.

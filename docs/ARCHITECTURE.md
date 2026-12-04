@@ -32,6 +32,47 @@ never enters it. Aggregation across caterers is why the endpoint is admin-only a
 route layers. Window values are sandbox defaults (`D-013`) — not an approved commercial promise, and
 no refund/penalty/credit is ever applied automatically.
 
+## Authentication and authorization boundary (`D-012`, assessed 2026-12-04)
+
+**The important architectural fact: authorization is already separate from authentication.**
+`authorizeAction()` / `projectBookingForPrincipal()` in `packages/core` take a `Principal` and decide
+deny-by-default by role **and** object scope. They do not know whether that `Principal` came from an
+`HttpOnly` cookie or a bearer token. Replacing the credential mechanism must therefore **not** touch the
+authorization rules — and any proposal that would is wrong.
+
+### Two surfaces, two mechanisms
+
+| Surface | Mechanism | Why |
+| --- | --- | --- |
+| Web admin | `HttpOnly` + `SameSite` signed cookie | A browser can hold a cookie safely; JS-readable tokens would be exposed to XSS |
+| Native app | OAuth 2.0 code + **PKCE**, short access token, rotating refresh | A native app has no cookie jar and cannot keep a secret (RFC 8252 §8.5) |
+
+Both resolve to the **same server-side `Principal`**. A role inside a token is a claim to be verified,
+never an authorization decision.
+
+### What exists vs what is missing
+
+Implemented: HMAC-SHA256 cookie sessions with timing-safe verification, 8h TTL, fail-closed secret
+handling on any deployed environment, and an env-gated sandbox sign-in that refuses production-looking
+deployments and invalidates existing cookies when it refuses.
+
+Missing — and blocking production: a **user store**, **revocation**, **refresh rotation**, **sign-in
+rate limiting**, and **device/session listing**. Mobile has no credential handling at all.
+
+### Required properties for the future implementation (recorded, not built)
+
+- **PKCE S256, external user agent only, no client secret in the binary** (RFC 8252).
+- **Refresh rotation with reuse detection** — a replayed refresh token revokes the whole family
+  (RFC 9700). Single-flight refresh in the client, or parallel 401s will be misread as theft.
+- **Server-side revocation on logout**, not merely deleting local state.
+- **Secure storage:** `expo-secure-store` rejects values >~2,048 bytes, so store an **AES-256 key** in
+  SecureStore and the ciphertext in AsyncStorage. iOS Keychain **survives reinstall** — uninstall is not
+  logout.
+- **OTP abuse controls are a denial-of-wallet defence**, because SMS is billed per message *sent*,
+  including codes nobody enters.
+
+Full assessment, provider comparison and source conflicts: `docs/AUTH_PROVIDER_ASSESSMENT.md`.
+
 ## Money movement and availability boundaries (Session 6, `D-020`)
 
 Two architectural boundaries now carry owner-confirmed intent. Both are deliberately **narrow and

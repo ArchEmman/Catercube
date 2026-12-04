@@ -1,8 +1,8 @@
 # CaterCube session handoff
 
-**Updated:** 2026-12-04 (UTC — Implementation Session 6c)
+**Updated:** 2026-12-04 (UTC — Implementation Session 7)
 **Current branch:** `arena/93c462e8-catercube` (stay on the active branch named in Arena's system message; commit & push intended changes to `origin <active-branch>` at the end of every session per `AGENTS.md` and `D-010`; do not open/merge a PR unless requested).
-**State:** Monorepo foundation + server-authenticated sandbox vertical slice. Session 3 made the primary client journey reachable end-to-end (client request → vendor → operations → field → supervisor → `CLOSED`, full audit trail). Session 4 added vendor-response tracking with an admin-only escalation queue, and made sandbox sign-in fail closed in production-looking deployments. **Session 5 polished the mobile sandbox identity chooser and fixed a session-hygiene defect.** **Session 6 added the first payment slice: a sandbox-only payment engine (deposit + refund state machine, server-side order/amount/currency binding, idempotent intent creation, duplicate/stale/out-of-order event handling) behind a provider port whose only implementation is a synthetic in-process double, exposed at `GET/POST /api/v1/bookings/[id]/payments`.** **No provider was selected, no credentials exist, no network call is made, and no money can move.** **Session 6b recorded the owner/board product direction as `D-020`** (nationwide India intent, English first, public access; Swiggy as UX inspiration only; intended caterer↔customer contract with one CaterCube checkout; ≥48-hour advance booking; refund if CaterCube fails to deliver a confirmed booking; auditable charge breakdown) and enforced the 48-hour floor in code. **Legal/tax/operational validation, refund amount/timing/exceptions, and coverage/capacity remain unresolved.** **Session 6c amended the payment flow (`D-021`): checkout now precedes capacity review, a paid order is `PENDING REVIEW` and never confirmed, and a customer is refunded if capacity is unavailable or CaterCube cannot fulfil. The sandbox was reviewed against that flow and updated — including a real defect where the refund was unreachable while an order was still pending review.** India provider/fee/settlement/tax options were researched and recorded for the owner to decide (`docs/PAYMENT_PROVIDER_RESEARCH.md`, `D-019`); `D-005`/`D-006`/`D-007` remain **open**. All work remains synthetic sandbox data: no real users, no approved commercial terms.
+**State:** Monorepo foundation + server-authenticated sandbox vertical slice. Session 3 made the primary client journey reachable end-to-end (client request → vendor → operations → field → supervisor → `CLOSED`, full audit trail). Session 4 added vendor-response tracking with an admin-only escalation queue, and made sandbox sign-in fail closed in production-looking deployments. **Session 5 polished the mobile sandbox identity chooser and fixed a session-hygiene defect.** **Session 6 added the first payment slice: a sandbox-only payment engine (deposit + refund state machine, server-side order/amount/currency binding, idempotent intent creation, duplicate/stale/out-of-order event handling) behind a provider port whose only implementation is a synthetic in-process double, exposed at `GET/POST /api/v1/bookings/[id]/payments`.** **No provider was selected, no credentials exist, no network call is made, and no money can move.** **Session 6b recorded the owner/board product direction as `D-020`** (nationwide India intent, English first, public access; Swiggy as UX inspiration only; intended caterer↔customer contract with one CaterCube checkout; ≥48-hour advance booking; refund if CaterCube fails to deliver a confirmed booking; auditable charge breakdown) and enforced the 48-hour floor in code. **Legal/tax/operational validation, refund amount/timing/exceptions, and coverage/capacity remain unresolved.** **Session 6c amended the payment flow (`D-021`): checkout now precedes capacity review, a paid order is `PENDING REVIEW` and never confirmed, and a customer is refunded if capacity is unavailable or CaterCube cannot fulfil. The sandbox was reviewed against that flow and updated, which surfaced and fixed a real defect where the refund was unreachable while an order was still pending review.** **Session 7 completed the `D-012` production-auth provider assessment (provisional recommendation: Supabase Auth + a DLT-registered Indian SMS provider; runner-up Firebase). `D-012` stays OPEN — nothing selected, activated or deployed; no Production auth change.** India provider/fee/settlement/tax options were researched and recorded for the owner to decide (`docs/PAYMENT_PROVIDER_RESEARCH.md`, `D-019`); `D-005`/`D-006`/`D-007` remain **open**. All work remains synthetic sandbox data: no real users, no approved commercial terms.
 
 **⚠ The owner's reference screenshot was NOT present in this workspace.** The right-edge floating
 controls were judged to be Android/Chrome system overlays from source inspection (the app has no
@@ -21,10 +21,55 @@ screenshot.
 - Run all verification gates from repo root:
   - `npm audit --audit-level=high` (currently `found 0 vulnerabilities`)
   - `npm run typecheck` (currently 0 errors)
-  - `npm test` (currently **158 passing: 88 core + 51 admin + 19 mobile**)
+  - `npm test` (currently **163 passing: 90 core + 54 admin + 19 mobile**)
   - `npm run build`
   - Preview server: `CATERCUBE_SESSION_SECRET='local-preview-sandbox-secret-32bytes-minimum!!' CATERCUBE_ALLOW_SANDBOX_AUTH=true npm run start -w @catercube/admin` (binds `0.0.0.0:3000`). **`CATERCUBE_ALLOW_SANDBOX_AUTH=true` is required for `next start`** — without it (and without `VERCEL_ENV=preview`) sandbox sign-in returns `403 SANDBOX_AUTH_DISABLED`. That refusal is the intended D-012 behaviour, not a bug.
   - Sign in as a client over HTTP: `curl -c /tmp/cj -X POST localhost:3000/api/v1/session -H 'Content-Type: application/json' -d '{"principalId":"demo_client_1"}'`
+
+## Decisions only the owner can make (blocking, in priority order)
+| # | Decision | Why it blocks | Cost / lead time |
+| --- | --- | --- | --- |
+| 1 | **Approve an identity provider** (`D-012`) — recommendation: Supabase Auth + MSG91/Gupshup; runner-up Firebase | Nothing can be implemented until chosen; mobile stays fixture-only | Free to start; SMS ≈₹0.2 / OTP |
+| 2 | **DLT registration owner** — Principal Entity, header, content templates | Domestic OTP SMS cannot be sent credibly without it; needs PAN + GST + authorised signatory | ~₹5,900; **days-to-weeks** |
+| 3 | **Review SLA** (hours) for paid orders | No automatic review-timeout refund is implemented *by design* until this exists | — |
+| 4 | **CA/legal sign-off** on collecting payment before capacity is confirmed (D-021) | Product intent is recorded, **not** legally reviewed | — |
+| 5 | Authorize-vs-capture, refund amount/timing/exceptions, provider (`D-007`) | Payment flow cannot go live | — |
+| 6 | Capacity/coverage model (`D-005`/`D-006`) | Cannot promise fulfilment nationwide | — |
+
+**Sequencing note:** #2 has the longest lead time and can start **in parallel** with #1 — but only the
+owner/business can do it (registration requires company documents). Starting it late will delay launch
+after the provider is approved.
+
+**Protect previews while waiting:** sandbox sign-in is permitted on Vercel **previews**
+(`VERCEL_ENV === 'preview'`) because they are non-production, but previews are **publicly reachable**.
+Until production auth lands, enable Vercel Deployment Protection on preview URLs so the fixture identity
+chooser is not internet-open. This is a recorded gap, not a defect.
+
+## What Session 7 verified (do not redo)
+- **`D-012` assessed, still OPEN.** Full document: **`docs/AUTH_PROVIDER_ASSESSMENT.md`**. Provisional
+  recommendation is **Supabase Auth + MSG91/Gupshup** (own DLT header, ≈₹0.16–0.25/OTP, no per-message
+  fee for phone sign-in on Supabase), runner-up **Firebase** (better abuse controls, but $0.07≈₹6/SMS and
+  a Google-controlled sender with no DLT). **A recommendation is not a selection** — do not treat it as
+  approved.
+- **The authorization boundary is already correct and must not be rewritten.** `authorizeAction` is
+  deny-by-default by role *and* object; `Principal` is resolved server-side. Swapping the credential
+  mechanism changes credential verification only. **A role claim in a token is never an authz decision.**
+- **India's DLT requirement dominates provider choice.** TRAI DLT (Principal Entity ~₹5,900 + header +
+  per-template approval, days-to-weeks) is needed for credible domestic OTP. Prefer a provider where
+  **we** own the header. **Registration is an owner/business action** (needs PAN, GST, authorised
+  signatory) — an agent cannot do it.
+- **Recorded source conflicts** (do not resolve by assumption): OTP header category **-T vs -S**; DLT fee
+  **one-time vs annual**; Firebase-in-India **without DLT** feasibility.
+- **Secure-storage facts that must shape the implementation:** `expo-secure-store` **rejects >~2,048
+  bytes**, so use an AES-256 key in SecureStore + ciphertext in AsyncStorage; **iOS Keychain survives app
+  reinstall**, so uninstall is not logout; prefer `WHEN_UNLOCKED` over `AFTER_FIRST_UNLOCK`.
+- **`D-012` closure criteria are now pinned by tests** (earlier sessions could only assert
+  `productionAuthReady: false`): flipping it to `true` now fails **4** tests. Closure requires
+  implementation + tests + **sandbox auth removed for Production** + **owner confirmation**.
+- **Payment constraints re-verified by grep, not assumed:** no auto-refund, no review timer, no
+  `REVIEW_SLA` constant. A guard test now fails if an unapproved review deadline is encoded.
+- **Test counts**: core **90**, admin **54**, mobile 19 — **163 total**.
+- **Not claimed**: no OTP sent, no token issued, no provider contacted, no Production auth change.
 
 ## What Session 6c verified (do not redo)
 - **Payment sequencing (`D-021`)** supersedes the ordering in `D-020` A5: checkout **before** capacity

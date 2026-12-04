@@ -54,6 +54,18 @@ Still open: **service coverage matrix and capacity limits (`D-005`)**, city roll
   - `apps/mobile` (`@catercube/mobile`): Expo / React Native cross-platform Android/iOS app with 3-tab role-separated navigation for Clients, Partner Caterers, Field Crew, and Supervisors.
 - All rates, vendors, and principals are explicitly marked synthetic sandbox values; live payments, call recording, event video, and continuous GPS remain disabled pending owner policy and provider approvals (`docs/DECISIONS.md`).
 - Sandbox data is in-memory and resets on server restart. The mobile app is not yet connected to the API (open decision `D-012`).
+- **Identity (`D-012`, assessed 2026-12-04 — OPEN, nothing activated).** Authorization is already
+  separate from authentication and correct: `authorizeAction` is deny-by-default by role *and* object
+  scope, and `Principal` is resolved server-side from the credential — replacing the credential
+  mechanism must not change it. Web admin keeps `HttpOnly`+`SameSite` cookies; native will use OAuth 2.0
+  code + **PKCE S256** with **no client secret** in the binary (RFC 8252), **refresh rotation with reuse
+  detection** (RFC 9700), and server-side revocation on logout. `expo-secure-store` **rejects values
+  >~2,048 bytes** (use an AES-256 key there, ciphertext in AsyncStorage) and **iOS Keychain survives
+  reinstall** (uninstall ≠ logout). OTP abuse control is **denial-of-wallet** defence because SMS bills
+  per message *sent*. Provisional recommendation only: **Supabase Auth + a DLT-registered Indian SMS
+  provider** (runner-up Firebase); **TRAI DLT registration (~₹5,900, days-to-weeks) is an owner/business
+  action**. `productionAuthReady` is hard-coded `false` and **4 tests fail** if flipped. Detail:
+  `docs/AUTH_PROVIDER_ASSESSMENT.md`.
 - Allergy handling is deliberately conservative: structured allergens only, deterministic flags, explicit per-flag acknowledgement, and no claim that food is allergen-free. The lexicon needs professional review before production.
 
 ## Persistent context contract

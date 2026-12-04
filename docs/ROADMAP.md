@@ -15,6 +15,9 @@
 - [x] **Payment sequencing confirmed (`D-021`):** checkout is initiated **before** capacity review; the order shows **`PENDING REVIEW`, not confirmed**; refund follows a failed review. [ ] **Undecided:** the review SLA (max time in `PENDING REVIEW` before refund), and whether funds are **authorized/held** or **captured** at checkout — both need CA/legal + provider input.
 - [ ] **Consumer-terms review of collecting before capacity is known** (`D-021` B): how long funds may be held, what the customer is told at checkout, and the refund deadline. **Blocks any live checkout.**
 - [ ] Validate actual integrations/contracts/providers for India (payments, auth/OTP, messaging, maps, masked calls, media).
+- [x] **D-012 auth provider assessment complete** (`docs/AUTH_PROVIDER_ASSESSMENT.md`): compared Firebase / Supabase+BYO SMS / India CPaaS / Clerk-Auth0 against mobile + web-admin needs, OTP abuse controls, token lifecycle, secure storage, revocation and server-side authz. Recorded source conflicts (DLT category for OTP, DLT fee cadence, Firebase-in-India feasibility). [ ] **Owner approves provider** — nothing selected or activated.
+- [ ] **DLT registration** (Principal Entity ~₹5,900, header, content templates, days-to-weeks) — needs PAN, GST and an authorised signatory. **Required for any credible domestic OTP SMS.** Owner/business action.
+- [ ] **Production auth implemented** per `D-012` closure criteria: PKCE + refresh rotation with reuse detection, SecureStore AES-key storage, server-side revocation, user store, sign-in rate limiting, session listing. [ ] **Sandbox auth removed for Production** (verifiably, not just env-gated). [ ] **Owner confirms the transition.**
 - [ ] Conduct customer/vendor discovery and document MVP acceptance criteria / success metrics.
 - **Exit:** approved product spec, initial threat model (`docs/SECURITY/THREAT_MODEL.md` drafted), architecture ADR (`ADR-001`), design direction/tokens, and testable milestone plan.
 

@@ -540,6 +540,37 @@ describe('D-012 authentication boundary (sandbox auth must fail closed in produc
 });
 
 
+describe('D-012 closure criteria (a plan is not evidence)', () => {
+  it('keeps production auth marked not-ready and exposes why', () => {
+    // D-012 stays OPEN until the provider is implemented, sandbox auth is removed for production, and
+    // the owner confirms. This test exists so a future session cannot quietly flip the flag because a
+    // plan document exists.
+    const boundary = describeAuthBoundary({ NODE_ENV: 'production', VERCEL_ENV: 'production' });
+    assert.equal(boundary.productionAuthReady, false);
+    assert.match(boundary.blocker, /D-012/);
+    assert.match(boundary.blocker, /not selected or integrated/i);
+  });
+
+  it('describes the native strategy as unimplemented, with no token endpoint advertised', () => {
+    const native = describeAuthBoundary({ NODE_ENV: 'development' }).strategies.find(
+      (s) => s.surface === 'native_app'
+    );
+    assert.ok(native);
+    assert.equal(native!.enabled, false);
+    assert.equal(native!.status, 'target_not_implemented');
+    // If someone enables this without a real implementation, the release gate should break here.
+    assert.match(native!.description, /NOT built/i);
+  });
+
+  it('never treats a preview deployment as proof that production auth works', () => {
+    const preview = describeAuthBoundary({ NODE_ENV: 'production', VERCEL_ENV: 'preview' });
+    // Sandbox sign-in is permitted on a preview...
+    assert.equal(preview.sandboxAuthAllowed, true);
+    // ...but that must never be read as production readiness.
+    assert.equal(preview.productionAuthReady, false);
+  });
+});
+
 describe('session signing secret must fail closed when deployed (preview included)', () => {
   /**
    * Regression guard for a real vulnerability: the local fallback secret is committed to this

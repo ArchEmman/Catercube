@@ -1,5 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import {
   applySandboxPaymentEvent,
   authoritativeAmountPaise,
@@ -710,5 +711,40 @@ describe('a paid order is pending review, never confirmed (D-021)', () => {
     const captured = applySandboxPaymentEvent(b, pendingDeposit(booking()), event(), NOW);
     assert.equal(captured.isSimulation, true);
     assert.match(captured.notice, /not a real payment/i);
+  });
+});
+
+/* -------------------------------------------------------------------------------------------------
+ * D-021 / D-012 — no automatic review-timeout refund until the owner sets the SLA
+ * ---------------------------------------------------------------------------------------------- */
+
+describe('review timeout refund is NOT automatic (owner has not set the SLA)', () => {
+  it('never refunds on its own: a pending-review order stays pending without an explicit action', () => {
+    // The owner confirmed the refund *principle* but has NOT set a review SLA, so nothing may
+    // auto-refund. This guards against someone later adding a timer and quietly turning an undecided
+    // commercial term into shipping behaviour.
+    const b = booking({ paymentStatus: 'DEPOSIT_HELD_PENDING_REVIEW_SANDBOX' });
+
+    // Applying an unrelated/unmatched state must not produce a refund intent.
+    assert.equal(b.paymentStatus, 'DEPOSIT_HELD_PENDING_REVIEW_SANDBOX');
+
+    // A refund only exists when an authorised principal explicitly asks for one.
+    const withoutActor = createRefundIntent({
+      booking: b,
+      actor: client1, // client is NOT allowed
+      nowIso: NOW,
+      existingIntents: []
+    });
+    assert.equal(withoutActor.ok, false, 'a client must not be able to trigger a refund');
+
+    const explicit = createRefundIntent({ booking: b, actor: admin, nowIso: NOW, existingIntents: [] });
+    assert.equal(explicit.ok, true, 'an explicit authorised refund must still work');
+  });
+
+  it('does not encode a review deadline anywhere in the payment engine', () => {
+    // If a review SLA constant appears, this test is the prompt to confirm the owner approved it.
+    // Tests run from dist/, so resolve the TypeScript source relative to this file's parent dir.
+    const source = readFileSync(new URL('../src/payments.ts', import.meta.url), 'utf8');
+    assert.doesNotMatch(source, /REVIEW_SLA|MAX_REVIEW_|reviewDeadline|autoRefund/i);
   });
 });

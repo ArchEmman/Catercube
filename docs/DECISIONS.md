@@ -62,12 +62,51 @@ Append dated decisions. Distinguish owner-confirmed facts from agent recommendat
 - **Consequences:** Real pilots must have an operations owner review every `critical` flag before the vendor accepts. The lexicon needs clinical/legal review before production; it currently covers common Indian-menu allergens only and is explicitly not exhaustive.
 - **Revisit criteria:** Owner approves final safety wording and escalation SOP (`D-008`); add allergens/regional food terms after advisor review.
 
-### D-012 — Mobile API authentication approach (OPEN, needs owner/architecture decision) (2026-12-04)
-- **Status:** Open. Recorded because it now blocks the next roadmap item.
-- **Context:** The console authenticates browsers with an `HttpOnly` HMAC-signed cookie. A React Native app has no cookie jar shared with the browser session, so the mobile app cannot reuse that mechanism.
-- **Options:** (a) Bearer session tokens issued by `/api/v1/auth/*` with short TTL + refresh + secure device storage (`expo-secure-store`); (b) device OTP flow via an India SMS provider (blocked on `D-007`); (c) keep the mobile app offline-fixture-only until providers are contracted.
-- **Recommendation:** (a) for the pilot, since it needs no third-party contract, keeps the same `Principal` model, and can be swapped for OTP later behind the same token endpoint. Needs owner sign-off because it changes how sessions are stored on device.
-- **Consequence until decided:** `apps/mobile` stays on local synthetic fixtures and is not presented as connected to the API.
+### D-012 — Production authentication provider (OPEN — assessed, NOT selected) (2026-12-04)
+- **Status:** **Open.** An assessment has been completed; **no provider is selected or activated**, no
+  account/credential exists, and no Production auth was changed. `D-012` closes only under the criteria
+  in the last bullet.
+- **Blocks:** mobile API wiring, real user onboarding, and any Production release
+  (`productionAuthReady` is hard-coded `false` and asserted by a test).
+- **Context.** The console uses an `HttpOnly` HMAC-signed cookie with timing-safe verification and an
+  8-hour TTL; a React Native app has no shared cookie jar, so it cannot reuse that mechanism. Identity is
+  currently a **synthetic fixture list** — there is no user store, no revocation, no refresh, and no
+  sign-in rate limiting. The **authorization boundary itself is already provider-agnostic and correct**
+  (`authorizeAction` is deny-by-default, scoped by role and object; `Principal` is resolved server-side),
+  so this decision is about **how the credential is proven**, not about rewriting authorization.
+- **Assessment:** full detail, sources and source-conflicts in **`docs/AUTH_PROVIDER_ASSESSMENT.md`**.
+  Summary:
+  - **A. Firebase Auth (phone/SMS)** — mature abuse controls (reCAPTCHA, SMS region policy, per-IP caps),
+    but India SMS is **$0.07/SMS (≈₹6)**, needs the Blaze plan, and sends from **Google's sender
+    identity** with **no DLT registration** for you.
+  - **B. Supabase Auth + bring-your-own Indian SMS provider** — 50k MAU free / 100k on the $25 Pro plan,
+    **no per-message fee for phone sign-in**, and lets us attach **our own DLT-registered header** at
+    ≈₹0.16–0.25/OTP. (Phone *as a second factor* is a separate $75/mo add-on, excluded from the spend
+    cap — noted, not needed for this flow.)
+  - **C. India CPaaS directly (MSG91/Gupshup/Kaleyra) + own token service** — cheapest per OTP, but we
+    own OTP hashing, expiry, rotation, reuse detection and revocation. Highest-risk to build first.
+  - **D. Clerk/Auth0** — US-retail SMS and per-MAU pricing (≈$1,025/mo at 100k MRU for Clerk); poor fit
+    for an India-OTP-first, price-sensitive marketplace.
+  - **India-specific constraint that dominates the choice:** TRAI **DLT** registration (Principal
+    Entity ~₹5,900 + header + per-template approval, days-to-weeks) is required for credible domestic
+    OTP SMS. A provider that lets us use **our own** header wins on both cost and sender branding.
+- **Recommendation (provisional, owner must approve):** shortlist **Supabase Auth + MSG91/Gupshup**
+  (runner-up: **Firebase Auth** if integration speed outranks cost/branding). Do **not** build option C
+  first — home-grown refresh rotation and reuse detection is where such systems leak.
+- **Target design recorded:** web keeps `HttpOnly` cookies (+ server-side revocation); native uses
+  **OAuth 2.0 authorization code + PKCE (S256)** per **RFC 8252**, **external user agent only**, **no
+  client secret in the binary**, **refresh rotation with reuse detection** per **RFC 9700**, single-flight
+  refresh, and **server-side revocation on logout**. Access 10–15 min, refresh 30 days rotating, absolute
+  cap 90 days (owner-adjustable). Secure storage: `expo-secure-store` **rejects values over ~2,048 bytes**
+  — use an **AES-256 key in SecureStore with ciphertext in AsyncStorage**, and remember **iOS Keychain
+  survives app reinstall** (uninstall is not logout).
+- **Consequence until closed:** `apps/mobile` stays on local synthetic fixtures and is **not** presented
+  as connected to the API; sandbox sign-in stays env-gated and fails closed on deployed environments.
+- **`D-012` closes only when ALL hold:** (1) the chosen approach is implemented and its tests pass
+  (expiry, rotation, reuse revocation, disabled account, role change, cross-tenant denial, secure
+  storage); (2) **sandbox auth is disabled/removed** for Production verifiably — not merely env-gated;
+  (3) failure paths are covered; (4) the **owner confirms the transition** in writing. A plan is not
+  evidence — `productionAuthReady` stays `false` until then.
 
 ## Open decisions / blockers
 

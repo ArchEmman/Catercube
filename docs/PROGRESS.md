@@ -1,5 +1,69 @@
 # CaterCube progress log
 
+## Current snapshot — 2026-12-04 (Session 7 — D-012 production-auth assessment)
+
+- **Phase:** Gate 0 — auth provider assessment. **`D-012` remains OPEN.** Nothing selected, activated,
+  or deployed. Payments stay sandbox-only.
+- **Branch:** `arena/93c462e8-catercube`. **State note:** the sandbox again presented a fresh clone at
+  base `9a028f9` (1 commit) with all prior work as uncommitted changes. Remote head was `c458ab1`; the
+  worktree content was verified identical to the remote, so HEAD was reshaped onto the real history
+  (`git reset --mixed origin/...`) with **zero files changed** afterwards. No work was lost or rewritten.
+
+- **Skills applied:** security-and-privacy, product-and-session-workflow, architecture, testing.
+
+- **Sandbox auth boundary mapped** (read, not assumed):
+  - Web: HMAC-SHA256 signed cookie, **timing-safe** compare, 8h TTL, `HttpOnly` + `SameSite=Lax` +
+    `Secure` from forwarded proto; sign-out clears via `maxAge: 0`.
+  - Boundary: `sandboxAuthRefusalReason()` refuses production-looking deployments **and** `GET
+    /api/v1/session` invalidates already-issued cookies when it refuses.
+  - Secret: committed fallback **throws** on `NODE_ENV=production` or any `VERCEL_ENV`.
+  - Mobile: **no auth at all** — no `expo-secure-store`, no `fetch`, no token storage.
+  - **Authorization is already provider-agnostic**: `authorizeAction` is deny-by-default by role *and*
+    object scope, and `Principal` is resolved server-side. This is the sound part; the decision is about
+    proving a credential, not rewriting authz.
+
+- **Assessment delivered — `docs/AUTH_PROVIDER_ASSESSMENT.md`.** Compared four options against both
+  surfaces and the named criteria (availability/terms/cost, OTP abuse controls, short-lived access +
+  refresh, native secure storage, web `HttpOnly`, revocation/logout, server-side role/tenant authz):
+  - **Firebase**: strong abuse controls (reCAPTCHA, SMS region policy, 900/min per project, 50/min per
+    IP), but India SMS is **$0.07 (≈₹6)** and sends from **Google's sender** with **no DLT handling**.
+  - **Supabase + BYO Indian SMS**: 50k MAU free / 100k on $25 Pro, **no per-message fee for phone
+    sign-in**, and lets us use **our own DLT-registered header** (≈₹0.16–0.25/OTP).
+  - **India CPaaS direct**: cheapest, highest build risk (own rotation/reuse/revocation).
+  - **Clerk/Auth0**: US-retail SMS + per-MAU (≈$1,025/mo at 100k) — poor fit.
+  - **Dominant India constraint:** TRAI **DLT** registration (PE ~₹5,900 + header + templates,
+    days-to-weeks) is required for credible domestic OTP.
+  - **Source conflicts recorded, not smoothed:** OTP header category (-T vs -S), DLT fee one-time vs
+    annual, and Firebase-in-India feasibility.
+- **Recommendation (provisional, owner must approve):** shortlist **Supabase Auth + MSG91/Gupshup**;
+  runner-up Firebase if integration speed outranks cost/branding. **Rejected building option C first.**
+
+- **Target design recorded:** web keeps `HttpOnly` cookies + server-side revocation; native uses
+  **code+PKCE (S256)**, **external user agent**, **no client secret in binary** (RFC 8252), **refresh
+  rotation with reuse detection** (RFC 9700), single-flight refresh, server-side revocation on logout.
+  Access 10–15 min, refresh 30 days rotating, 90-day absolute cap. **Secure storage trap documented:**
+  `expo-secure-store` rejects >~2,048 bytes → AES-256 key in SecureStore + ciphertext in AsyncStorage,
+  and **iOS Keychain survives reinstall** (uninstall ≠ logout).
+
+- **Tests added only where coverage was missing (D-012 was already well covered):**
+  - 3 admin tests pinning **closure criteria** — `productionAuthReady` cannot be flipped, native strategy
+    stays `target_not_implemented`, and a preview is explicitly **not** proof of production readiness.
+  - 2 core tests asserting **no automatic review-timeout refund** exists and **no review-deadline
+    constant** is encoded while the SLA is undecided.
+- **Guards proven to fail:** flipping `productionAuthReady` to `true` failed **4** tests; adding an
+  unapproved `REVIEW_SLA_HOURS` constant failed the new guard. Both reverted green.
+
+- **Checks:** `npm audit` **0 vulnerabilities**; `npm run typecheck` **0 errors**; `npm test`
+  **163/163** (core **90**, admin **54**, mobile 19); `npm run build` **OK**.
+
+- **Payment constraints re-verified, not just asserted:** grep confirms **no** auto-refund, **no**
+  review-timeout timer, **no** `REVIEW_SLA`/`reviewDeadline` constant. Capture/review/refund remain
+  sandbox-only and now have a guard test.
+
+- **Still open and now visible in the handoff:** `D-012` (provider approval + implementation + sandbox
+  auth removal + owner confirmation), review SLA, authorize-vs-capture, refund amount/timing, capacity
+  (`D-005`), CA/legal on collecting before capacity is known, provider selection (`D-007`).
+
 ## Current snapshot — 2026-12-04 (Session 6c — checkout precedes capacity review)
 
 - **Phase:** Gate 0 policy lock + sandbox accuracy review. **Payments remain sandbox-only.**
