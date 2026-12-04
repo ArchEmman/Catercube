@@ -14,10 +14,10 @@
 - **Exit:** approved product spec, initial threat model, architecture ADR, design direction/tokens, and testable milestone plan.
 
 ## Gate 1 — Product foundation and design system
-- [ ] Confirm app structure and technical stack with ADR.
-- [ ] Preserve and inspect provided brand mark/icon; draft tokenized visual system and obtain owner sign-off if required.
+- [x] Confirm app structure and technical stack with ADR (`ADR-001` in `docs/DECISIONS.md`).
+- [x] Preserve and inspect provided brand mark/icon; draft tokenized visual system (`apps/admin/src/app/globals.css`) and obtain owner sign-off if required.
 - [ ] Build accessible reusable primitives and navigation per role; document loading/empty/error/offline states.
-- [ ] Establish repository workspace, CI, environments, secure secret handling, local test fixtures, migration/test strategy.
+- [x] Establish repository workspace (`package.json`, `packages/core`, `apps/admin`), `.env.example`, and local test/typecheck/build gates. [ ] Add CI workflow and database migration strategy.
 - **Exit:** project boots, lint/type/test/build checks run, design foundations approved, security baseline in place.
 
 ## Gate 2 — Secure identity, catalog, and discovery vertical slice

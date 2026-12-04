@@ -1,7 +1,12 @@
 # CaterCube session handoff
 
 **Updated:** 2026-12-04 (UTC)
-**State:** Discovery bootstrap and owner response captured; application implementation has not begun.
+**State:** Gate 1 foundation implemented: `@catercube/core` domain/authz/pricing/state-machine package + `@catercube/admin` Next.js Operations Console.
+
+## Immediate next action
+1. Add server-side session authentication and API route handlers to `apps/admin` (enforcing `authorizeAction` and `transitionBookingStatus` on the server).
+2. Add `.github/workflows/ci.yml` running `npm run typecheck`, `npm test`, and `npm run build`.
+3. Scaffold `apps/mobile` (Expo / React Native) with role-separated entry flows consuming `@catercube/core`.
 
 ## Read first
 Read `AGENTS.md`, then `docs/PROJECT_BRAIN.md`, `docs/PRODUCT_SPEC.md`, `docs/ARCHITECTURE.md`, `docs/ROADMAP.md`, `docs/PROGRESS.md`, `docs/DECISIONS.md`, this handoff, `docs/TESTING_AND_RELEASE.md`, and `docs/skills/README.md`. Read the relevant skill files before work.

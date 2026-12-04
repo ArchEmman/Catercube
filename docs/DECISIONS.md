@@ -54,4 +54,10 @@ Append dated decisions. Distinguish owner-confirmed facts from agent recommendat
 - **D-009 Brand/launch:** confirm supplied logo/icon finality, exact typography/colors if known, first language, support/privacy pages and release timing.
 
 ## Technical choices
-No app framework, backend/database, payment provider, hosting topology or final deployment decision is yet approved. After Gate 0 details, propose an architecture ADR comparing cross-platform mobile and admin approaches, secure data architecture, cost/India service fit, capabilities and lock-in. Keep provider interfaces replaceable. Do not start product scaffolding until the next session assesses existing branch/tree, resolves necessary scope, and records a stack ADR.
+### ADR-001 — TypeScript monorepo (`@catercube/core` + Next.js `apps/admin` + Expo mobile planned) (2026-12-04)
+- **Status:** Provisional implementation baseline (reversible).
+- **Decision:** Use an npm-workspaces TypeScript monorepo with:
+  1. `packages/core`: shared domain types, deny-by-default server-side authorization (`authorizeAction`), booking lifecycle state machine with safety invariants (`transitionBookingStatus`), and integer-paise configurable hybrid quote calculator (`calculateQuoteSnapshot`).
+  2. `apps/admin`: Next.js App Router authenticated responsive web Operations & Admin Console (`noindex, nofollow`, `robots.txt` disallowing indexing).
+  3. `apps/mobile` (next slice): Expo / React Native cross-platform Android/iOS app consuming `@catercube/core` contracts.
+- **Rationale:** Strict TypeScript + shared domain invariants prevent client/admin drift, keep rates/providers configurable, and fit Vercel previews for `apps/admin` without requiring a custom domain.
