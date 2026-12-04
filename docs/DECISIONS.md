@@ -120,3 +120,62 @@ the API returns `isApprovedPolicy: false`.
 
 **Revisit when** the owner approves vendor terms, or when real caterer response-time data from the
 pilot shows the 120/30/240 defaults are unrealistic.
+
+
+### D-014 — Vercel deploys the monorepo from the repository root, preview only (2026-12-04)
+
+**Status:** Accepted (implementation verified; deployment still requires owner-side GitHub app access).
+
+**Context.** Earlier guidance in this repo said to set the Vercel **Root Directory** to `apps/admin`.
+That is wrong for this repository and was corrected after reproducing the failure from a pristine
+checkout.
+
+**Decision.** The Vercel project imports the repository with **Root Directory `./`**, and a root
+`vercel.json` pins the build:
+
+```
+installCommand:  npm ci --no-audit --no-fund
+buildCommand:    npm run build -w @catercube/core && npm run build -w @catercube/admin
+outputDirectory: apps/admin/.next
+```
+
+Preview deploys branch `arena/93c462e8-catercube`; `main` remains the Production Branch and this
+branch is never promoted to Production.
+
+**Why `apps/admin` cannot be the root (three independent blockers):**
+1. `@catercube/core` is private and unpublished (`npm view` → `E404`); it resolves only via the
+   workspaces symlink created by a root install. A root-relative install inside `apps/admin` fails
+   outright. Vercel's "include source files outside the Root Directory" setting applies to the build
+   step, not to dependency installation, so it does not help.
+2. `apps/admin/tsconfig.json` extends `../../tsconfig.base.json`, outside the subtree.
+3. `packages/core/dist` is gitignored and uncommitted, but is the package's `main` entrypoint, so core
+   must be compiled before `next build`.
+
+**Consequences.** Deploys are inherently monorepo-wide (a core change rebuilds the admin preview),
+which is correct for a two-package repo and avoids a publish step for a private package. If the repo
+later grows packages that should not deploy with the console, prefer Vercel "Monorepo" project settings
+with an explicit root install over moving the Root Directory to a subdirectory.
+
+**Revisit when** `@catercube/core` is published to a private registry, or the workspace splits.
+
+### D-015 — Deployed environments must never sign sessions with the committed fallback secret (2026-12-04)
+
+**Status:** Accepted and implemented.
+
+**Context.** `apps/admin/src/lib/session.ts` had a `DEFAULT_DEV_SECRET` committed to this public
+repository, used whenever `CATERCUBE_SESSION_SECRET` was unset. Its guard only threw when
+`NODE_ENV === 'production' && !process.env.VERCEL_ENV`. Because Vercel sets `VERCEL_ENV` on **every**
+deployment, a preview (or even a Vercel production deployment) with a missing secret would happily sign
+cookies with a **publicly known constant** — anyone reading the source could forge an admin session.
+
+**Decision.** Fail closed on **any** deployed environment: if no valid ≥32-character secret is
+configured and either `NODE_ENV === 'production'` or `VERCEL_ENV` is set, throw. The local development
+fallback is reachable only when nothing is deployed. Six regression tests cover production, preview,
+Vercel production, a too-short secret, the valid-secret path, and the local-dev path.
+
+**Consequences.** A misconfigured preview fails loudly (500, no cookie) instead of silently accepting
+forgeable admin sessions. Before deploying, both `CATERCUBE_SESSION_SECRET` and
+`CATERCUBE_ALLOW_SANDBOX_AUTH` must be set, then the project redeployed.
+
+**Still open.** This is sandbox-only authentication and does not satisfy D-012; production requires a
+real identity provider.

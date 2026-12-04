@@ -2,23 +2,86 @@
 
 **Owner intent captured:** Android and iOS are the main goal. Do not require buying a customer website domain. The owner does not want to uninstall/reinstall the app for every code change. This plan uses multiple test rings and distinguishes mobile binaries from web previews.
 
-## Vercel status (re-checked 2026-12-04, Session 3 — BLOCKED, owner action required)
-The Vercel connector authenticates successfully (`validate_credential` → success), but **no Vercel project exists for CaterCube yet and creation was rejected**. Two constraints were hit, in order:
+## Vercel deployment runbook (verified 2026-12-04, Session 4)
 
-1. `create_project` without an environment-variable `type` → the API requires `type: "encrypted"`/`"sensitive"`. Corrected.
-2. `create_project` with the corrected payload → `400 You need admin or write access to the repository "Catercube" to link it.` Retried after pushing the branch (`1e52444`) to confirm it was not a missing-branch problem; the same rejection occurred.
+### Status
+The Vercel connector authenticates (`validate_credential` → success) but **no project exists yet**
+(`list_projects` → `[]`). Programmatic `create_project` was rejected three times in earlier sessions
+with `400 You need admin or write access to the repository "Catercube" to link it.`, so the GitHub app
+still has no access to `ArchEmman/Catercube`. **Do not retry `create_project`.** The import must be
+completed in the Vercel dashboard by the owner.
 
-**Conclusion:** the **Vercel GitHub App does not have access to `ArchEmman/Catercube`**. This is an owner-side account action; the agent must not (and cannot) grant repository access on the owner's behalf. Until it is granted, no `*.vercel.app` preview or stable URL can be produced.
+### ⚠ Correction to earlier guidance: Root Directory must be the REPOSITORY ROOT
+Sessions 3 and 4 previously said "Root Directory `apps/admin`". **That configuration cannot work** and
+has been corrected. Verified reasons (all reproduced from a pristine `git archive` checkout):
 
-**Owner steps to unblock (secure, no passwords shared):**
-1. In Vercel → Team/Account → **Git Integrations**, install/configure the GitHub app for `ArchEmman/Catercube` (repository access: this repo).
-2. Then re-run: create project `catercube`, framework `nextjs`, **Root Directory `apps/admin`**, env var `CATERCUBE_SESSION_SECRET` (≥32 random chars, encrypted), and deploy the active branch.
+1. `@catercube/core` is **private and unpublished** (`npm view` → `E404`). It resolves only through the
+   npm-workspaces symlink `node_modules/@catercube/core -> ../../packages/core`, which exists only when
+   the install runs at the **repo root**. Root `apps/admin` → `npm install` fails with
+   `E404 '@catercube/core@*' is not in this registry`.
+2. `apps/admin/tsconfig.json` extends `../../tsconfig.base.json`, which is **outside** the directory.
+3. `packages/core/dist` is **gitignored and not committed**, yet `@catercube/core`'s `main` entrypoint is
+   `./dist/index.js`. The package must be **compiled** before `next build` runs.
 
-**Interim review path that does work:** the console runs live in this Arena sandbox via the preview server on `0.0.0.0:3000` (`CATERCUBE_SESSION_SECRET='…' npm run start -w @catercube/admin`), and the owner can open the Arena live preview. Deployment is a convenience, not a blocker for review.
+**Vercel's "Include source files outside of the Root Directory in the Build Step" checkbox does not fix
+this in a workspace repo** — with Root Directory `apps/admin` the install itself fails, before any build
+step runs. Use the repository root instead.
 
-Whatever host is used: keep it authenticated + `noindex` (already enforced in `next.config.ts` and `robots.ts`), treat any `*.vercel.app` URL as internal/pilot only, and never present it as a public marketing site. No custom domain is purchased or required for the pilot.
+### Exact dashboard settings (import screen)
 
-> Note: `apps/mobile` is an Expo app and is **not** deployed to Vercel; it is built and distributed through Expo/EAS or local native builds (owner account action). See the ring table below.
+| Field | Value |
+| --- | --- |
+| Git branch | `arena/93c462e8-catercube` (**not** `main`) — the import screen defaults to `main`, which does **not** contain `apps/admin` |
+| Root Directory | **`./`** (repository root — leave as shown, do **not** change to `apps/admin`) |
+| Framework Preset | Next.js (build settings are pinned by `vercel.json`) |
+| Build & Output Settings | **leave on defaults** — `vercel.json` supplies them |
+| Production Branch | `main` (unchanged; never deploy this branch to Production) |
+
+Top-level `vercel.json` in the repo root supplies, so no UI overrides are needed:
+`installCommand` = `npm ci --no-audit --no-fund`, `buildCommand` =
+`npm run build -w @catercube/core && npm run build -w @catercube/admin`,
+`outputDirectory` = `apps/admin/.next`. Verified end-to-end from a pristine checkout: install added
+510 packages, the build emitted all 7 API routes plus `/` and `/robots.txt`, and
+`apps/admin/.next/BUILD_ID` was produced at the configured output path.
+
+### Exact Preview environment variables
+
+Only **two** environment variables are read anywhere in `apps/admin`/`packages/core` (verified by grep):
+
+| Variable | Value | Notes |
+| --- | --- | --- |
+| `CATERCUBE_SESSION_SECRET` | a **new random** ≥32-character string the owner generates and pastes straight into Vercel | Scope: **Preview** only. Set type **Sensitive**/Encrypted. Never commit, never share in chat. |
+| `CATERCUBE_ALLOW_SANDBOX_AUTH` | `true` | Scope: **Preview** only. Required because sandbox sign-in is refused on production-looking deployments (`D-012`). |
+
+**Not required:** `DATABASE_URL`, `PAYMENT_*`, `MEDIA_*`, and the `FEATURE_*` flags. Those are documented
+in `.env.example` for future integrations but **no code reads them yet** — adding them now would create
+the false impression that payments, media or call-recording exist.
+
+`VERCEL_ENV` is injected by Vercel automatically; do not set it.
+
+### Security fix made in this session (deploy-relevant)
+`apps/admin/src/lib/session.ts` previously fell back to a **hardcoded development secret that is
+committed to this public repository** whenever `NODE_ENV=production` and `VERCEL_ENV` was set. On a
+Vercel Preview with a missing secret, that meant anyone reading the source could **forge an admin
+session cookie**. It now fails closed on **any** deployed environment (`NODE_ENV=production` or any
+`VERCEL_ENV`) unless a genuine ≥32-character secret is configured. Verified on a real production
+server: with `VERCEL_ENV=preview` and no secret, sign-in returns 500 and issues **no cookie**; with the
+secret set it returns 200. Six regression tests lock this behaviour in.
+
+**Order matters:** set both environment variables *before* the first deployment, then redeploy, so the
+preview never starts in a secret-less state.
+
+### After deployment (verify, do not assume)
+1. Open the preview URL — it must be authenticated and show synthetic principals only.
+2. Confirm `X-Robots-Tag: noindex, nofollow, noarchive` and `robots.txt` → `Disallow: /`.
+3. Sign in as `demo_admin_1`; open **Caterer Response Queue**; confirm it loads (empty is correct — the
+   fixtures are on-track at present).
+4. Confirm a non-admin role gets 403 from `/api/v1/escalations`.
+5. Treat the URL as internal/pilot only. `noindex` is **not** access control; keep the project protected.
+
+`apps/mobile` is Expo-based and is **not** deployed to Vercel.
+`main` remains the Production Branch and this branch must never be promoted to Production while it
+contains synthetic-only authentication.
 
 ## Local environment limitation (important for future QA claims)
 In the Arena Linux sandbox, `npx playwright install chromium` fails: outbound network access is restricted to `github.com`, `codeload.github.com`, `api.github.com`, `registry.npmjs.org`, `pypi.org`, `files.pythonhosted.org`, so the browser binary cannot be downloaded (and `--with-deps` cannot install apt font packages). Therefore **no browser automation, accessibility scan or screenshot review can be claimed from this sandbox**. Compensating evidence used in Session 3: strict TypeScript, live HTTP assertions against a real `next start`, HTML inspection, and the deterministic source guards in `apps/admin/src/lib/ui/static-guards.test.ts`. A real browser/device pass on a machine (or CI with a browser image) is still required before any pilot; record it as outstanding rather than implying it was done.

@@ -52,3 +52,11 @@
 **Still open (unchanged, production blockers):** D-012 identity/OTP provider selection and
 implementation; removal or disabling of sandbox authentication for production; secured
 multi-instance storage (state is still in-process memory).
+
+
+## Session 4 follow-up — session forgery via fallback secret (fixed)
+
+| Threat | Surface | Control | Verified by |
+| --- | --- | --- | --- |
+| An attacker forges an admin session cookie using the fallback signing secret, which is committed to this public repository | `apps/admin/src/lib/session.ts` `getSigningSecret()` | Fail closed whenever `NODE_ENV=production` **or** `VERCEL_ENV` is set and no valid ≥32-character `CATERCUBE_SESSION_SECRET` exists. The local fallback is reachable only when nothing is deployed | Live run of a real production server with `VERCEL_ENV=preview` and no secret → HTTP 500, no `Set-Cookie`; with the secret → HTTP 200. Six regression tests in `admin-security.test.ts` |
+| A workspace install is misconfigured so the deploy silently ships a broken or unintended app | Vercel project settings | `vercel.json` pins install/build/output; Root Directory must be `./` (**D-014**) | Reproduced the `apps/admin`-root `E404` failure from a pristine checkout, then verified the root configuration builds successfully |

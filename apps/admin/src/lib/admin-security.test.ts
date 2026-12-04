@@ -1,4 +1,4 @@
-import { describe, it, beforeEach } from 'node:test';
+import { afterEach, beforeEach, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { BOOKING_TERMS_VERSION, DEMO_PRINCIPALS } from '@catercube/core';
 import { describeAuthBoundary, sandboxAuthRefusalReason } from './auth-strategy.ts';
@@ -536,5 +536,73 @@ describe('D-012 authentication boundary (sandbox auth must fail closed in produc
     for (const strategy of enabled) {
       assert.equal(strategy.status, 'sandbox_only');
     }
+  });
+});
+
+
+describe('session signing secret must fail closed when deployed (preview included)', () => {
+  /**
+   * Regression guard for a real vulnerability: the local fallback secret is committed to this
+   * public repository. If a deployed environment (including a Vercel Preview) could fall back to
+   * it, anyone able to read the source could forge an admin session cookie.
+   */
+  const original = { ...process.env };
+
+  /** NODE_ENV is typed read-only on ProcessEnv; tests must still exercise each deployment mode. */
+  function setEnv(key: string, value: string): void {
+    (process.env as Record<string, string | undefined>)[key] = value;
+  }
+
+  afterEach(() => {
+    process.env = { ...original };
+  });
+
+  it('throws when NODE_ENV=production and no secret is configured', () => {
+    delete process.env.CATERCUBE_SESSION_SECRET;
+    delete process.env.VERCEL_ENV;
+    setEnv('NODE_ENV', 'production');
+    assert.throws(() => createSignedSessionToken('demo_admin_1'), /CATERCUBE_SESSION_SECRET/);
+  });
+
+  it('throws on a Vercel preview when no secret is configured', () => {
+    delete process.env.CATERCUBE_SESSION_SECRET;
+    setEnv('NODE_ENV', 'production');
+    process.env.VERCEL_ENV = 'preview';
+    assert.throws(
+      () => createSignedSessionToken('demo_admin_1'),
+      /CATERCUBE_SESSION_SECRET/,
+      'a preview must never sign sessions with the public fallback secret'
+    );
+  });
+
+  it('throws on a Vercel production deployment when no secret is configured', () => {
+    delete process.env.CATERCUBE_SESSION_SECRET;
+    setEnv('NODE_ENV', 'production');
+    process.env.VERCEL_ENV = 'production';
+    assert.throws(() => createSignedSessionToken('demo_admin_1'), /CATERCUBE_SESSION_SECRET/);
+  });
+
+  it('rejects a configured secret shorter than 32 characters when deployed', () => {
+    setEnv('NODE_ENV', 'production');
+    process.env.VERCEL_ENV = 'preview';
+    process.env.CATERCUBE_SESSION_SECRET = 'too-short';
+    assert.throws(() => createSignedSessionToken('demo_admin_1'), /CATERCUBE_SESSION_SECRET/);
+  });
+
+  it('issues a session once a valid 32+ character secret is configured', () => {
+    setEnv('NODE_ENV', 'production');
+    process.env.VERCEL_ENV = 'preview';
+    process.env.CATERCUBE_SESSION_SECRET = 'p'.repeat(40);
+    const token = createSignedSessionToken('demo_admin_1');
+    assert.ok(token.length > 0);
+    const principal = verifySignedSessionToken(token);
+    assert.equal(principal?.role, 'admin');
+  });
+
+  it('still allows the local development fallback when nothing is deployed', () => {
+    delete process.env.CATERCUBE_SESSION_SECRET;
+    delete process.env.VERCEL_ENV;
+    setEnv('NODE_ENV', 'development');
+    assert.ok(createSignedSessionToken('demo_admin_1').length > 0);
   });
 });

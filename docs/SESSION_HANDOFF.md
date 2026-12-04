@@ -48,7 +48,14 @@
 3. **When `DATABASE_URL` is provisioned:** replace the `globalThis` sandbox state in `apps/admin/src/lib/store.ts` with a repository interface (the store boundary is already narrow: `createClientBookingRequest`, `previewBookingSafety`, `executeBookingCommand`, `listScoped*`, `updateVendorVerificationByAdmin`, `resetSandboxState`). Keep the in-memory implementation as the test double.
 
 ## Blocked on owner account action
-- **Vercel deployment:** `create_project` is rejected with `You need admin or write access to the repository "Catercube" to link it.` — the Vercel GitHub App has no access to `ArchEmman/Catercube`. Owner must grant it in Vercel → Git Integrations, then create project `catercube` with Root Directory `apps/admin` and an encrypted `CATERCUBE_SESSION_SECRET`. Until then, review via the Arena live preview (`npm run start -w @catercube/admin` on `0.0.0.0:3000`). Do not claim a Vercel URL exists.
+- **Vercel deployment:** `create_project` is rejected with `You need admin or write access to the repository "Catercube" to link it.` — the Vercel GitHub App has no access to `ArchEmman/Catercube`. Owner must grant it in Vercel → Git Integrations, then **import** the repo (dashboard, not API) with:
+  - Branch **`arena/93c462e8-catercube`** (not `main` — `main` has no `apps/admin`),
+  - **Root Directory `./`** (repository root). ⚠ **Corrected in Session 4:** `apps/admin` is wrong and provably fails (`E404 '@catercube/core'`, missing `../../tsconfig.base.json`, unbuilt gitignored `dist`). Vercel's "include files outside Root Directory" option does not rescue a workspace install failure.
+  - Production Branch stays `main`.
+  - Preview env vars: `CATERCUBE_SESSION_SECRET` (new random ≥32 chars, owner-entered, Sensitive) and `CATERCUBE_ALLOW_SANDBOX_AUTH=true`. Nothing else is read by the code.
+  - Build settings come from the root `vercel.json` — leave the dashboard defaults.
+  Full runbook with verification steps: `docs/TESTING_AND_RELEASE.md`.
+  Until deployed, review via the Arena live preview (`npm run start -w @catercube/admin` on `0.0.0.0:3000`). Do not claim a Vercel URL exists.
 
 ## Production-release blockers (must not be reported complete)
 - **D-012 production authentication**: no identity provider, no OTP, no bearer tokens, no

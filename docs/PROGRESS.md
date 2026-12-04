@@ -50,10 +50,25 @@
     native-device evidence**. UI verification was code review, CSS responsive audit, static-guard
     tests and live HTTP assertions only.
 
+- **Added after the initial Session 4 commit (Vercel readiness):**
+  - `vercel.json` (root) pins install/build/output so the dashboard needs no custom overrides.
+  - **Corrected the Root Directory guidance:** `apps/admin` is provably unusable (private unpublished
+    `@catercube/core` → `E404` on install; `../../tsconfig.base.json` outside the subtree; gitignored
+    uncommitted `packages/core/dist`). Root must be `./`. Recorded as **D-014**.
+  - **Fixed a real security vulnerability (D-015):** the session signer fell back to a
+    **committed public** development secret whenever `VERCEL_ENV` was set, so a preview with a missing
+    secret could have its admin cookies forged by anyone reading the repo. It now fails closed on any
+    deployed environment. Verified on a real production server: preview + no secret → HTTP 500 and **no
+    cookie**; preview + secret → HTTP 200. Six regression tests added.
+  - Verified end-to-end from a pristine `git archive`: `npm ci` (510 packages) → both build commands →
+    `apps/admin/.next/BUILD_ID` at the configured output path, with all 7 API routes emitted.
+
 - **Blocked on owner action:**
   - **Vercel Preview — still blocked.** `list_projects` returns `[]`; no project or repo link
     exists. Do not retry `create_project`. Owner must grant the Vercel GitHub App access to
-    `ArchEmman/Catercube`, then create project `catercube` with root directory `apps/admin`.
+    `ArchEmman/Catercube`, then import the repo with **Root Directory `./`** (repository root) and
+    branch `arena/93c462e8-catercube` — *not* `apps/admin`, which cannot resolve the private
+    `@catercube/core` workspace package. Full verified runbook: `docs/TESTING_AND_RELEASE.md`.
   - **D-012 production authentication** — remains a production-release blocker. A plan existing is
     not evidence of completion.
   - Response-window approval and any consequence policy (**D-013**).
@@ -109,7 +124,7 @@
     - create without acknowledgement → `422` with `fieldErrors.safetyAcknowledgement`; replay of the same `requestKey` → `200` `created:false` same booking id; fresh create → `201` with server-computed subtotal matching `(22000+24000)×45 = 2070000` paise.
     - Full controlled loop executed **on a client-created booking** `BK-1001`: vendor ack → accept → admin assign → pickup → arrive → field safety read → serving → equipment return (blocked `422` without counts, `200` with) → field close `403` → supervisor close `200`. Final audit trail: 11 events, 5 checkpoints.
     - Vendor view of that booking shows `Pilot City — India (TBD) (CaterCube pickup — exact client venue hidden from vendor)`; unassigned field crew cannot see it at all; field-role `quoteView` contains no price fields.
-- **Blocked on owner account action:** Vercel deployment. `validate_credential` succeeds and the corrected `create_project` payload (`type: "encrypted"`, root directory `apps/admin`) was tried both before and after pushing the branch, but Vercel returns `400 You need admin or write access to the repository "Catercube" to link it.` The Vercel GitHub App therefore has no access to `ArchEmman/Catercube`. No Vercel project or URL exists; review is via the Arena live preview on port 3000. Steps for the owner are in `docs/TESTING_AND_RELEASE.md`.
+- **Blocked on owner account action:** Vercel deployment. `validate_credential` succeeds and the corrected `create_project` payload (`type: "encrypted"`, root directory `apps/admin` — *later found to be the wrong root; see Session 4*) was tried both before and after pushing the branch, but Vercel returns `400 You need admin or write access to the repository "Catercube" to link it.` The Vercel GitHub App therefore has no access to `ArchEmman/Catercube`. No Vercel project or URL exists; review is via the Arena live preview on port 3000. Steps for the owner are in `docs/TESTING_AND_RELEASE.md`.
 - **Not available / skipped in this environment (reported honestly):**
   - **No headless browser.** `npx playwright install chromium` failed: the sandbox allowlist permits only github.com/codeload/api.github.com/registry.npmjs.org/pypi.org/files.pythonhosted.org, and `--with-deps` also lacks apt font packages. Visual rendering was therefore **not** screenshot-verified this session; review was code-level + live HTML/JSON inspection + the static guards above. `playwright` was installed with `--no-save` for the attempt and removed; `package.json`/`package-lock.json` are unchanged.
   - iOS Simulator / Android Emulator remain unavailable; `apps/mobile` is still not wired to the HTTP API.
@@ -155,7 +170,7 @@
     - Verified unauthenticated `GET /api/v1/bookings` returns `HTTP 401`.
     - Verified cross-tenant vendor mutation returns `HTTP 403`.
     - Verified premature `VENDOR_ACCEPTED` before allergy acknowledgment returns `HTTP 422`, and succeeds (`HTTP 200`) once acknowledged.
-  - **Blocked on owner account action:** Vercel deployment. `validate_credential` succeeds and the corrected `create_project` payload (`type: "encrypted"`, root directory `apps/admin`) was tried both before and after pushing the branch, but Vercel returns `400 You need admin or write access to the repository "Catercube" to link it.` The Vercel GitHub App therefore has no access to `ArchEmman/Catercube`. No Vercel project or URL exists; review is via the Arena live preview on port 3000. Steps for the owner are in `docs/TESTING_AND_RELEASE.md`.
+  - **Blocked on owner account action:** Vercel deployment. `validate_credential` succeeds and the corrected `create_project` payload (`type: "encrypted"`, root directory `apps/admin` — *later found to be the wrong root; see Session 4*) was tried both before and after pushing the branch, but Vercel returns `400 You need admin or write access to the repository "Catercube" to link it.` The Vercel GitHub App therefore has no access to `ArchEmman/Catercube`. No Vercel project or URL exists; review is via the Arena live preview on port 3000. Steps for the owner are in `docs/TESTING_AND_RELEASE.md`.
 - **Not available / skipped in this environment (reported honestly):**
     - Headless browser (Playwright/Chromium) and iOS Simulator / Android Emulator binaries are not installed in this Linux container, so visual inspection was performed via code/CSS responsive audit + live HTTP/HTML verification + Arena live preview server on port `3000`, rather than automated screenshots or native simulator gestures.
 - **Still open (owner decisions):** India launch city/service area (`D-004`), capacity (`D-005`), commercial rates/taxes/deposits/refunds (`D-006`), India provider selection (`D-007`), and photo consent/retention policy (`D-008`).
