@@ -288,4 +288,18 @@ previously have failed authentication for lack of a session secret (D-015). The 
 branch (corrupts the meaning of production); unlink/re-link (impossible to revert and removes the only
 deploy route — D-016).
 
+**Resolution (2026-12-04): option 2 taken — history reconciled by the owner's instruction.**
+`origin/main` was merged into `arena/93c462e8-catercube` with `--allow-unrelated-histories`. The merge
+had **no conflicts**: the only file on `main` (`README.md`, content `# Catercube`) is byte-identical to
+ours, so nothing had to be adjudicated and **no application file was modified or dropped**. Verified:
+9 files changed, all documentation (`README.md` identical to `main`; the rest are the Session-4 docs).
+`git merge-base origin/main HEAD` → `7fcb98d`, and `main` is now a proper ancestor of the branch, so the
+condition that caused Vercel to treat the branch as production no longer holds.
+
+`main` was **not** modified, neither locally nor on the remote; the GitHub default branch is unchanged.
+The merge commit is `f9bcb28` (parents `ab2719d` + `7fcb98d`).
+
+**Still to prove:** that Vercel now classifies a build from this branch as a Preview. That requires one
+deployment attempt, which the owner must authorise — see the retry warning below.
+
 **Revisit when** the owner chooses an option above.

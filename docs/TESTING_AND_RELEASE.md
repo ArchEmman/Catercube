@@ -121,7 +121,19 @@ failed authentication because no session secret existed (D-015). `CATERCUBE_SESS
 configured, so a completed production-target build would run **with working sandbox authentication**.
 Do not keep firing deploy attempts to see what the label says.
 
-**Do not retry `create_deployment` against this project without owner agreement.**
+**UPDATE (2026-12-04): the root cause has been addressed.** The owner directed a merge of
+`origin/main` into the working branch with `--allow-unrelated-histories`. It applied with **no
+conflicts** — `main`'s only file (`README.md`) is identical to ours — and changed only documentation.
+`main` is now an ancestor of the branch (`git merge-base` → `7fcb98d`), so "the branch does not descend
+from the Production Branch" is no longer true. Checks after the merge: typecheck 0 errors, 76/76 tests,
+production build OK, 0 vulnerabilities.
+
+**A Preview deployment has not yet been re-attempted.** The next single attempt is the proof that the
+classification changed. Because a failure mode is a production-labelled build, the attempt must be
+watched: if the response carries `target: "production"`, cancel it immediately and report rather than
+proceeding to test.
+
+**Do not retry `create_deployment` against this project repeatedly to see what the label says.**
 
 ### Safe paths, in order of preference
 1. **Owner creates it in the Vercel dashboard** (recommended). The dashboard's *Deployments → Create

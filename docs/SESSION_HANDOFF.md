@@ -64,7 +64,12 @@
 - **Owner action still required:** add `CATERCUBE_SESSION_SECRET` in Vercel (Preview scope, type
   Sensitive, freshly generated ≥32 chars). Never paste it in chat or commit it. Without it sign-in
   returns 500 by design (D-015).
-- **PREVIEW IS BLOCKED — see D-017. Do NOT retry `create_deployment`.** `main` and the working
+- **Preview blocker root cause FIXED (2026-12-04); deployment not yet re-attempted.**
+  `origin/main` was merged into the working branch with `--allow-unrelated-histories` (merge commit
+  `f9bcb28`, no conflicts, docs only, `main` unchanged). `main` is now an ancestor, so the branch
+  *does* descend from the Production Branch. The next single deployment attempt proves whether Vercel
+  now treats it as a Preview — watch the `target` field and cancel if it says `production`.
+- **Background (pre-fix): D-017. Do NOT retry `create_deployment` repeatedly.** `main` and the working
   branch have **unrelated histories** (`git merge-base` returns none), so Vercel labels every build
   from this branch `target: "production"`. Two attempts were cancelled and deleted within seconds;
   neither reached READY, nothing served, and `list_deployments` is empty. With
