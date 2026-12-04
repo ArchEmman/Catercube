@@ -2,8 +2,21 @@
 
 **Owner intent captured:** Android and iOS are the main goal. Do not require buying a customer website domain. The owner does not want to uninstall/reinstall the app for every code change. This plan uses multiple test rings and distinguishes mobile binaries from web previews.
 
-## Vercel status (re-checked 2026-12-04, Session 3)
-The Vercel connector is enabled. **A `catercube` project now exists** (created and deployed in Session 3 from the `apps/admin` app with root directory `apps/admin`), so preview/stable URLs are available for owner review instead of localhost-only testing. Remaining deployment work: confirm the production deployment succeeds on the current branch, keep the deployment authenticated + `noindex` (already enforced in `next.config.ts` and `robots.ts`), and treat the `*.vercel.app` URL as internal/pilot only. No custom domain has been purchased, and none is required for the pilot. Never present the deployment as a public marketing site.
+## Vercel status (re-checked 2026-12-04, Session 3 — BLOCKED, owner action required)
+The Vercel connector authenticates successfully (`validate_credential` → success), but **no Vercel project exists for CaterCube yet and creation was rejected**. Two constraints were hit, in order:
+
+1. `create_project` without an environment-variable `type` → the API requires `type: "encrypted"`/`"sensitive"`. Corrected.
+2. `create_project` with the corrected payload → `400 You need admin or write access to the repository "Catercube" to link it.` Retried after pushing the branch (`1e52444`) to confirm it was not a missing-branch problem; the same rejection occurred.
+
+**Conclusion:** the **Vercel GitHub App does not have access to `ArchEmman/Catercube`**. This is an owner-side account action; the agent must not (and cannot) grant repository access on the owner's behalf. Until it is granted, no `*.vercel.app` preview or stable URL can be produced.
+
+**Owner steps to unblock (secure, no passwords shared):**
+1. In Vercel → Team/Account → **Git Integrations**, install/configure the GitHub app for `ArchEmman/Catercube` (repository access: this repo).
+2. Then re-run: create project `catercube`, framework `nextjs`, **Root Directory `apps/admin`**, env var `CATERCUBE_SESSION_SECRET` (≥32 random chars, encrypted), and deploy the active branch.
+
+**Interim review path that does work:** the console runs live in this Arena sandbox via the preview server on `0.0.0.0:3000` (`CATERCUBE_SESSION_SECRET='…' npm run start -w @catercube/admin`), and the owner can open the Arena live preview. Deployment is a convenience, not a blocker for review.
+
+Whatever host is used: keep it authenticated + `noindex` (already enforced in `next.config.ts` and `robots.ts`), treat any `*.vercel.app` URL as internal/pilot only, and never present it as a public marketing site. No custom domain is purchased or required for the pilot.
 
 > Note: `apps/mobile` is an Expo app and is **not** deployed to Vercel; it is built and distributed through Expo/EAS or local native builds (owner account action). See the ring table below.
 

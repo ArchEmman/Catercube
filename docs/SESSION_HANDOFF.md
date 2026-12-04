@@ -36,6 +36,9 @@
    - Cancellation path using the existing `booking:cancel` authorization, with an explicit "policy not yet approved" notice instead of inventing refund rules.
 3. **When `DATABASE_URL` is provisioned:** replace the `globalThis` sandbox state in `apps/admin/src/lib/store.ts` with a repository interface (the store boundary is already narrow: `createClientBookingRequest`, `previewBookingSafety`, `executeBookingCommand`, `listScoped*`, `updateVendorVerificationByAdmin`, `resetSandboxState`). Keep the in-memory implementation as the test double.
 
+## Blocked on owner account action
+- **Vercel deployment:** `create_project` is rejected with `You need admin or write access to the repository "Catercube" to link it.` — the Vercel GitHub App has no access to `ArchEmman/Catercube`. Owner must grant it in Vercel → Git Integrations, then create project `catercube` with Root Directory `apps/admin` and an encrypted `CATERCUBE_SESSION_SECRET`. Until then, review via the Arena live preview (`npm run start -w @catercube/admin` on `0.0.0.0:3000`). Do not claim a Vercel URL exists.
+
 ## Known limitations / honest gaps
 - **No headless browser in this sandbox** (`npx playwright install chromium` fails; only GitHub/npm/PyPI hosts are allowlisted). Visual/rendering verification is code-level plus static guards only. Do not claim screenshot review.
 - No iOS Simulator / Android Emulator. Native gestures, VoiceOver/TalkBack, safe areas and offline behaviour remain untested.
