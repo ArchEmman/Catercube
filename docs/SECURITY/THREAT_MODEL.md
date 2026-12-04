@@ -133,3 +133,29 @@ confirmed" lifecycle rather than by a technical gate — a genuine gate needs th
 
 **Unchanged:** payments stay sandbox-only (`D-019`); no provider, credential, live capture, or
 Production deployment was added in this review.
+
+## Session 6c — checkout before capacity review (`D-021`)
+
+The confirmed sequencing change (pay first, then review capacity) creates a new **money-holding**
+state that did not previously exist. Reviewed against the skill's "never claim more than is true" and
+consumer-harm lenses.
+
+| Threat | Why it matters | Control | Evidence |
+| --- | --- | --- | --- |
+| **Paid order reads as confirmed** — the customer or an operator treats a successful checkout as a guaranteed booking | This is the failure mode the decision explicitly forbids. Consequence: customer plans an event around an order CaterCube may cancel and refund. | Captured deposits land in `DEPOSIT_HELD_PENDING_REVIEW_SANDBOX`, never a "recorded/settled" state. `isBookingConfirmedForCustomer` requires **both** a committed lifecycle status **and** a non-pending payment. `describeOrderConfirmation` says "NOT confirmed … checking capacity" in words. | 9 new core tests; guard proven to fail when the pending-review exclusion is removed; live HTTP showed `paymentStatus: DEPOSIT_HELD_PENDING_REVIEW_SANDBOX` with `bookingStatus: REQUESTED` |
+| **Raw enum leaked into the UI** — `DEPOSIT_HELD_PENDING_REVIEW_SANDBOX` printed verbatim to an operator | An enum string communicates nothing to a non-engineer and hides the not-confirmed fact. | Admin badge now renders `describePaymentStatus` copy plus an explicit "Not a confirmed booking — do not treat as guaranteed" line with `role="status"`. Verified: 0 occurrences of the raw enum in rendered HTML. | grep + live page fetch |
+| **Refund unreachable after failed review** — refund requires a "recorded" deposit, but a failed review happens while pending | The customer's only remedy would be blocked by a state-machine detail — a real defect found during this review. | `createRefundIntent` accepts both post-capture states. | Live: admin refunded a pending-review order → `refund.processed` → `REFUNDED_SANDBOX` |
+| **Refund double-spend / second charge while under review** | A retried checkout could charge twice while the first is unresolved. | A deposit intent already exists ⇒ replayed create returns it idempotently; exactly one DEPOSIT intent can ever exist per booking. | Store test asserts one and only one deposit intent |
+| **Client self-refunding to escape review** | A client could refund at will, bypassing operations. | `payment:refund` is admin-only. | Live: `403 only internal operations may initiate a refund` |
+| **Failed refund silently reads as refunded** | Accounting/consumer harm. | `refund.failed` returns to pending-review; never `REFUNDED_SANDBOX`. | Existing + updated tests |
+| **Funds held indefinitely during review** | Consumer-protection exposure: the product accepts money and may never conclude the review. | **Not technically solved — recorded as a blocking owner/CA decision** (`D-021` B). No review SLA exists; no auto-refund timer exists. Provider limits (Razorpay 3-day auto-refund of uncaptured authorizations) are a constraint, not a solution. | `docs/PAYMENT_PROVIDER_RESEARCH.md`, ROADMAP blocker |
+| **Settlement simulated as if it happened** | Presenting a payout as done would be a fabrication. | No settlement/payout code exists; `internalVendorNetPayoutPaise` is internal-only and redacted from customer views. | grep: no payout implementation |
+
+**Residual risk stated plainly:** the sandbox can *model* pending review and refund, but it **cannot
+determine capacity** (`D-005`), so it cannot conclude a review honestly on its own. Until a capacity
+model exists, a real `PENDING REVIEW` order would have to be resolved by a human, and the maximum time
+it may sit before refunding is an **open legal/consumer-terms decision**, not a solved control.
+
+**Unchanged:** payments remain sandbox-only; no provider chosen; no credentials; no live checkout; no
+Production setting touched. Every result still carries `isSimulation: true` and the "no money moved"
+notice.

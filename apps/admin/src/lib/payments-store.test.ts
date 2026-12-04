@@ -133,7 +133,7 @@ describe('store payment command — authorization is deny-by-default', () => {
 
     const asAdminOnUnpaid = executePaymentCommand(QUOTE_ONLY_BOOKING, admin, { command: 'initiate_refund' }, NOW);
     assert.equal(asAdminOnUnpaid.ok, false);
-    assert.match(asAdminOnUnpaid.error ?? '', /requires a recorded deposit/i);
+    assert.match(asAdminOnUnpaid.error ?? '', /requires a collected deposit/i)
   });
 });
 
@@ -167,7 +167,9 @@ describe('store payment command — event application', () => {
     );
     assert.equal(applied.ok, true, applied.error);
     assert.equal(applied.outcome, 'applied');
-    assert.equal(applied.booking?.paymentStatus, 'DEPOSIT_RECORDED_SANDBOX');
+    // D-021: a captured deposit is held PENDING REVIEW until capacity is confirmed. It must not
+    // surface as a settled/confirmed booking just because the money arrived.
+    assert.equal(applied.booking?.paymentStatus, 'DEPOSIT_HELD_PENDING_REVIEW_SANDBOX');
 
     // The persisted intent reflects the settlement, not just the returned copy.
     const listed = listPaymentIntentsForPrincipal(QUOTE_ONLY_BOOKING, owner);
@@ -251,5 +253,102 @@ describe('store payment command — event application', () => {
     );
     assert.equal(out.ok, false);
     assert.equal(out.statusHttp, 404);
+  });
+});
+
+describe('D-021 — checkout before capacity review, refund when unfulfillable', () => {
+  beforeEach(() => {
+    resetSandboxState();
+  });
+
+  /** Drive the sandbox through checkout → captured, the way the route would. */
+  function payAndCapture() {
+    const opened = executePaymentCommand(QUOTE_ONLY_BOOKING, owner, { command: 'initiate_deposit' }, NOW);
+    assert.equal(opened.ok, true, opened.error);
+    const intent = opened.intent!;
+    const captured = executePaymentCommand(
+      QUOTE_ONLY_BOOKING,
+      owner,
+      {
+        command: 'apply_event',
+        event: {
+          providerEventId: 'evt_d021_capture',
+          bookingId: QUOTE_ONLY_BOOKING,
+          paymentIntentId: intent.id,
+          type: 'payment.captured',
+          amountPaise: intent.amountPaise,
+          currency: 'INR',
+          occurredAtIso: NOW,
+          providerReference: intent.providerReference ?? 'sbx_ref_1'
+        }
+      },
+      NOW
+    );
+    assert.equal(captured.ok, true, captured.error);
+    return { intent, captured };
+  }
+
+  it('leaves a paid order in pending review, not confirmed', () => {
+    const { captured } = payAndCapture();
+    assert.equal(captured.booking?.paymentStatus, 'DEPOSIT_HELD_PENDING_REVIEW_SANDBOX');
+    // The lifecycle status is still only REQUESTED — payment never advanced the booking.
+    assert.equal(captured.booking?.status, 'REQUESTED');
+  });
+
+  it('lets an admin refund an order that is still pending review', () => {
+    payAndCapture();
+    const refund = executePaymentCommand(QUOTE_ONLY_BOOKING, admin, { command: 'initiate_refund' }, NOW);
+    assert.equal(refund.ok, true, refund.error);
+    assert.equal(refund.intent?.purpose, 'REFUND');
+    assert.equal(refund.intent?.status, 'PENDING');
+    assert.equal(refund.simulationNotice?.includes('not a real payment'), true);
+  });
+
+  it('refuses a client-initiated refund even when the order is stuck in review', () => {
+    payAndCapture();
+    const refund = executePaymentCommand(QUOTE_ONLY_BOOKING, owner, { command: 'initiate_refund' }, NOW);
+    assert.equal(refund.ok, false);
+    assert.equal(refund.statusHttp, 403);
+  });
+
+  it('ends a failed-review order as refunded, never as confirmed', () => {
+    payAndCapture();
+    const refund = executePaymentCommand(QUOTE_ONLY_BOOKING, admin, { command: 'initiate_refund' }, NOW);
+    const refundIntent = refund.intent!;
+
+    const refunded = executePaymentCommand(
+      QUOTE_ONLY_BOOKING,
+      admin,
+      {
+        command: 'apply_event',
+        event: {
+          providerEventId: 'evt_d021_refunded',
+          bookingId: QUOTE_ONLY_BOOKING,
+          paymentIntentId: refundIntent.id,
+          type: 'refund.processed',
+          amountPaise: refundIntent.amountPaise,
+          currency: 'INR',
+          occurredAtIso: '2026-12-04T10:05:00.000Z',
+          providerReference: refundIntent.providerReference ?? 'sbx_ref_1'
+        }
+      },
+      '2026-12-04T10:05:00.000Z'
+    );
+    assert.equal(refunded.ok, true, refunded.error);
+    assert.equal(refunded.booking?.paymentStatus, 'REFUNDED_SANDBOX');
+  });
+
+  it('never creates a second deposit intent while the first is under review', () => {
+    const { intent } = payAndCapture();
+
+    // A replayed create is idempotent BY DESIGN: it returns the original intent rather than opening a
+    // new one. The property that matters is "only ever one deposit intent", not a hard failure.
+    const again = executePaymentCommand(QUOTE_ONLY_BOOKING, owner, { command: 'initiate_deposit' }, NOW);
+    assert.equal(again.ok, true);
+    assert.equal(again.intent?.id, intent.id);
+
+    const listed = listPaymentIntentsForPrincipal(QUOTE_ONLY_BOOKING, owner);
+    const depositIntents = (listed.intents ?? []).filter((i) => i.purpose === 'DEPOSIT');
+    assert.equal(depositIntents.length, 1, 'exactly one deposit intent may ever exist');
   });
 });

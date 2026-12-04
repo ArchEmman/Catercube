@@ -153,7 +153,13 @@ describe('booking terms integrity', () => {
     assert.match(BOOKING_TERMS_TEXT, /does not reserve capacity/i);
     assert.match(BOOKING_TERMS_TEXT, /field-team capacity/i);
     assert.match(BOOKING_TERMS_TEXT, /not yet approved/i);
-    assert.notEqual(BOOKING_TERMS_VERSION, 'pilot-2026-12-draft', 'text changed ⇒ version must change');
+    // D-021: payment may be taken BEFORE capacity is checked, and paying must not read as confirmation.
+    assert.match(BOOKING_TERMS_TEXT, /before capacity is checked/i);
+    assert.match(BOOKING_TERMS_TEXT, /paying does not confirm/i);
+    assert.match(BOOKING_TERMS_TEXT, /refunded/i);
+    for (const stale of ['pilot-2026-12-draft', 'pilot-2026-12-draft-2']) {
+      assert.notEqual(BOOKING_TERMS_VERSION, stale, 'text changed ⇒ version must change');
+    }
   });
 });
 

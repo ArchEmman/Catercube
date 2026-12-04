@@ -1,5 +1,67 @@
 # CaterCube progress log
 
+## Current snapshot — 2026-12-04 (Session 6c — checkout precedes capacity review)
+
+- **Phase:** Gate 0 policy lock + sandbox accuracy review. **Payments remain sandbox-only.**
+- **Branch:** `arena/93c462e8-catercube`, start HEAD `c6965a7` (clean, in sync).
+
+- **Skills applied:** `product-and-session-workflow`, `security-and-privacy`.
+
+- **Owner/board change recorded as `D-021`**, amending `D-020`: **checkout is initiated BEFORE caterer
+  and field-team capacity review**; after payment the order is **`PENDING REVIEW`, not confirmed**; if
+  capacity is unavailable or CaterCube cannot fulfil, the **customer is refunded**. A successful
+  checkout must never read as a confirmed booking. Product intent pending CA/legal review.
+
+- **Sandbox accuracy review (asked for explicitly) — what already held:**
+  bookings start `REQUESTED`; payment success never advanced the *booking* state machine; vendor
+  acceptance still required safety acknowledgement; a failed refund never read as refunded; there was
+  **no settlement/payout model** (correct — see below).
+
+- **What was wrong, and fixed:**
+  - A captured deposit landed in `DEPOSIT_RECORDED_SANDBOX`, which reads like "paid, therefore sorted".
+    Added **`DEPOSIT_HELD_PENDING_REVIEW_SANDBOX`**; a `payment.captured` event now produces it.
+  - **Refund was unreachable on the failed-review path** — it required a *recorded* deposit, but a
+    failed review happens while *pending*. Found by review, not by a failing test. Now accepts both
+    post-capture states.
+  - A failed refund returned to the old "recorded" state; now returns to pending review.
+  - The admin UI printed the **raw enum**. It now renders `describePaymentStatus` copy plus an explicit
+    "Not a confirmed booking — do not treat as guaranteed" line.
+  - Added `isBookingConfirmedForCustomer` (requires committed lifecycle status **AND** non-pending
+    payment) and `describeOrderConfirmation`, so "paid ≠ confirmed" is one testable rule rather than
+    three screens' worth of copy.
+
+- **Deliberately NOT added:** a settlement/payout state machine. The collection side is modelled;
+  settlement is not, because merchant-of-record is unresolved (`D-020` A3). `internalVendorNetPayoutPaise`
+  remains an internal illustrative value, redacted from customer views — not a payout instruction.
+
+- **Provider research expanded** with the comparison the owner asked for —
+  platform collection, pending/authorized vs captured funds, refunds, caterer onboarding, payout timing.
+  Key finding: **Razorpay auto-refunds uncaptured authorizations after 3 days**, and Cashfree's 45-day
+  deferral applies to **caterer settlement**, not to holding the customer's charge. Also noted Razorpay
+  Route's post-2025 RBI eligibility gates and Cashfree Easy Split's ≤5-vendor-per-transaction limit.
+  **No provider chosen; nothing contacted.**
+
+- **Tests added only where the review showed a gap:** 9 core tests (paid-never-confirmed across every
+  lifecycle status, refundability while pending, honest copy, rejection/refund states) + 5 store tests
+  driving the real checkout → pending review → refund flow end-to-end, + 1 exactly-one-deposit-intent
+  test.
+
+- **Checks:** `npm audit` **0 vulnerabilities**; `npm run typecheck` **0 errors**; `npm test`
+  **158/158** (core **88**, admin **51**, mobile 19); `npm run build` **OK**.
+  **Guard proven:** removing the pending-review exclusion from `isBookingConfirmedForCustomer` fails the
+  suite (1 failure), then restored green. An earlier injection attempt was caught by **TypeScript**
+  before tests ran (TS2367) — noted because a non-running suite must never be mistaken for a pass.
+
+- **Live HTTP proof** (real `next start`, since stopped): deposit → captured ⇒
+  `paymentStatus: DEPOSIT_HELD_PENDING_REVIEW_SANDBOX` with `bookingStatus: REQUESTED` (payment did not
+  confirm the order); client refund → **403**; admin refund on a pending-review order → **200** with a
+  REFUND intent; `refund.processed` → `REFUNDED_SANDBOX`; every response carried `simulation: true` and
+  the "no money moved" notice.
+
+- **Still open / blocking:** review SLA (max time in `PENDING REVIEW` before refund), authorize-vs-capture
+  strategy, refund amount/timing/exceptions, capacity model (`D-005`), CA/legal review of collecting
+  before capacity is known. **No availability or confirmation is implied anywhere.**
+
 ## Current snapshot — 2026-12-04 (Session 6b — owner/board product direction recorded)
 
 - **Phase:** Gate 0 policy/market lock — recording confirmed direction, not building features.

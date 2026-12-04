@@ -2,6 +2,12 @@
 
 **State:** Draft assembled from the owner-supplied brief; not approved for implementation. Resolve items marked **Owner decision required** before locking architecture, scope, payment/legal flows, or production release.
 
+> **Payment flow update (2026-12-04, `D-021`) — supersedes the ordering in `D-020` A5.** Checkout is
+> initiated **before** caterer and field-team capacity review. After payment the order is
+> **`PENDING REVIEW`**, explicitly **not confirmed**. If capacity is unavailable or CaterCube cannot
+> fulfil, the customer is **refunded**. **A successful checkout must never be rendered as a confirmed
+> booking.** Product intent pending CA/legal review.
+>
 > **Product direction update (2026-12-04, `D-020`).** The owner/board confirmed: **nationwide India launch intent, English first, public access**; **Swiggy as broad UX inspiration only** (no integration/copying/brand imitation); the **intended caterer↔customer contract with a single CaterCube-collected checkout and later caterer settlement** — *pending CA/legal validation*; **at least 48 hours' advance booking**; **refund if CaterCube fails to deliver a confirmed booking** (amount/timing/exceptions still undecided); and a **customer-facing, auditable charge breakdown** (exact rates and terms deferred). These are confirmed *intent*. The legal/tax/operational facts behind them are **not** validated, and **coverage/capacity remain unresolved**.
 
 ## Product vision
@@ -19,11 +25,18 @@ A one-stop event-services platform, beginning with catering. It combines booking
 2. Review vendor profile, menus, photos, ratings, and verified hygiene/license information (only if actually verified).
 3. Select dishes, event guest count, preparation customizations, and dietary/allergy instructions.
 4. Enter event date/time, venue, contact, and clear price/payment/cancellation terms. **Events must be at least 48 hours out** (`D-020`); the floor is enforced server-side and a caterer's own longer lead time still applies.
-5. Vendor reviews the requirements and explicitly acknowledges safety/allergy instructions before accepting.
-6. Vendor prepares and marks ready; operations assigns a vehicle, field team, and supervisor.
-7. Staff record pickup and load/equipment checks; client sees truthful status updates.
-8. Staff record arrival, setup/serving, relevant photos/evidence, issues, and inventory return; supervisors sign off.
-9. Close with report/invoice, an **itemised and auditable charge breakdown** (`D-020` A6 — line items and rates still deferred to `D-006`), support/dispute path, and separate ratings for vendor and CaterCube team.
+5. **Pay for the order (`D-021`).** Checkout happens **before** anyone has verified capacity. The
+   customer must be told, at the point of payment, that paying does not confirm the booking.
+6. **Order enters `PENDING REVIEW`.** CaterCube then checks caterer capacity and its own field-team
+   capacity for that venue and date. The customer sees a review state — never a confirmed booking.
+7. **Review resolves.** If capacity is available and CaterCube can fulfil, the order is confirmed by
+   normal vendor acceptance + operations assignment. If capacity is unavailable or CaterCube cannot
+   fulfil, the customer is **refunded**.
+8. Vendor reviews the requirements and explicitly acknowledges safety/allergy instructions before accepting.
+9. Vendor prepares and marks ready; operations assigns a vehicle, field team, and supervisor.
+10. Staff record pickup and load/equipment checks; client sees truthful status updates.
+11. Staff record arrival, setup/serving, relevant photos/evidence, issues, and inventory return; supervisors sign off.
+12. Close with report/invoice, an **itemised and auditable charge breakdown** (`D-020` A6 — line items and rates still deferred to `D-006`), support/dispute path, and separate ratings for vendor and CaterCube team.
 
 ## Roles and access boundaries
 - Client: own profile, addresses, bookings, payment records, allowed event records, support, reviews.
@@ -74,7 +87,9 @@ It is the reference for any payment, refund or pricing surface.
 | 1 | **Single CaterCube checkout** | The customer pays CaterCube **once**, at checkout, for the whole event — not per-caterer. |
 | 2 | **Caterer settles later** | CaterCube later pays the caterer for the food it prepared. Settlement is a **separate, internal** flow the customer never sees as their problem. |
 | 3 | **Intended contract: caterer ↔ customer** | The *intended* legal relationship is that the caterer contracts with the customer. **This is intent, not a settled legal position** — see validation below. |
-| 4 | **Refund on CaterCube delivery failure** | If CaterCube fails to deliver a **confirmed** booking, the customer is **refunded**. The trigger is confirmed; the amount/timing/exceptions are not. |
+| 4 | **Checkout precedes capacity review** | The customer pays **before** anyone verifies capacity. Payment is not a gate in front of checkout; review happens after. |
+| 4a | **Paid ⇒ `PENDING REVIEW`, not confirmed** | After payment the order is explicitly pending review. Paying must never produce, or appear to produce, a confirmed booking. |
+| 4b | **Refund if capacity is unavailable or CaterCube cannot fulfil** | This *extends* the original delivery-failure trigger to cover "we cannot fulfil at all". The amount/timing/exceptions are still not decided. |
 | 5 | **Auditable charge breakdown** | The customer sees an itemised breakdown they can audit — not a single opaque total and not fees that appear only at payment. |
 | 6 | **≥ 48 hours' advance booking** | Enforced server-side as `max(48, caterer lead time)`. |
 
@@ -87,8 +102,16 @@ It is the reference for any payment, refund or pricing surface.
   themselves are recorded in `docs/PAYMENT_PROVIDER_RESEARCH.md`.
 - **Refund specifics.** Amount (full/partial), timing/SLA, and exceptions are **undecided**. The
   product must therefore never render a specific refund promise, percentage or deadline. It may state
-  the confirmed *principle* (a refund follows a CaterCube delivery failure on a confirmed booking)
+  the confirmed *principle* (a refund follows a failed capacity review or a CaterCube delivery failure)
   only alongside an explicit "terms pending" note.
+- **Holding customer money during review is a legal exposure (`D-021` B).** Because checkout precedes
+  review, customers may pay for orders CaterCube then cannot fulfil. Two open questions: **how long** a
+  review may run before a refund must be issued, and whether funds are **authorized (held) or captured**
+  at checkout. Provider limits are a hard constraint — Razorpay auto-refunds uncaptured authorizations
+  after **3 days**; Cashfree can defer *caterer settlement* up to 45 days but that is a different thing.
+  See `docs/PAYMENT_PROVIDER_RESEARCH.md`.
+- **The review SLA itself is undecided.** No maximum time for a `PENDING REVIEW` order is approved. An
+  order must not be able to sit in review indefinitely without refund.
 - **Charge breakdown content.** The requirement for auditability is confirmed; the exact line items,
   rates, taxes and terms are deferred (`D-006`). Current quote values are labelled illustrative sandbox
   figures.
@@ -107,6 +130,10 @@ It is the reference for any payment, refund or pricing surface.
   location and date. When either is unknown, the only honest state is "request received — not
   confirmed, subject to capacity".
 - **Never present a simulated result as a real payment or settlement.**
+- **Paid is not confirmed.** Any surface that could be read as "your booking is confirmed" must first
+  confirm the booking is genuinely confirmed — in code this is `isBookingConfirmedForCustomer`, which
+  requires both a committed lifecycle status **and** a payment that is not pending review. Checking one
+  without the other is a bug.
 
 ## Quality and acceptance principles
 - Users understand each screen's purpose quickly; consolidate core intent and keep primary flows short.

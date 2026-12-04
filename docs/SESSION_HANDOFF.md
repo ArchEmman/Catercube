@@ -1,8 +1,8 @@
 # CaterCube session handoff
 
-**Updated:** 2026-12-04 (UTC — Implementation Session 6b)
+**Updated:** 2026-12-04 (UTC — Implementation Session 6c)
 **Current branch:** `arena/93c462e8-catercube` (stay on the active branch named in Arena's system message; commit & push intended changes to `origin <active-branch>` at the end of every session per `AGENTS.md` and `D-010`; do not open/merge a PR unless requested).
-**State:** Monorepo foundation + server-authenticated sandbox vertical slice. Session 3 made the primary client journey reachable end-to-end (client request → vendor → operations → field → supervisor → `CLOSED`, full audit trail). Session 4 added vendor-response tracking with an admin-only escalation queue, and made sandbox sign-in fail closed in production-looking deployments. **Session 5 polished the mobile sandbox identity chooser and fixed a session-hygiene defect.** **Session 6 added the first payment slice: a sandbox-only payment engine (deposit + refund state machine, server-side order/amount/currency binding, idempotent intent creation, duplicate/stale/out-of-order event handling) behind a provider port whose only implementation is a synthetic in-process double, exposed at `GET/POST /api/v1/bookings/[id]/payments`.** **No provider was selected, no credentials exist, no network call is made, and no money can move.** **Session 6b recorded the owner/board product direction as `D-020`** (nationwide India intent, English first, public access; Swiggy as UX inspiration only; intended caterer↔customer contract with one CaterCube checkout; ≥48-hour advance booking; refund if CaterCube fails to deliver a confirmed booking; auditable charge breakdown) and enforced the 48-hour floor in code. **Legal/tax/operational validation, refund amount/timing/exceptions, and coverage/capacity remain unresolved.** India provider/fee/settlement/tax options were researched and recorded for the owner to decide (`docs/PAYMENT_PROVIDER_RESEARCH.md`, `D-019`); `D-005`/`D-006`/`D-007` remain **open**. All work remains synthetic sandbox data: no real users, no approved commercial terms.
+**State:** Monorepo foundation + server-authenticated sandbox vertical slice. Session 3 made the primary client journey reachable end-to-end (client request → vendor → operations → field → supervisor → `CLOSED`, full audit trail). Session 4 added vendor-response tracking with an admin-only escalation queue, and made sandbox sign-in fail closed in production-looking deployments. **Session 5 polished the mobile sandbox identity chooser and fixed a session-hygiene defect.** **Session 6 added the first payment slice: a sandbox-only payment engine (deposit + refund state machine, server-side order/amount/currency binding, idempotent intent creation, duplicate/stale/out-of-order event handling) behind a provider port whose only implementation is a synthetic in-process double, exposed at `GET/POST /api/v1/bookings/[id]/payments`.** **No provider was selected, no credentials exist, no network call is made, and no money can move.** **Session 6b recorded the owner/board product direction as `D-020`** (nationwide India intent, English first, public access; Swiggy as UX inspiration only; intended caterer↔customer contract with one CaterCube checkout; ≥48-hour advance booking; refund if CaterCube fails to deliver a confirmed booking; auditable charge breakdown) and enforced the 48-hour floor in code. **Legal/tax/operational validation, refund amount/timing/exceptions, and coverage/capacity remain unresolved.** **Session 6c amended the payment flow (`D-021`): checkout now precedes capacity review, a paid order is `PENDING REVIEW` and never confirmed, and a customer is refunded if capacity is unavailable or CaterCube cannot fulfil. The sandbox was reviewed against that flow and updated — including a real defect where the refund was unreachable while an order was still pending review.** India provider/fee/settlement/tax options were researched and recorded for the owner to decide (`docs/PAYMENT_PROVIDER_RESEARCH.md`, `D-019`); `D-005`/`D-006`/`D-007` remain **open**. All work remains synthetic sandbox data: no real users, no approved commercial terms.
 
 **⚠ The owner's reference screenshot was NOT present in this workspace.** The right-edge floating
 controls were judged to be Android/Chrome system overlays from source inspection (the app has no
@@ -21,10 +21,32 @@ screenshot.
 - Run all verification gates from repo root:
   - `npm audit --audit-level=high` (currently `found 0 vulnerabilities`)
   - `npm run typecheck` (currently 0 errors)
-  - `npm test` (currently **144 passing: 79 core + 46 admin + 19 mobile**)
+  - `npm test` (currently **158 passing: 88 core + 51 admin + 19 mobile**)
   - `npm run build`
   - Preview server: `CATERCUBE_SESSION_SECRET='local-preview-sandbox-secret-32bytes-minimum!!' CATERCUBE_ALLOW_SANDBOX_AUTH=true npm run start -w @catercube/admin` (binds `0.0.0.0:3000`). **`CATERCUBE_ALLOW_SANDBOX_AUTH=true` is required for `next start`** — without it (and without `VERCEL_ENV=preview`) sandbox sign-in returns `403 SANDBOX_AUTH_DISABLED`. That refusal is the intended D-012 behaviour, not a bug.
   - Sign in as a client over HTTP: `curl -c /tmp/cj -X POST localhost:3000/api/v1/session -H 'Content-Type: application/json' -d '{"principalId":"demo_client_1"}'`
+
+## What Session 6c verified (do not redo)
+- **Payment sequencing (`D-021`)** supersedes the ordering in `D-020` A5: checkout **before** capacity
+  review; paid ⇒ **`PENDING REVIEW`**, never confirmed; refund on failed review. **Do not "fix" this back
+  to pay-after-review** — it is owner-confirmed intent. The *legal/tax validation* of it is still open.
+- **`DEPOSIT_HELD_PENDING_REVIEW_SANDBOX`** is the state a captured deposit lands in.
+  `describePaymentStatus` renders it as "Payment received (simulated) — booking NOT confirmed, capacity
+  review pending". **Do not route a captured deposit into a "recorded/settled" state** — that was the
+  defect fixed this session.
+- **`isBookingConfirmedForCustomer`** is the only correct way to decide whether to tell a user a booking
+  is confirmed. It requires a committed lifecycle status **AND** a non-pending payment. **Guard proven**:
+  removing the pending-review exclusion fails the suite.
+- **Refunds must work while pending review.** `createRefundIntent` accepts both
+  `DEPOSIT_HELD_PENDING_REVIEW_SANDBOX` and `DEPOSIT_RECORDED_SANDBOX`. Requiring a "recorded" deposit
+  made the confirmed remedy unreachable — a defect found by review, not by a failing test.
+- **No settlement/payout model exists, deliberately.** `internalVendorNetPayoutPaise` is an internal
+  illustrative figure (redacted from customer views), **not** a payout instruction. Do not build payouts
+  before merchant-of-record is settled.
+- **Live proof**: captured deposit with `bookingStatus: REQUESTED`; client refund 403; admin refund 200;
+  `refund.processed` → `REFUNDED_SANDBOX`; all responses `simulation: true`.
+- **Test counts**: core **88**, admin **51**, mobile 19 — **158 total**.
+- **Not claimed**: capacity, availability, review SLA, capture strategy, refund timing, or any provider.
 
 ## What Session 6b verified (do not redo)
 - **Owner/board direction is recorded as `D-020`**, split into (A) confirmed product intent,
@@ -117,7 +139,12 @@ screenshot.
 - **CA/legal review of the intended contract shape** (`D-020` A3): who is the seller / merchant of
   record, who invoices, GST on supply, e-commerce-operator TCS/TDS, escrow-payout chain, refund
   liability. **Nothing live moves before this.**
-- **Refund policy** (`D-020` A5): amount, timing/SLA, partial vs full, exceptions.
+- **Refund policy** (`D-020` A5 / `D-021` A3): amount, timing/SLA, partial vs full, exceptions.
+- **Review SLA** (`D-021` B): the maximum time an order may sit in `PENDING REVIEW` before CaterCube must
+  confirm or refund. Nothing enforces a limit today.
+- **Authorize-vs-capture** (`D-021` B): hold funds at checkout and capture after review passes, or
+  capture immediately and refund on failure? Provider limits differ sharply (Razorpay auto-refunds
+  uncaptured authorizations after **3 days**).
 - **Coverage matrix + capacity model** (`D-005`): serviceable areas, verified caterer inventory per
   area, field-team throughput, maximum guests, concurrent-event limit.
 - **Charge-breakdown contents** (`D-006`): exact line items, rates, taxes and terms.

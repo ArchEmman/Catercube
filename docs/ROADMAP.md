@@ -11,7 +11,9 @@
 - [x] Recommend limited private stage photos/checklists only; no call recording, event video or continuous client-visible GPS in pilot. [ ] Confirm consent, access/retention and incident policies for India.
 - [x] **Intended contract shape confirmed as product intent (`D-020` A3):** caterer↔customer contract, single CaterCube-collected checkout, later caterer settlement. [ ] **CA/legal validation required** on seller status, GST, e-commerce-operator TCS/TDS, invoicing, merchant of record and refund liability.
 - [x] **At least 48 hours' advance booking confirmed (`D-020` A4), enforced in code** as `max(48, vendor lead time)`. [ ] Validate operationally that caterer + field-team capacity can be verified inside 48 hours at nationwide scale.
-- [x] **Refund principle confirmed (`D-020` A5):** refund if CaterCube fails to deliver a confirmed booking. [ ] **Undecided:** amount, timing/SLA, partial vs full, and exceptions.
+- [x] **Refund principle confirmed (`D-020` A5, extended by `D-021` A3):** refund if CaterCube fails to deliver a confirmed booking **or cannot fulfil at all after payment**. [ ] **Undecided:** amount, timing/SLA, partial vs full, and exceptions.
+- [x] **Payment sequencing confirmed (`D-021`):** checkout is initiated **before** capacity review; the order shows **`PENDING REVIEW`, not confirmed**; refund follows a failed review. [ ] **Undecided:** the review SLA (max time in `PENDING REVIEW` before refund), and whether funds are **authorized/held** or **captured** at checkout — both need CA/legal + provider input.
+- [ ] **Consumer-terms review of collecting before capacity is known** (`D-021` B): how long funds may be held, what the customer is told at checkout, and the refund deadline. **Blocks any live checkout.**
 - [ ] Validate actual integrations/contracts/providers for India (payments, auth/OTP, messaging, maps, masked calls, media).
 - [ ] Conduct customer/vendor discovery and document MVP acceptance criteria / success metrics.
 - **Exit:** approved product spec, initial threat model (`docs/SECURITY/THREAT_MODEL.md` drafted), architecture ADR (`ADR-001`), design direction/tokens, and testable milestone plan.
@@ -40,7 +42,9 @@
 - [ ] Real provider adapter + **signature-verified** webhook endpoint. Deliberately not built: the port is in place, but implementing it requires an approved provider (`D-007`). Signature verification is unreachable work until then.
 - [ ] Owner selects India payment provider and payout/settlement model (`D-007`); options and source conflicts recorded in `docs/PAYMENT_PROVIDER_RESEARCH.md`.
 - [ ] **CA/legal review of the intended contract shape** (`D-020` A3): seller status, merchant of record, GST, e-commerce-operator TCS/TDS, invoicing, escrow/payout chain, refund liability. **Blocks any live checkout.**
-- [ ] **Refund policy decided** (`D-020` A5): amount, timing/SLA, partial vs full, exceptions — before any refund promise is shown to a customer.
+- [ ] **Refund policy decided** (`D-020` A5 / `D-021` A3): amount, timing/SLA, partial vs full, exceptions — before any refund promise is shown to a customer.
+- [ ] **Review-resolution flow built** once capacity (`D-005`) exists: `PENDING REVIEW` → confirmed, or → refunded. Today the sandbox models the *states and refund path* but nothing can actually determine capacity, so review cannot be concluded by the system.
+- [ ] **Settlement/payout model built** once merchant-of-record is settled (`D-020` A3). Deliberately absent today — the sandbox collects but never pays a caterer, because the payout chain is legally unresolved.
 - [ ] **Charge-breakdown contents approved** (`D-020` A6, `D-006`): exact line items, rates, taxes and terms; then encoded as configuration rather than copy.
 - [ ] **Coverage matrix + capacity model supplied** (`D-005`): serviceable areas, verified caterer inventory per area, field-team throughput, max guests, concurrent-event limit. **Blocks any availability or nationwide claim.**
 - [ ] **Availability engine** that requires verified caterer **and** CaterCube field-team capacity per location/date and fails closed to "not confirmed". Must not exist as a boolean `available` flag.

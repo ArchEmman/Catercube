@@ -22,15 +22,17 @@ import type {
  * Version of the client-facing booking terms acknowledgement.
  * Bump this when the wording in `apps/admin`/`apps/mobile` changes so accepted versions stay auditable.
  */
-export const BOOKING_TERMS_VERSION = 'pilot-2026-12-draft-2';
+export const BOOKING_TERMS_VERSION = 'pilot-2026-12-draft-3';
 
 export const BOOKING_TERMS_TEXT =
-  'I understand this is a sandbox pilot request, not a confirmed booking. It becomes confirmed only ' +
-  'once the caterer accepts and CaterCube confirms it has field-team capacity for my venue and date; ' +
-  'submitting a request does not reserve capacity. Final prices, taxes, payment schedule, ' +
-  'cancellation/refund rules and service terms are not yet approved and will be shown for ' +
-  'confirmation before any payment. I understand the caterer must acknowledge my dietary/allergy ' +
-  'brief before accepting, and that partner kitchens are not certified allergen-free facilities.';
+  'I understand this is a sandbox pilot request, not a confirmed booking. Payment may be collected ' +
+  'before capacity is checked; paying does not confirm the booking, and my order stays under review ' +
+  'after payment. It becomes confirmed only once the caterer accepts and CaterCube confirms it has ' +
+  'field-team capacity for my venue and date; submitting a request does not reserve capacity. If ' +
+  'capacity is unavailable or CaterCube cannot fulfil the order, I will be refunded. Final prices, ' +
+  'taxes, payment schedule, refund timing and service terms are not yet approved. I understand the ' +
+  'caterer must acknowledge my dietary/allergy brief before accepting, and that partner kitchens are ' +
+  'not certified allergen-free facilities.';
 
 export interface BookingRequestInput {
   clientId: string;

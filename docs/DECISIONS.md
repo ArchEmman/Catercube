@@ -454,3 +454,76 @@ confirmed" when either is unknown.
 - **Revisit when:** the owner's CA/legal adviser rules on the contract structure; refund amount/timing
   and charge-breakdown content are approved; a coverage/capacity matrix (`D-005`) is supplied; a
   provider is approved (`D-007`).
+
+### D-021 — Checkout precedes capacity review; a paid order is PENDING REVIEW, never "confirmed" (2026-12-04)
+- **Status:** **Owner/board-confirmed product intent**, recorded as an *amendment to `D-020`*. It
+  **supersedes** the ordering implied by `D-020` A5, which conditioned the refund on a *confirmed*
+  booking and leaned on vendor acceptance + operations assignment. It does **not** relax any of
+  `D-020` B/C — the contract structure, refund amount/timing/exceptions, rates, coverage and capacity
+  remain unvalidated, and payments remain **sandbox-only**.
+- **Context:** `D-020` A5 said "refund if CaterCube fails to deliver a **confirmed** booking", and
+  `D-020` E said confirmation needs vendor acceptance **plus** operations assignment. Read literally,
+  that put capacity review *before* money. The owner/board has now confirmed the opposite commercial
+  sequence, which is common for event marketplaces and materially changes what the customer sees
+  immediately after paying.
+
+**A. Confirmed product intent**
+1. **Checkout is initiated before caterer and field-team capacity review.** The customer pays first;
+   CaterCube then determines whether it can actually fulfil the order. Capacity review is *after*
+   checkout, not a gate in front of it.
+2. **After payment the order is `PENDING REVIEW` — explicitly not confirmed.** The post-payment state
+   must name the outstanding review. Paying does **not** produce a confirmed booking, and no surface
+   may suggest it does.
+3. **If capacity is unavailable, or CaterCube cannot fulfil, the customer is refunded.** Refund is the
+   remedy for a failed review. This *extends* `D-020` A5 from "fails to deliver a confirmed booking"
+   to also cover "cannot be fulfilled at all".
+4. **A successful checkout must never be rendered as a confirmed booking.** This is a hard copy and
+   state rule, not a styling preference.
+
+**B. Still requires professional validation — do NOT treat as settled**
+- **Contract structure remains unresolved (`D-020` A3/B).** Collecting money *before* CaterCube knows
+  whether it can perform makes the legal questions sharper, not softer: who is the merchant of record
+  for funds held during review, whose liability attaches while the order is unfulfillable, and how long
+  CaterCube may hold funds before refunding. **CA/legal must review this sequencing specifically.**
+- **Refund amount/timing/exceptions are still undecided (`D-020` B, `D-006`).** "Refunded if capacity is
+  unavailable" is the confirmed *principle*; the deadline by which a review must conclude and a refund
+  must be issued is **not** set. Holding customer money for an undefined period is a consumer-protection
+  exposure that must be resolved before any live checkout.
+- **The review SLA itself is undecided.** How long a `PENDING REVIEW` order may sit before CaterCube
+  must either confirm or refund is an operational and consumer-terms decision, not an engineering one.
+- **Capacity is still unmodelled (`D-005`).** Nothing in the codebase can determine whether capacity
+  exists; today the review outcome is driven by ordinary booking lifecycle actions.
+- **Authorization (hold) vs capture.** Whether funds are *authorized* at checkout and *captured* only
+  after review passes — or captured immediately and refunded on failure — is a **provider and legal
+  question**, not yet decided. It changes both the customer's experience and CaterCube's exposure.
+  Provider support for this is researched in `docs/PAYMENT_PROVIDER_RESEARCH.md`.
+
+**C. Explicitly forbidden**
+- No live provider selection or activation, no live checkout, no Production change (`D-019`, `R-002`).
+- No copy anywhere that equates payment with confirmation.
+- No availability, capacity, refund-timing or coverage claim presented as confirmed.
+
+**D. Engineering consequence — sandbox accuracy reviewed, not rebuilt**
+The sandbox was reviewed against A1–A4. What already held and what was wrong:
+- **Already correct:** a booking starts `REQUESTED`; payment success only moves the *payment* label;
+  vendor acceptance still requires explicit safety acknowledgement; a failed refund never reads as
+  refunded; no settlement/payout model exists (correct — see E).
+- **Wrong and fixed:** `DEPOSIT_RECORDED_SANDBOX` reads as "deposit recorded", which a customer or
+  operator can easily mistake for "paid, therefore sorted". Nothing in the state named the outstanding
+  review. Added **`DEPOSIT_HELD_PENDING_REVIEW_SANDBOX`**, which the deposit `payment.captured` event now
+  produces, plus `describePaymentStatus` copy that states review is pending and the booking is not
+  confirmed. A single helper, `isBookingConfirmedForCustomer`, now encodes the rule that a confirmed
+  booking requires a real confirmation status **and** a payment that is not pending review — so the two
+  cannot drift apart in future UI.
+- **Not added: a separate settlement/payout model.** Deferred deliberately (see E).
+
+**E. Settlement is intentionally still absent**
+CaterCube collects, then later settles to the caterer (`D-020` A3). No settlement or payout state
+machine exists, and none should be added yet: the payout chain depends on the unresolved merchant-of-
+record and escrow design, and building it now would encode an unvalidated legal position. The existing
+`internalVendorNetPayoutPaise` figure remains an **internal, illustrative** sandbox value that is
+redacted from customer views (`authz.ts`) — it is not a payout instruction.
+
+- **Revisit when:** CA/legal rules on collecting before capacity review (including hold-before-capture);
+  the review SLA and refund deadline are set; `D-005` supplies a capacity model; a provider is approved
+  (`D-007`).

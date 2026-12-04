@@ -35,6 +35,14 @@ export type BookingStatus =
 export type PaymentStatus =
   | 'QUOTE_ONLY_SANDBOX'
   | 'DEPOSIT_PENDING_SANDBOX'
+  /**
+   * Deposit collected, but CaterCube has NOT confirmed it can fulfil the order.
+   *
+   * Checkout deliberately precedes caterer/field-team capacity review (`D-021`). This state exists so
+   * that "we took your money" is never rendered as "your booking is confirmed" — the review is still
+   * outstanding and the order can still end in a refund.
+   */
+  | 'DEPOSIT_HELD_PENDING_REVIEW_SANDBOX'
   | 'DEPOSIT_RECORDED_SANDBOX'
   | 'DEPOSIT_FAILED_SANDBOX'
   | 'REFUND_PENDING_SANDBOX'

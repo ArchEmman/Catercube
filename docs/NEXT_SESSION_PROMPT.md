@@ -56,13 +56,18 @@ A focused catering MVP remains the priority. Never scrape, imitate trademarks, o
 **Confirmed by the owner/board:** nationwide India launch intent, English first, public access; Swiggy
 as **broad UX inspiration only** (no integration/copying/brand imitation); intended **caterer↔customer
 contract** with a **single CaterCube-collected checkout** and **later caterer settlement**; **≥48 hours'
-advance booking** (enforced in code); **refund if CaterCube fails to deliver a confirmed booking**;
-**auditable customer-facing charge breakdown**.
+advance booking** (enforced in code); **auditable customer-facing charge breakdown**.
+
+**Payment sequencing (`D-021`, amends `D-020`):** **checkout is initiated BEFORE caterer and
+field-team capacity review.** After payment the order is **`PENDING REVIEW` — not confirmed**. If
+capacity is unavailable or CaterCube cannot fulfil, the customer is **refunded**. **A successful
+checkout must never be rendered as a confirmed booking.** Use
+`isBookingConfirmedForCustomer` rather than inferring confirmation from a status or a payment alone.
 
 **Not validated — never present as settled:** seller status / merchant of record / GST /
 e-commerce-operator TCS/TDS / invoicing / refund liability (**CA + legal review**); refund **amount,
-timing and exceptions**; charge-breakdown **contents and rates**; whether 48 hours is operationally
-achievable nationwide.
+timing and exceptions**; **the review SLA and whether funds are authorized or captured at checkout**;
+charge-breakdown **contents and rates**; whether 48 hours is operationally achievable nationwide.
 
 **Unresolved:** **capacity limits and coverage matrix (`D-005`)**. **Never imply availability.** A
 caterer listing is not availability; confirmation requires verified caterer **and** CaterCube field-team

@@ -44,6 +44,15 @@ The intended model is **one CaterCube-collected checkout** with **later caterer 
 
 - **Collection** is a customer-facing flow: one payment from the customer to CaterCube, producing an
   auditable charge breakdown (`D-020` A6 — content deferred to `D-006`).
+- **Collection happens BEFORE capacity review (`D-021`).** A captured deposit lands in
+  `DEPOSIT_HELD_PENDING_REVIEW_SANDBOX`, never in a state that reads as confirmed. Confirmation is a
+  *separate* fact requiring vendor acceptance + operations assignment; the two are combined only via
+  `isBookingConfirmedForCustomer`. This ordering means the payment state machine, not the booking state
+  machine, is where "we owe this customer a refund" becomes visible.
+- **A failed review is refundable while still pending.** `createRefundIntent` accepts both
+  `DEPOSIT_HELD_PENDING_REVIEW_SANDBOX` and `DEPOSIT_RECORDED_SANDBOX`; requiring a "recorded" deposit
+  would have made the confirmed failed-review remedy unreachable. A failed refund returns to
+  pending-review, not to a confirmed-looking state.
 - **Settlement** is an internal, caterer-facing flow. The customer must never see settlement status as
   something they must resolve, and settlement must never be modelled as "the customer pays the caterer
   directly".
@@ -54,7 +63,15 @@ The intended model is **one CaterCube-collected checkout** with **later caterer 
 - **Nothing here is legally validated.** Merchant of record, GST, e-commerce-operator TCS/TDS,
   invoicing and refund liability all remain open (see `docs/PAYMENT_PROVIDER_RESEARCH.md`).
 
-### 2. Availability is a computed permission, never a default
+### 2. Settlement is absent by design, and must not be simulated
+
+There is **no settlement or payout state machine**. `internalVendorNetPayoutPaise` exists only as an
+illustrative internal number inside the quote snapshot and is redacted from customer-facing views. It is
+**not** a payout instruction and no code moves it anywhere. Adding a settlement model now would encode
+an unvalidated merchant-of-record position (`D-020` A3, `D-021` B), so the collection side and the
+settlement side are deliberately asymmetric: collection is modelled, settlement is not.
+
+### 3. Availability is a computed permission, never a default
 
 `D-020` E requires verified capacity. The architecture must therefore treat availability as an
 **explicit, expensive-to-earn assertion**:

@@ -35,7 +35,9 @@ The owner selected India as the target country and confirmed the standalone mode
 - **Swiggy is broad UX inspiration only** — no integration, no API dependency, no copying or brand imitation.
 - **Intended contract: caterer ↔ customer**, with a **single CaterCube-collected checkout** and **later caterer settlement**. **Pending CA/legal validation** (seller status, merchant of record, GST, TCS/TDS, invoicing, refund liability).
 - **At least 48 hours' advance booking** — enforced in code as `max(48, vendor lead time)`.
-- **Refund if CaterCube fails to deliver a confirmed booking** — the trigger is confirmed; **amount, timing and exceptions are undecided**.
+- **Checkout happens BEFORE capacity review (`D-021`).** The customer pays first; the order then shows
+  **`PENDING REVIEW`, explicitly not confirmed**. **Paying is never evidence of confirmation.**
+- **Refund if capacity is unavailable or CaterCube cannot fulfil** — the trigger is confirmed; **amount, timing and exceptions are undecided**. A review SLA (max time before refund) is also undecided.
 - **Customer-facing, auditable charge breakdown** required; **exact rates and terms deferred**.
 
 Still open: **service coverage matrix and capacity limits (`D-005`)**, city rollout sequence, additional languages, providers (`D-007`), exact commercial policies and legal entity. **Nationwide intent is not a coverage claim, and availability must never be implied** — confirmation requires verified caterer *and* CaterCube field-team capacity for that location and date. INR/GST/FSSAI references in the brief are not a legal determination; verify current requirements for the actual state/city and business model. Do not silently assume details not yet approved. **Payments remain sandbox-only.**

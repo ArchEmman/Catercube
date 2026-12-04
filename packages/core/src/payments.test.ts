@@ -7,7 +7,9 @@ import {
   createDepositIntent,
   createRefundIntent,
   createSyntheticSandboxProvider,
+  describeOrderConfirmation,
   describePaymentStatus,
+  isBookingConfirmedForCustomer,
   paymentIdempotencyKey,
   PAYMENT_SIMULATION_NOTICE,
   type BookingRecord,
@@ -155,6 +157,7 @@ describe('sandbox provider boundary', () => {
       [
         'QUOTE_ONLY_SANDBOX',
         'DEPOSIT_PENDING_SANDBOX',
+        'DEPOSIT_HELD_PENDING_REVIEW_SANDBOX',
         'DEPOSIT_RECORDED_SANDBOX',
         'DEPOSIT_FAILED_SANDBOX',
         'REFUND_PENDING_SANDBOX',
@@ -367,7 +370,9 @@ describe('idempotency and duplicate/replayed events', () => {
     assert.equal(res.ok, true);
     assert.equal(res.outcome, 'applied');
     assert.equal(res.intent!.status, 'SUCCEEDED');
-    assert.equal(res.booking!.paymentStatus, 'DEPOSIT_RECORDED_SANDBOX');
+    // D-021: checkout precedes capacity review, so a captured deposit is held PENDING REVIEW and must
+    // never land in a state that could be read as a confirmed booking.
+    assert.equal(res.booking!.paymentStatus, 'DEPOSIT_HELD_PENDING_REVIEW_SANDBOX');
     assert.deepEqual(res.intent!.appliedEventIds, ['evt_provider_1']);
   });
 
@@ -428,7 +433,7 @@ describe('idempotency and duplicate/replayed events', () => {
     );
     assert.equal(lateFailure.ok, false);
     assert.match(lateFailure.error ?? '', /already succeeded/);
-    assert.equal(captured.booking!.paymentStatus, 'DEPOSIT_RECORDED_SANDBOX');
+    assert.equal(captured.booking!.paymentStatus, 'DEPOSIT_HELD_PENDING_REVIEW_SANDBOX');
   });
 });
 
@@ -460,7 +465,7 @@ describe('failure, pending and refund paths', () => {
     );
     assert.equal(retried.ok, true);
     assert.equal(retried.intent!.status, 'SUCCEEDED');
-    assert.equal(retried.booking!.paymentStatus, 'DEPOSIT_RECORDED_SANDBOX');
+    assert.equal(retried.booking!.paymentStatus, 'DEPOSIT_HELD_PENDING_REVIEW_SANDBOX');
   });
 
   it('authorized keeps the deposit pending rather than recording it', () => {
@@ -508,9 +513,9 @@ describe('failure, pending and refund paths', () => {
       existingIntents: []
     });
     assert.equal(res.ok, false);
-    assert.match(res.error ?? '', /requires a recorded deposit/i);
+    assert.match(res.error ?? '', /requires a collected deposit/i)
     // Must not silently claim a refund policy exists.
-    assert.match(res.error ?? '', /not yet approved \(D-006\)/);
+    assert.match(res.error ?? '', /not yet approved \(D-006/);
   });
 
   it('a refund event on a deposit intent is rejected outright', () => {
@@ -545,8 +550,8 @@ describe('failure, pending and refund paths', () => {
     assert.equal(refundFailed.intent!.status, 'FAILED');
     assert.equal(
       refundFailed.booking!.paymentStatus,
-      'DEPOSIT_RECORDED_SANDBOX',
-      'a failed refund must not mark the booking refunded'
+      'DEPOSIT_HELD_PENDING_REVIEW_SANDBOX',
+      'a failed refund must not mark the booking refunded, and must not read as confirmed'
     );
   });
 
@@ -590,5 +595,120 @@ describe('failure, pending and refund paths', () => {
     const before = JSON.stringify({ b, intent });
     applySandboxPaymentEvent(b, intent, event(), NOW);
     assert.equal(JSON.stringify({ b, intent }), before);
+  });
+});
+
+/* -------------------------------------------------------------------------------------------------
+ * D-021 — checkout precedes capacity review: paid is NOT confirmed
+ * ---------------------------------------------------------------------------------------------- */
+
+describe('a paid order is pending review, never confirmed (D-021)', () => {
+  const confirmedStatuses = [
+    'VENDOR_ACCEPTED',
+    'OPERATIONS_ASSIGNED',
+    'PICKUP_COMPLETED',
+    'ARRIVED_AT_VENUE',
+    'SERVING_STARTED',
+    'EQUIPMENT_RETURNED',
+    'CLOSED'
+  ] as const;
+
+  it('captured deposit alone never confirms a booking, at any lifecycle status', () => {
+    // The core rule: money in the door proves nothing about capacity. Even at the furthest lifecycle
+    // status, a deposit still awaiting review must not read as confirmed.
+    for (const status of confirmedStatuses) {
+      const b = booking({ status, paymentStatus: 'DEPOSIT_HELD_PENDING_REVIEW_SANDBOX' });
+      assert.equal(
+        isBookingConfirmedForCustomer(b),
+        false,
+        `${status} + pending-review deposit must not be confirmed`
+      );
+    }
+  });
+
+  it('confirms only when the lifecycle commits AND the payment is not pending review', () => {
+    for (const status of confirmedStatuses) {
+      assert.equal(
+        isBookingConfirmedForCustomer({ status, paymentStatus: 'DEPOSIT_RECORDED_SANDBOX' }),
+        true,
+        `${status} + recorded deposit should be confirmed`
+      );
+    }
+    for (const status of ['DRAFT', 'REQUESTED', 'VENDOR_REJECTED', 'CANCELLED'] as const) {
+      assert.equal(
+        isBookingConfirmedForCustomer({ status, paymentStatus: 'DEPOSIT_RECORDED_SANDBOX' }),
+        false,
+        `${status} must never be confirmed even with a deposit`
+      );
+    }
+  });
+
+  it('never treats a refunded, refunding failed or failed payment as confirmed', () => {
+    for (const paymentStatus of [
+      'DEPOSIT_PENDING_SANDBOX',
+      'DEPOSIT_FAILED_SANDBOX',
+      'REFUND_PENDING_SANDBOX',
+      'REFUNDED_SANDBOX'
+    ] as const) {
+      assert.equal(
+        isBookingConfirmedForCustomer({ status: 'VENDOR_ACCEPTED', paymentStatus }),
+        false,
+        `${paymentStatus} must not be confirmed`
+      );
+    }
+  });
+
+  it('lets the customer see that review is pending, in words that do not imply confirmation', () => {
+    const copy = describeOrderConfirmation({
+      status: 'REQUESTED',
+      paymentStatus: 'DEPOSIT_HELD_PENDING_REVIEW_SANDBOX'
+    });
+    assert.match(copy, /NOT confirmed/i);
+    assert.match(copy, /review|checking/i);
+    assert.match(copy, /refund/i);
+    assert.doesNotMatch(copy, /^Booking confirmed\.?$/i);
+  });
+
+  it('does not say "confirmed" for a rejected caterer even when money was taken', () => {
+    const copy = describeOrderConfirmation({
+      status: 'VENDOR_REJECTED',
+      paymentStatus: 'DEPOSIT_HELD_PENDING_REVIEW_SANDBOX'
+    });
+    assert.doesNotMatch(copy, /booking confirmed/i);
+  });
+
+  it('exposes review-pending as a distinct payment state with honest copy', () => {
+    const label = describePaymentStatus('DEPOSIT_HELD_PENDING_REVIEW_SANDBOX');
+    assert.match(label, /simulated/i);
+    assert.match(label, /NOT confirmed/i);
+    assert.match(label, /review/i);
+  });
+
+  it('allows a refund while the order is still pending review (the failed-review remedy)', () => {
+    const b = booking({ paymentStatus: 'DEPOSIT_HELD_PENDING_REVIEW_SANDBOX' });
+    const res = createRefundIntent({ booking: b, actor: admin, nowIso: NOW, existingIntents: [] });
+    assert.equal(res.ok, true, res.error);
+    assert.equal(res.value!.purpose, 'REFUND');
+    // Refund is capped at the deposit actually collected.
+    assert.equal(res.value!.amountPaise, DEPOSIT);
+  });
+
+  it('refuses a second deposit while review is pending', () => {
+    const b = booking({ paymentStatus: 'DEPOSIT_HELD_PENDING_REVIEW_SANDBOX' });
+    const res = createDepositIntent({
+      booking: b,
+      actor: client1,
+      nowIso: NOW,
+      existingIntents: []
+    });
+    assert.equal(res.ok, false);
+    assert.match(res.error ?? '', /already settled/i);
+  });
+
+  it('carries the simulation notice through the review and refund states', () => {
+    const b = booking({ status: 'REQUESTED', paymentStatus: 'DEPOSIT_HELD_PENDING_REVIEW_SANDBOX' });
+    const captured = applySandboxPaymentEvent(b, pendingDeposit(booking()), event(), NOW);
+    assert.equal(captured.isSimulation, true);
+    assert.match(captured.notice, /not a real payment/i);
   });
 });

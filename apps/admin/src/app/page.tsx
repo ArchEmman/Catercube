@@ -4,8 +4,11 @@ import { useCallback, useEffect, useState } from 'react';
 import EscalationQueue from '@/components/EscalationQueue';
 import NewBookingRequest from '@/components/NewBookingRequest';
 import {
+  describeOrderConfirmation,
+  describePaymentStatus,
   describeVendorResponseSlaState,
   formatInrFromPaise,
+  isBookingConfirmedForCustomer,
   type AuditEvent,
   type BookingStatus,
   type Principal,
@@ -859,9 +862,25 @@ export default function OperationsConsolePage() {
                               color: 'var(--cc-accent-warn)'
                             }}
                           >
-                            {selected.paymentStatus}
+                            {describePaymentStatus(selected.paymentStatus)}
                           </span>
                         </div>
+                        {/* D-021: money in the door is not a confirmed booking. Surface the review
+                            state explicitly so an operator cannot read a paid order as fulfilled. */}
+                        <p
+                          className="cc-hint"
+                          role="status"
+                          aria-live="polite"
+                          style={{ marginTop: '6px' }}
+                          data-testid="order-confirmation-state"
+                        >
+                          {describeOrderConfirmation(selected)}
+                          {isBookingConfirmedForCustomer(selected) ? null : (
+                            <strong style={{ display: 'block' }}>
+                              Not a confirmed booking — do not treat as guaranteed.
+                            </strong>
+                          )}
+                        </p>
                       </div>
 
                       {/* Vendor response clock — the same authoritative state the ops queue uses */}

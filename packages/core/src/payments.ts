@@ -1,5 +1,6 @@
 import type {
   BookingRecord,
+  BookingStatus,
   PaymentIntentRecord,
   PaymentPurpose,
   PaymentStatus,
@@ -198,6 +199,7 @@ export function createDepositIntent(input: CreateDepositIntentInput): PaymentRes
 
   // A booking that already holds (or has returned) the deposit must never collect it twice.
   if (
+    booking.paymentStatus === 'DEPOSIT_HELD_PENDING_REVIEW_SANDBOX' ||
     booking.paymentStatus === 'DEPOSIT_RECORDED_SANDBOX' ||
     booking.paymentStatus === 'REFUND_PENDING_SANDBOX' ||
     booking.paymentStatus === 'REFUNDED_SANDBOX'
@@ -249,7 +251,9 @@ function bookingStatusForIntent(purpose: PaymentPurpose, status: PaymentIntentRe
       case 'PENDING':
         return 'DEPOSIT_PENDING_SANDBOX';
       case 'SUCCEEDED':
-        return 'DEPOSIT_RECORDED_SANDBOX';
+        // Checkout precedes capacity review (`D-021`). A captured deposit therefore lands in
+        // pending-review, NOT in a state that could be read as a confirmed booking.
+        return 'DEPOSIT_HELD_PENDING_REVIEW_SANDBOX';
       case 'FAILED':
         return 'DEPOSIT_FAILED_SANDBOX';
       case 'REFUNDED':
@@ -264,8 +268,10 @@ function bookingStatusForIntent(purpose: PaymentPurpose, status: PaymentIntentRe
     case 'REFUNDED':
       return 'REFUNDED_SANDBOX';
     case 'FAILED':
-      // A failed refund leaves the deposit recorded; never silently mark it refunded.
-      return 'DEPOSIT_RECORDED_SANDBOX';
+      // A failed refund leaves the deposit held; never silently mark it refunded. It returns to the
+      // pending-review state, because a refund that failed is usually a failed-review order still
+      // awaiting its remedy — not a confirmed booking.
+      return 'DEPOSIT_HELD_PENDING_REVIEW_SANDBOX';
   }
 }
 
@@ -429,9 +435,15 @@ export function createRefundIntent(input: {
   const authz = authorizePaymentAction(actor, 'payment:refund', booking);
   if (!authz.allowed) return fail(authz.reason);
 
-  if (booking.paymentStatus !== 'DEPOSIT_RECORDED_SANDBOX') {
+  // A refund must be possible while the order is still under capacity review — that is precisely the
+  // failed-review path (`D-021` A3). Requiring a "recorded" deposit here would have made the confirmed
+  // remedy unreachable, so both post-capture states are refundable.
+  const refundable =
+    booking.paymentStatus === 'DEPOSIT_HELD_PENDING_REVIEW_SANDBOX' ||
+    booking.paymentStatus === 'DEPOSIT_RECORDED_SANDBOX';
+  if (!refundable) {
     return fail(
-      `Refund requires a recorded deposit (current: ${booking.paymentStatus}). Refund policy itself is not yet approved (D-006).`
+      `Refund requires a collected deposit (current: ${booking.paymentStatus}). Refund policy itself is not yet approved (D-006, D-021 B).`
     );
   }
 
@@ -465,6 +477,8 @@ export function describePaymentStatus(status: PaymentStatus): string {
       return 'Quote only — no deposit requested yet';
     case 'DEPOSIT_PENDING_SANDBOX':
       return 'Deposit pending (simulated)';
+    case 'DEPOSIT_HELD_PENDING_REVIEW_SANDBOX':
+      return 'Payment received (simulated) — booking NOT confirmed, capacity review pending';
     case 'DEPOSIT_RECORDED_SANDBOX':
       return 'Deposit recorded (simulated — no money moved)';
     case 'DEPOSIT_FAILED_SANDBOX':
@@ -474,4 +488,64 @@ export function describePaymentStatus(status: PaymentStatus): string {
     case 'REFUNDED_SANDBOX':
       return 'Refunded (simulated — no money moved)';
   }
+}
+
+/** Booking statuses that represent a genuine commitment to deliver. */
+const CUSTOMER_CONFIRMING_STATUSES: readonly BookingStatus[] = [
+  'VENDOR_ACCEPTED',
+  'OPERATIONS_ASSIGNED',
+  'PICKUP_COMPLETED',
+  'ARRIVED_AT_VENUE',
+  'SERVING_STARTED',
+  'EQUIPMENT_RETURNED',
+  'CLOSED'
+];
+
+/**
+ * Is this booking genuinely confirmed for the customer?
+ *
+ * Checkout deliberately happens before capacity review (`D-021`), so a captured payment on its own
+ * proves nothing about fulfilment. Confirmation requires BOTH a real commitment status AND a payment
+ * that is not still awaiting review. Any surface that shows a "confirmed" state must call this rather
+ * than inferring confirmation from `status` or `paymentStatus` alone.
+ */
+export function isBookingConfirmedForCustomer(booking: {
+  status: BookingStatus;
+  paymentStatus: PaymentStatus;
+}): boolean {
+  if (!CUSTOMER_CONFIRMING_STATUSES.includes(booking.status)) return false;
+  if (booking.paymentStatus === 'DEPOSIT_HELD_PENDING_REVIEW_SANDBOX') return false;
+  if (booking.paymentStatus === 'DEPOSIT_PENDING_SANDBOX') return false;
+  if (booking.paymentStatus === 'DEPOSIT_FAILED_SANDBOX') return false;
+  if (booking.paymentStatus === 'REFUND_PENDING_SANDBOX') return false;
+  if (booking.paymentStatus === 'REFUNDED_SANDBOX') return false;
+  return true;
+}
+
+/**
+ * Customer-facing one-liner for the order's confirmation state.
+ *
+ * Kept in core (not UI) so the "paid ≠ confirmed" rule is testable without a renderer and cannot drift
+ * between screens.
+ */
+export function describeOrderConfirmation(booking: {
+  status: BookingStatus;
+  paymentStatus: PaymentStatus;
+}): string {
+  if (booking.paymentStatus === 'DEPOSIT_HELD_PENDING_REVIEW_SANDBOX') {
+    return 'Payment received (simulated). Your booking is NOT confirmed — we are checking caterer and crew capacity for your date and venue. You will be refunded if we cannot fulfil it.';
+  }
+  if (booking.paymentStatus === 'REFUND_PENDING_SANDBOX' || booking.paymentStatus === 'REFUNDED_SANDBOX') {
+    return 'This order is being refunded (simulated). It is not a confirmed booking.';
+  }
+  if (isBookingConfirmedForCustomer(booking)) {
+    return 'Booking confirmed.';
+  }
+  if (booking.status === 'VENDOR_REJECTED') {
+    return 'The caterer could not take this event. This booking is not confirmed.';
+  }
+  if (booking.status === 'CANCELLED') {
+    return 'This booking was cancelled. It is not confirmed.';
+  }
+  return 'Awaiting confirmation — this is a request, not a confirmed booking.';
 }

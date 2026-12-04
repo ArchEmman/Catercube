@@ -4,6 +4,12 @@
 document exists so the owner can decide `D-007` (provider), `D-006` (fees/deposit/tax/refund) and the
 payout model with the trade-offs in front of them rather than a silent default.
 
+> **Amended by `D-021` (2026-12-04): checkout now precedes capacity review.** The customer pays
+> **first**; the order is then **PENDING REVIEW** and is **not** a confirmed booking; if capacity is
+> unavailable or CaterCube cannot fulfil, the customer is **refunded**. This makes *authorize vs
+> capture*, the *hold window*, and *refund mechanics* the decisive provider differences — see the
+> capability comparison below. Still product intent pending CA/legal review; no provider is chosen.
+>
 > **Owner/board direction now recorded in `D-020` (2026-12-04).** The **intended** model is a
 > **caterer↔customer contract** in which **CaterCube collects one checkout and settles the caterer
 > afterwards**, with a **refund if CaterCube fails to deliver a confirmed booking**. That intent makes
@@ -145,6 +151,70 @@ Not a decision, and deliberately not implemented:
    a booking is cancelled after capture?
 5. Provide an **auditable, itemised settlement and fee export** usable for a customer-facing charge
    breakdown (`D-020` A6).
+
+## Capability comparison for the confirmed flow (`D-021`)
+
+`D-021` changed the sequence to **checkout → PENDING REVIEW → confirm or refund**. That makes five
+capabilities load-bearing, and they matter far more than MDR:
+
+1. **Platform collection** — can the platform collect from the customer in its own name?
+2. **Authorize vs capture** — can funds be *held* (authorized, not captured) while capacity review runs?
+3. **Refunds** — can the *platform* (not the caterer) refund a captured or held payment?
+4. **Caterer onboarding** — what does it take to get a caterer onto the payout rail?
+5. **Payout timing** — when does the caterer actually get paid, and can it be deferred?
+
+### Summary
+
+| Capability | Razorpay (+ Route) | Cashfree (Easy Split) |
+|---|---|---|
+| **Platform collection** | Yes, platform is the merchant | Yes, platform is the merchant |
+| **Authorize vs capture** | **Yes — real two-step.** Manual capture via Dashboard/API; Orders API `capture` per-order | **Documented capture step exists**, but the split docs speak in terms of **captured** transactions; two-step hold-then-capture is **not clearly documented** for split flows — must be confirmed |
+| **Hold window** | **Max 3 days.** Uncaptured authorized payments are **auto-refunded** after 3 days | Vendor settlement can be **deferred up to 45 days** — but that defers *settlement to the caterer*, **not** capture from the customer |
+| **Refund by platform** | Yes — capture then refund; Route handles reversals | Yes — refund before or after split; refunds adjust merchant/vendor balances |
+| **Caterer onboarding** | Add **Linked Accounts**; **RBI eligibility rules** apply (turnover thresholds + payer-payee transparency declaration) | Add **Vendor** (ID, contact, LOB, bank/UPI, settlement cycle, **KYC documents** — PAN always, GSTIN above ₹20 lakh) |
+| **Payout timing** | Route transfers; defer or custom delay supported; instant transfers available | Very granular: schedule options from **T+1 through instant (every minute)**; deferred settlement **up to 45 days** |
+
+### The finding that matters most for `D-021`
+
+**Neither provider gives you an unbounded "hold the customer's money while we decide" window.**
+
+- Razorpay caps an uncaptured authorization at **3 days**, after which it **auto-refunds**. That is
+  actually well-aligned with `D-021` *if* the capacity review completes inside 3 days — and it means the
+  customer's money is not silently held indefinitely by the platform.
+- Cashfree's 45-day deferral is **about when the caterer is paid**, not about whether the customer's
+  charge is captured. Holding the *caterer's* money is not the same as holding the *customer's*.
+
+**Consequence for the review SLA (still undecided, `D-021` B):** if CaterCube chooses
+authorize-then-capture, the review window is bounded by the provider (≈3 days on Razorpay) whether or
+not the business has decided. Choosing capture-then-refund removes the provider deadline but shifts the
+refund obligation, cost and consumer-protection exposure onto CaterCube. **This is a business and legal
+decision, not a technical one** — recorded, not made.
+
+### Provider-specific notes worth raising in a quote conversation
+
+**Razorpay Route — eligibility is a real gate, not a formality.** Since the September 2025 RBI Payment
+Aggregator directions, using Route requires meeting turnover thresholds **and** submitting a written
+payer-payee transparency declaration for each linked account; the compliance deadline was 31 Dec 2025 and
+accounts that did not submit had Route **disabled**. A new platform must clear this before assuming Route
+is available — a plan that depends on Route should verify eligibility early rather than at integration
+time.
+
+**Cashfree Easy Split — operational details that fit `D-021` well.** Vendor onboarding supports bank
+account or UPI VPA with optional bank-account verification; settlement cycles are unusually granular
+(T+1 through instant, 24×7); **deferred settlement up to 45 days** lets the platform hold the caterer's
+share until after the event; **refund-before-split** refunds the customer directly from the platform with
+no caterer balance involved, which is close to the `D-021` failed-review path. Constraints to note: a
+single transaction can split to at most **5 vendors**, and split docs note refunds after split adjust
+both merchant and vendor balances (so an under-funded vendor balance can complicate a refund).
+
+**Both:** refunds adjust against future settlement batches, so a platform that refunds frequently needs
+working capital — a commercial fact for the owner's cost model, not an engineering detail.
+
+### What this does NOT settle
+
+Provider selection (`D-007`), the capture strategy, the review SLA, whether funds are held or captured,
+the refund deadline, and every tax/contract question remain **open** and require professional review.
+No provider was contacted; no account, key, or sandbox credential was created.
 
 ## Coverage and capacity are NOT resolved by this direction
 
