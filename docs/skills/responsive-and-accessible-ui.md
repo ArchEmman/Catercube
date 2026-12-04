@@ -1,0 +1,13 @@
+# Responsive, native-aware, and accessible UI
+
+**Use for every customer/admin screen.** Distilled from Impeccable Adapt, UX/UI Agent Skills, frontend-design, and AmanBirdi's mobile UX guidance.
+
+- Adapt tasks to device context; do not merely shrink desktop screens. Consider phone, tablet, admin desktop, portrait/landscape, touch, keyboard, screen reader, network quality, permissions, low-power devices, language expansion, notches/safe areas.
+- Mobile-first, content-driven breakpoints. Keep primary actions reachable and use platform-appropriate navigation. Do not rely on hover for access to information/actions. On coarse pointer, provide comfortable touch targets (aim at least 44×44 CSS px where appropriate) with spacing.
+- Use semantic headings, labels, button/link roles, meaningful accessible names, visible keyboard focus, logical focus order, form error association, color-independent status, reduced motion, scalable text, and sufficient contrast (target WCAG 2.2 AA or stronger as applicable; report actual tested scope and exceptions).
+- Every relevant view has loading, empty, populated, error, offline/retry, permission-denied, and stale/conflict states. Use skeletons only when they help preserve structure; use explicit status and recovery actions for safety/payment states.
+- Keep core actions and reading order consistent across layouts. Transform dense tables into meaningful mobile patterns instead of causing horizontal overflow. Ensure dialogs/sheets can be dismissed/accessed with keyboard and assistive technology; retain context on close.
+- Test at narrow phones (including 320/360/375px where practical), common modern phones, tablet portrait/landscape, and desktop. Check screen-reader/keyboard basics, text zoom, reduced motion, slow network, and representative browsers/devices.
+- Browser screenshots and resize checks prove layout only. They do not prove gestures, native permissions, phone call routing, actual iOS Safari behavior, or store compliance. State evidence source (emulation, browser/engine, native simulator, physical device) and untested gaps. Exercise custom gestures with real target inputs where possible.
+- Add proper iOS/Android safe-area and OS permission rationale as architecture requires. Never request location, camera, photo, call, contacts, or notification permissions without contextual need, purpose, and graceful denial path.
+- No horizontal overflow, clipped text/buttons, color-only errors, tiny controls, focus traps, motion that cannot be reduced, or core functionality available only on one platform/input modality.

@@ -1,0 +1,55 @@
+# CaterCube architecture (initial proposal, not yet approved)
+
+**Status:** No implementation stack chosen; repository currently contains context/assets only. Owner selected India as the target country, standalone CaterCube, own field operations, Android/iOS as primary, and asked the agent to recommend the admin approach. This document records a recommended surface architecture and a bounded reference architecture, not a claim of existing implementation.
+
+## Requirements that architecture must satisfy
+- First release supports distinct client, vendor, field-team, supervisor, and admin permissions.
+- Domain lifecycle spans event request/booking → vendor decision/preparation → operations assignment → pickup → arrival → setup/serving → return/closeout; all critical changes are attributable and auditable.
+- Allergy and event data are private and safety-critical; operations can see only authorized bookings; field staff get least-privilege task information.
+- Payments/refunds/payouts, communications, maps, call masking, and storage remain behind replaceable provider interfaces.
+- Support service category growth without service-specific conditionals contaminating the common booking/payment/identity core.
+- Mobile clients must remain usable under unreliable network conditions and respect native input, permissions, safe areas, and accessibility.
+
+## Recommended product surface (provisional baseline)
+- One Android/iOS cross-platform app for clients, vendors, field workers, and supervisors, with role-oriented entry/navigation and strict server-enforced access controls. Keep experiences separate inside the product; users should not see another role's screens/data just because they share an installed app. If research proves role workflows/releases need separation, split apps later.
+- A separate authenticated responsive web admin/operations console, because dense booking queues, vendor verification, team/vehicle assignment, exception handling and analytics are more efficient on larger screens. This is internal software, not a customer marketing website.
+- Do not buy a custom domain for the pilot. Use generated preview/deployment hostname (e.g., Vercel `.vercel.app`) for review and a stable internal admin URL if acceptable; enforce authentication and avoid indexing. Stable privacy/support/legal pages can initially use a free hosted URL if current store rules allow. Validate current store rules before release.
+- Proposed technology direction for later ADR: TypeScript monorepo; Expo/React Native mobile; Next.js (or a simpler proven React web app) for admin; typed versioned API plus relational database. This fits cross-platform mobile and Vercel previews, but is not an approved stack yet. Choose after evaluating data residency, India's available provider contracts, access control, costs, deployment, offline needs, team's capabilities, dependency/security posture and operational complexity. Do not assume a backend vendor.
+- See `docs/TESTING_AND_RELEASE.md` for how preview, device testing, internal tracks and updates-in-place address the owner's concern about repeated installation. No public customer website is an MVP requirement.
+
+### Logical modules (independent of stack)
+- Identity and access control: principals, roles, organization membership, device/session controls.
+- Catalog: service categories, vendors, menus/items, allergens, customizations, capacity, availability.
+- Events and bookings: event details, quote/price snapshots, lifecycle state and cancellation.
+- Safety: structured dietary needs/allergy information, acknowledgement records, escalation and incident workflow.
+- Operations: assignments, vehicles/equipment inventory, stage checklist, evidence metadata, supervisor signoff.
+- Money: price/tax snapshot, payment intent/state, refunds, vendor settlement ledger; payment provider adapter.
+- Communications: in-app support/threading, notification events, masked-call adapter, consent and audit metadata.
+- Media: private object storage, scoped signed access, retention/deletion policies, evidence metadata.
+- Trust: verification evidence, ratings, complaint cases, admin audit trail.
+- Future category adapters: category-specific listing/package/availability detail over common booking interface.
+
+### Data and workflow invariants
+1. Server is source of truth; user-supplied client state cannot authorize pricing, booking transitions, payments, roles, or evidence access.
+2. Booking state changes use explicit server-side transitions, actor/role validation, timestamps, idempotency, and append-only audit events for privileged/important changes.
+3. Store an immutable price/terms snapshot for each confirmed booking; never silently rewrite a booked price when catalog pricing changes.
+4. A vendor cannot accept without acknowledging the order's dietary/allergy instructions; serving cannot be signed off until the assigned team sees the safety brief or a documented exception is approved.
+5. Payment state is confirmed server-to-server from provider webhooks with signature validation, idempotency, replay handling, reconciliation, and audit trail; no payment credentials are stored by CaterCube.
+6. Private media is not exposed through guessable/public URLs. Authorize each retrieval and apply retention/deletion policy.
+7. Avoid logging OTPs, payment data, full phone numbers, exact sensitive allergy detail unless strictly necessary, access tokens, or raw signed URLs.
+8. Track physical operations honestly: do not fabricate live GPS or stage completion; report timestamps and source/provenance.
+
+### API and integration boundaries
+- Define versioned, typed API contracts and schema validation at every boundary.
+- Provider ports: `PaymentProvider`, `MessagingProvider`, `MapsProvider`, `CallMaskingProvider`, `PrivateMediaStore`, `IdentityProvider` (names illustrative; adapt to selected stack).
+- Webhooks: signature verification, idempotency, bounded payload size, replay defense, secret rotation, event deduplication, and dead-letter/reconciliation path.
+- External marketplace integration is dormant; do not implement or call Swiggy without written authorization and confirmed API terms.
+
+### Initial engineering conventions
+- Strict typing, feature/domain-oriented modules, service/business logic separated from screen rendering, documented API contracts, migrations reviewed, tests with synthetic data.
+- Secure config via environment variables and managed secret stores; `.env.example` contains names only; ensure real secrets are excluded from Git.
+- Accessible component primitives, semantic design tokens, design references in `docs/skills/`, realistic fixtures clearly marked as demo.
+- CI should run formatting/lint, type checks, unit/integration tests, migration checks, dependency/security scanning where available, and a production build. Coverage is evidence, not a substitute for threat-based testing.
+
+## Decisions still pending
+All technology selections and deployment topology are pending answers to `docs/PRODUCT_SPEC.md`, product validation, and threat modeling. A later session must write an Architecture Decision Record in `docs/DECISIONS.md` before initial app scaffolding; present trade-offs and reasoned recommendation rather than choosing tools by habit.
