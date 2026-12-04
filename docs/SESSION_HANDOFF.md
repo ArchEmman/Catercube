@@ -48,14 +48,23 @@
 3. **When `DATABASE_URL` is provisioned:** replace the `globalThis` sandbox state in `apps/admin/src/lib/store.ts` with a repository interface (the store boundary is already narrow: `createClientBookingRequest`, `previewBookingSafety`, `executeBookingCommand`, `listScoped*`, `updateVendorVerificationByAdmin`, `resetSandboxState`). Keep the in-memory implementation as the test double.
 
 ## Blocked on owner account action
-- **Vercel deployment:** `create_project` is rejected with `You need admin or write access to the repository "Catercube" to link it.` — the Vercel GitHub App has no access to `ArchEmman/Catercube`. Owner must grant it in Vercel → Git Integrations, then **import** the repo (dashboard, not API) with:
-  - Branch **`arena/93c462e8-catercube`** (not `main` — `main` has no `apps/admin`),
-  - **Root Directory `./`** (repository root). ⚠ **Corrected in Session 4:** `apps/admin` is wrong and provably fails (`E404 '@catercube/core'`, missing `../../tsconfig.base.json`, unbuilt gitignored `dist`). Vercel's "include files outside Root Directory" option does not rescue a workspace install failure.
-  - Production Branch stays `main`.
-  - Preview env vars: `CATERCUBE_SESSION_SECRET` (new random ≥32 chars, owner-entered, Sensitive) and `CATERCUBE_ALLOW_SANDBOX_AUTH=true`. Nothing else is read by the code.
-  - Build settings come from the root `vercel.json` — leave the dashboard defaults.
-  Full runbook with verification steps: `docs/TESTING_AND_RELEASE.md`.
-  Until deployed, review via the Arena live preview (`npm run start -w @catercube/admin` on `0.0.0.0:3000`). Do not claim a Vercel URL exists.
+- **Vercel — project exists, NOT deployed (verified 2026-12-04, Session 4b).**
+  GitHub access now works; `create_project` succeeded. Project `catercube`
+  (`prj_73GaE7Bi5kpvF9MbgJAGNEFiC1Hk`, team `team_FewPk7Botxz6kaJinA7fqOvC`) is linked to
+  `ArchEmman/Catercube` (repoId `1482289924`) with:
+  - **Production Branch `main`** — unchanged, never deployed;
+  - **Root Directory = repository root** (`rootDirectory: null`) — `apps/admin` would fail (D-014);
+  - install `npm ci --no-audit --no-fund`, build
+    `npm run build -w @catercube/core && npm run build -w @catercube/admin`, output `apps/admin/.next`;
+  - `gitProviderOptions.createDeployments = "disabled"` → **pushes never auto-deploy**;
+  - **deployments = 0** — nothing published from any branch.
+- **Owner action still required:** add `CATERCUBE_SESSION_SECRET` in Vercel (Preview scope, type
+  Sensitive, freshly generated ≥32 chars). Never paste it in chat or commit it. Without it sign-in
+  returns 500 by design (D-015).
+- **To deploy the preview:** one explicit `create_deployment` pinned to
+  `ref: "arena/93c462e8-catercube"`, `repoId: 1482289924`, `target: null` (never `"production"`;
+  `"preview"` is rejected by the API). Guard: confirm the deployment's target is preview before
+  sharing. Full commands and guards: `docs/TESTING_AND_RELEASE.md`.
 
 ## Production-release blockers (must not be reported complete)
 - **D-012 production authentication**: no identity provider, no OTP, no bearer tokens, no

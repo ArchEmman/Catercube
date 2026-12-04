@@ -64,11 +64,15 @@
     `apps/admin/.next/BUILD_ID` at the configured output path, with all 7 API routes emitted.
 
 - **Blocked on owner action:**
-  - **Vercel Preview — still blocked.** `list_projects` returns `[]`; no project or repo link
-    exists. Do not retry `create_project`. Owner must grant the Vercel GitHub App access to
-    `ArchEmman/Catercube`, then import the repo with **Root Directory `./`** (repository root) and
-    branch `arena/93c462e8-catercube` — *not* `apps/admin`, which cannot resolve the private
-    `@catercube/core` workspace package. Full verified runbook: `docs/TESTING_AND_RELEASE.md`.
+  - **Vercel Preview — project created this session, still NOT deployed.**
+    GitHub access is now working (`create_project` succeeded; the old
+    `You need admin or write access` rejection no longer occurs). Project `catercube`
+    (`prj_73GaE7Bi5kpvF9MbgJAGNEFiC1Hk`) is linked to `ArchEmman/Catercube` with Production Branch
+    `main` (unchanged), Root Directory = repo root, and pinned install/build/output commands.
+    `createDeployments` is **disabled**, so nothing auto-deploys, and **deployments = 0** — no
+    deployment has ever been produced from any branch. `CATERCUBE_ALLOW_SANDBOX_AUTH=true` is set for
+    Preview only; the owner still must add `CATERCUBE_SESSION_SECRET` (Preview, Sensitive, ≥32 random
+    chars) before a preview can authenticate.
   - **D-012 production authentication** — remains a production-release blocker. A plan existing is
     not evidence of completion.
   - Response-window approval and any consequence policy (**D-013**).

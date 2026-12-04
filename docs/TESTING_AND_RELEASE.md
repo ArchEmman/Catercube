@@ -4,12 +4,51 @@
 
 ## Vercel deployment runbook (verified 2026-12-04, Session 4)
 
-### Status
-The Vercel connector authenticates (`validate_credential` → success) but **no project exists yet**
-(`list_projects` → `[]`). Programmatic `create_project` was rejected three times in earlier sessions
-with `400 You need admin or write access to the repository "Catercube" to link it.`, so the GitHub app
-still has no access to `ArchEmman/Catercube`. **Do not retry `create_project`.** The import must be
-completed in the Vercel dashboard by the owner.
+### Status — project exists, NOT yet deployed (updated 2026-12-04, Session 4b)
+GitHub access is **now working**: project `catercube` was successfully created and linked to
+`ArchEmman/Catercube` via the Vercel API in this session. The previous blocker
+(`You need admin or write access to the repository "Catercube"`) no longer applies — the owner appears
+to have granted the Vercel GitHub App repository access.
+
+**Verified project state:**
+| Setting | Value | Note |
+| --- | --- | --- |
+| Project ID | `prj_73GaE7Bi5kpvF9MbgJAGNEFiC1Hk` | team `team_FewPk7Botxz6kaJinA7fqOvC` |
+| Git repo | `ArchEmman/Catercube` (repoId `1482289924`) | linked |
+| Production Branch | `main` | **unchanged** |
+| Root Directory | repository root (`rootDirectory: null`) | correct for this workspace monorepo (D-014) |
+| Framework | `nextjs` | |
+| Install Command | `npm ci --no-audit --no-fund` | |
+| Build Command | `npm run build -w @catercube/core && npm run build -w @catercube/admin` | |
+| Output Directory | `apps/admin/.next` | |
+| `gitProviderOptions.createDeployments` | `disabled` | pushes do **not** auto-deploy; every deploy is explicit |
+| Deployments | **0** | nothing has been published, from any branch |
+
+**Environment variables currently set:** `CATERCUBE_ALLOW_SANDBOX_AUTH=true`, type `plain`,
+target **preview only** (not production).
+
+**Still required before a preview will work:** `CATERCUBE_SESSION_SECRET` — the owner must add this
+personally (Vercel → Project → Settings → Environment Variables), **Preview** scope, type
+**Sensitive**, value a freshly generated random string of **≥32 characters**. Do not post the value in
+chat or commit it. Without it the deployment builds but sign-in returns HTTP 500 by design (D-015):
+the signature check refuses to fall back to the publicly committed development secret.
+
+### Deploying the preview (explicit, never from `main`)
+The project does not auto-deploy, so a preview is created only by an explicit API call pinned to the
+branch and commit:
+
+```
+create_deployment {
+  project: "prj_73GaE7Bi5kpvF9MbgJAGNEFiC1Hk",
+  git_source: { type: "github", repoId: 1482289924, ref: "arena/93c462e8-catercube" },
+  target: null            # omit "preview" — it is not an accepted value; null yields a preview
+                            # because only `main` (the Production Branch) produces production
+}
+```
+
+Guards before deploying: confirm the branch SHA matches the reviewed commit (`ec7aeeb`), confirm
+`target` is not `production`, and confirm `CATERCUBE_SESSION_SECRET` is present in Preview scope.
+After deploying, verify the deployment's `target` is `null`/`preview` before sharing the URL.
 
 ### ⚠ Correction to earlier guidance: Root Directory must be the REPOSITORY ROOT
 Sessions 3 and 4 previously said "Root Directory `apps/admin`". **That configuration cannot work** and

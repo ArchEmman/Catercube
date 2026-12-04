@@ -179,3 +179,38 @@ forgeable admin sessions. Before deploying, both `CATERCUBE_SESSION_SECRET` and
 
 **Still open.** This is sandbox-only authentication and does not satisfy D-012; production requires a
 real identity provider.
+
+
+### D-016 — Vercel project is linked but push-deploys are disabled; previews are explicit (2026-12-04)
+
+**Status:** Accepted and implemented.
+
+**Context.** The Vercel API previously rejected project creation because the GitHub App had no
+repository access. That access is now in place, so `create_project` succeeded for `catercube`
+(`prj_73GaE7Bi5kpvF9MbgJAGNEFiC1Hk`) linked to `ArchEmman/Catercube` (repoId `1482289924`).
+
+**Risk being managed.** Linking a GitHub repo to Vercel can silently make every push deploy, and the
+Vercel import UI defaults to `main`, which does not contain `apps/admin`. Either would publish
+something the owner explicitly asked not to publish, or produce a broken deployment.
+
+**Decision.**
+1. The project was created via the API **without triggering any deployment**; `deployments = 0` was
+   verified immediately afterwards and again after settings changes.
+2. `gitProviderOptions.createDeployments` is **`"disabled"`**, so pushes to any branch — including
+   `main` — do not auto-deploy. Deployments happen only by explicit call.
+3. `productionBranch` remains `main` and has never been deployed.
+4. Root Directory stays the **repository root** (D-014); install/build/output are pinned explicitly so
+   the deployment does not depend on framework auto-detection.
+5. A preview is created only by an explicit `create_deployment` pinned to a specific branch ref with
+   `target: null`. The API rejects the literal `"preview"`, and `"production"` is never sent.
+6. `CATERCUBE_ALLOW_SANDBOX_AUTH=true` is scoped to **preview only** — never production.
+7. `CATERCUBE_SESSION_SECRET` is owner-entered, Preview-scoped and Sensitive. It is never generated,
+   read, echoed, or committed by the agent.
+
+**Consequences.** The owner's constraints are enforced by configuration rather than by care alone: an
+accidental push cannot publish, and a preview cannot silently come from `main`. The trade-off is that
+a preview must be requested explicitly each time rather than appearing automatically on push.
+
+**Revisit when** the pilot moves to a real staging ring with approved production auth (D-012); at that
+point automatic preview deploys per branch may become desirable, but production on `main` still must
+not happen until D-012 is genuinely resolved.
