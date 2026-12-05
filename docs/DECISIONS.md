@@ -183,8 +183,30 @@ Append dated decisions. Distinguish owner-confirmed facts from agent recommendat
     non-https URL, and **no code path reaches the demo identities**. A guard test asserts it.
   - **Mobile env names:** `EXPO_PUBLIC_SUPABASE_URL`, `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY` (public by
     design). Setup instructions: **`docs/PROVIDER_SETUP_SHEET.md`** (names only, never values).
+- **Real Supabase Auth adapter for mobile built (Session 12), flag off.**
+  `apps/mobile/src/supabase-session-provider.ts` + `supabase-client-factory.ts`.
+  - **Thin translation only.** `signInWithOtp` / `verifyOtp` / `refreshSession` / `signOut` / `getUser`
+    are called on the SDK; **no code is generated, stored, hashed or compared, and no token is minted or
+    rotated by us.** Source guards fail if `randomInt`/`createHash`, `pendingCodes`, `jwt.sign` or a custom
+    rotation path appears.
+  - **`persistSession: false`, `autoRefreshToken: false`, `detectSessionInUrl: false`.** The SDK's default
+    React Native storage is unencrypted; letting it persist would place a refresh token outside the
+    keychain. `SecureSessionManager` is the single credential owner, so the SDK is stateless storage-wise.
+    Consequence: after a cold start the SDK holds nothing, so the stored pair **must** be handed back via
+    `setSession` before a refresh or a revoke. `seedStoredSession()` does this, and the adapter now calls it
+    before both. Missing this was a real defect caught in Session 12: refreshes would fail on every cold
+    start and be misreported as revoked credentials. To allow it, the `SessionProvider` port takes the
+    stored pair instead of a bare token.
+  - **Fail-closed activation** requires **all three**: `EXPO_PUBLIC_SUPABASE_AUTH_ENABLED === 'true'` (exact
+    string), a valid https URL + publishable key, and a client factory. Otherwise the factory returns
+    `null`, no client is built, and the app shows sign-in. **The flag is `false` in this repo.**
+  - **Provider text never reaches the UI** — errors are mapped to a closed set of reasons; the provider's
+    message contains the phone number and stays internal.
+  - **Partial sessions are refused** (both tokens + subject required), so a malformed response cannot
+    become a credential that can never be refreshed.
 - **Consequence until closed:** `apps/mobile` stays on local synthetic fixtures and is **not** presented
-  as connected to the API — the session foundation exists but no live provider client does. Sandbox auth
+  as connected to the API — a real adapter exists but has never contacted a real project (flag off,
+  mocks only, no credential). Sandbox auth
   stays env-gated and fails closed on deployed environments. `productionAuthReady` remains **`false`** —
   a tested integration with mocks is **not** a production auth flow, and 3 tests fail if it is flipped
   (verified).

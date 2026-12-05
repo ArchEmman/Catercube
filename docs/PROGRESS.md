@@ -1,5 +1,73 @@
 # CaterCube progress log
 
+## Current snapshot — 2026-12-04 (Session 12 — real Supabase Auth adapter for mobile, flag off)
+
+- **State:** `D-012` **OPEN**. Production auth **unchanged**. No provider credential, no real OTP, no
+  Production change. The real-provider flag is **off**. Payments sandbox-only. HEAD at session start
+  `23c9a3e`, worktree clean, matches remote.
+
+- **Delivered: a real Supabase Auth adapter for the mobile app**, with **no custom auth logic of any kind**.
+
+  - **`apps/mobile/src/supabase-session-provider.ts`** — `SupabaseSessionProvider` implements both the
+    `SessionProvider` port from Session 11 and an `OtpSignInProvider` port. It is a translation layer and
+    nothing else:
+    - `requestOtp(phone)` → `auth.signInWithOtp({ phone })`. **No code is generated, stored, hashed or
+      compared** — Supabase issues and delivers it.
+    - `verifyOtp(phone, token)` → `auth.verifyOtp({ phone, token, type: 'sms' })`. The provider decides.
+    - `refresh()` → `auth.refreshSession()`. **Rotation, single-use refresh tokens and the 10-second reuse
+      interval are entirely Supabase's.** The method deliberately *ignores* the token we hold, so the app
+      cannot substitute an app-owned token into a refresh path (guarded by a test).
+    - `signOut()` → `auth.signOut()`, `getSubject()` → `auth.getUser()`.
+    - **Dependencies are injected as a narrow structural interface** (`SupabaseAuthLike`), so the adapter
+      and every test run without network access, without an SDK instance and without a credential.
+    - **Partial sessions are refused** (`toSession()` requires both tokens *and* a subject), so a
+      half-formed response can never become an unrefreshable persisted credential.
+  - **`apps/mobile/src/supabase-client-factory.ts`** — the only module that imports
+    `@supabase/supabase-js` (pinned `^2.120.0`, verified against the published tarball surface:
+    `signInWithOtp`, `verifyOtp`, `refreshSession`, `setSession`, `signOut`, `getUser`). It sets
+    **`persistSession: false`**, `autoRefreshToken: false` and `detectSessionInUrl: false`: the SDK's
+    default React Native storage is **unencrypted**, so its own copy of the session would live outside the
+    keychain. `SecureSessionManager` remains the single owner of credentials.
+  - **Fail-closed factory:** `createSupabaseSessionProvider()` returns `null` unless **all** of
+    `EXPO_PUBLIC_SUPABASE_AUTH_ENABLED === 'true'`, a valid `resolveProviderConfig()` result (https URL +
+    key) and a client factory are present; any throw inside the factory also returns `null`. With no
+    provider the app shows sign-in — never a demo identity.
+  - **Error mapping never leaks provider text:** 429 → `rate_limited`, absent status / fetch failure →
+    `network_error`, other 4xx → `invalid_phone` (send) or `invalid_code` (verify), "expired" →
+    `expired_code`, 5xx → `provider_rejected`, rejected refresh → `revoked`. The provider's message (which
+    contains the phone number) is never surfaced to the UI.
+
+- **Tests: 47 new (mocked provider responses only), mobile suite 47 → 94, total 252 → 299.** Six areas as
+  required: OTP request, OTP verification, restore + refresh through `SecureSessionManager`, logout
+  (revoke-then-clear, and clear-but-unrevoked on provider failure), provider errors, and missing
+  configuration / SecureStore failures. Plus source guards asserting the adapter contains no code
+  generation, no token minting, no custom rotation and no logging, and that the SDK is imported only in the
+  factory.
+
+- **Cold-start defect found and fixed while testing (the important find of the session).** With
+  `persistSession: false` the SDK is empty on every launch, so `refreshSession()` was being called with no
+  session installed and `signOut()` could not revoke the token actually held. In production that would
+  have **silently signed users out on every cold start** and reported it as `revoked` — a lie about a
+  possibly-good credential. The adapter now seeds the SDK from SecureStore (`setSession`) before refreshing
+  or revoking, and reports `provider_rejected` (not `revoked`) when seeding fails. This required widening
+  the `SessionProvider` port to pass the stored pair rather than a bare token; `secure-session.ts` and its
+  fake provider were updated, and the 28 Session 11 tests still pass unchanged in behaviour.
+
+- **Five injected regressions, each proven caught, then reverted** (suite back to 47/47): a `pendingCodes`
+  map in the adapter; `persistSession: true`; a `console.log` of the client; passing our stored token into
+  an SDK call instead of letting the SDK own it; and removing the seed-before-refresh call (the cold-start
+  bug above).
+
+- **Unchanged and verified by empty diff:** `packages/core/src/authz.ts`,
+  `apps/admin/src/lib/session-cookie.ts` — bearer verification, server-side `Principal` mapping,
+  `authorizeAction()` and the hardened web `HttpOnly`-cookie flow are untouched.
+
+- **Still not real:** no Supabase project is contacted, no client is constructed outside the gated factory,
+  no OTP has ever been sent from this app, and the flag stays `false` in this repository. `D-012` remains
+  **OPEN** (it closes only on the owner's explicit confirmation after a real, tested flow and sandbox auth
+  disabled for Production). Oversized SecureStore sessions are still refused — **no new encryption scheme**
+  was added, per the standing constraint.
+
 ## Current snapshot — 2026-12-04 (Session 11 — mobile secure-session foundation)
 
 - **State:** `D-012` **OPEN**. Production auth **unchanged**. No provider credential, no real OTP, no

@@ -266,7 +266,7 @@ control.
 
 | Threat | Control | Evidence |
 | --- | --- | --- |
-| Refresh token readable by other apps or at rest in plain storage | `expo-secure-store` only, `WHEN_UNLOCKED`, namespaced keychain service | source guard rejects AsyncStorage / localStorage / MMKV / MMKV; positive control asserts the guard reads real code |
+| Refresh token readable by other apps or at rest in plain storage | `expo-secure-store` only, `WHEN_UNLOCKED`, namespaced keychain service | source guard rejects AsyncStorage / localStorage / plain-preference stores; positive control asserts the guard reads real code |
 | Token leaked into device logs / crash reports | No `console.*` anywhere in the module | source guard |
 | Oversized session silently downgraded to weak storage | `save()` throws `too_large` above the budget; nothing is written | test asserts zero stored values after refusal |
 | Corrupt or partial keychain entry trusted | Shape validated; on failure the entry is deleted and `null` returned | 2 tests |
@@ -279,3 +279,25 @@ control.
 **Recorded gaps (unchanged):** the session payload must fit the keychain (~2,048 bytes); larger sessions
 are refused rather than encrypted-out. The `SessionProvider` port has **only** been exercised by fakes —
 refresh rotation has never run against the real provider.
+
+## Session 12 — real Supabase Auth adapter for mobile (flag off; reviewed)
+
+New surface: the app now contains a **real** provider client path instead of only a port. The threat that
+matters is the SDK becoming a *second* credential store, plus the app taking over auth logic the provider
+must own. Each row is covered by a test.
+
+| Threat | Control | Evidence |
+| --- | --- | --- |
+| SDK persists the session in **unencrypted** RN storage, leaving a refresh token outside the keychain | Client created with `persistSession: false`; `SecureSessionManager` remains the sole store | source guard asserts `persistSession: false`; `true` injected → test fails |
+| App reimplements OTP issuance/verification (the Session 9 mistake) | Only `signInWithOtp`/`verifyOtp` are called; no generation, storage, hashing or comparison | guard rejects `randomInt`/`createHash`/`pendingCodes`; positive control requires `verifyOtp` |
+| App mints or rotates tokens itself | Only `refreshSession()` is used; rotation + reuse detection are Supabase's | guard rejects `jwt.sign`/`jose`; injected substitution → 3 tests fail |
+| App substitutes its own token into a refresh | `refresh()` delegates and the pair is seeded, never sent as a credential argument | test pins the exact call list |
+| Real auth silently switches on | Three-way fail-closed factory (flag exact `'true'` + https config + factory) | 6 configuration tests; absent/`false`/malformed → `null` |
+| Provider error text (containing the phone number) reaches the UI | Errors mapped to a closed reason set; `message` never surfaced | test asserts the number is absent from the result |
+| Half-formed session persisted as an unrefreshable credential | `toSession()` requires both tokens **and** a subject | 3 tests |
+| **Cold-start refresh failure misreported as revocation** (found in session) | SDK seeded from SecureStore via `setSession` before refresh/revoke | 5 seeding tests; removing the seed call fails the suite |
+| Provider credentials in logs | No `console.*` in adapter or factory | source guard over both files |
+
+**Honest residual risk:** `setSession` seeding has only ever run against a fake; the real SDK may retain
+internal state between calls in ways a fake cannot reproduce. Token handling against a real project is
+**unverified**, which is precisely why the flag stays off and `D-012` stays open.

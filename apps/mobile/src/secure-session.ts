@@ -113,17 +113,25 @@ export type RefreshFailure =
  */
 export interface SessionProvider {
   /**
-   * Exchange a refresh token for a new session.
+   * Exchange the stored session for a new one.
+   *
+   * Both tokens are passed because a provider whose client keeps no state (the Supabase adapter runs
+   * with `persistSession: false`) must be handed the pair it is rotating; a provider that keeps its
+   * own state simply ignores them.
    *
    * Rotation and reuse detection happen **inside the provider**; this call either returns a usable
    * session or fails. We never attempt our own rotation or reuse heuristics.
    */
-  refresh(refreshToken: string): Promise<
+  refresh(session: { accessToken: string; refreshToken: string }): Promise<
     | { ok: true; session: { accessToken: string; refreshToken: string; expiresInSeconds: number; subject: string } }
     | { ok: false; reason: RefreshFailure }
   >;
-  /** Revoke the session server-side. Must be called on sign-out; failure must not block local clear. */
-  signOut(accessToken: string): Promise<{ ok: boolean }>;
+  /**
+   * Revoke the session server-side. Must be called on sign-out; failure must not block local clear.
+   *
+   * Takes the full session for the same reason as `refresh`: revoking may need the SDK to hold it.
+   */
+  signOut(session: { accessToken: string; refreshToken: string }): Promise<{ ok: boolean }>;
   /** Who does this access token belong to? Used to detect an account switch. */
   getSubject(accessToken: string): Promise<string | null>;
 }
@@ -315,7 +323,10 @@ export class SecureSessionManager {
 
     let result: Awaited<ReturnType<SessionProvider['refresh']>>;
     try {
-      result = await this.provider.refresh(session.refreshToken);
+      result = await this.provider.refresh({
+        accessToken: session.accessToken,
+        refreshToken: session.refreshToken
+      });
     } catch {
       // A thrown provider call is a network/transport problem, not a rejection of the credential.
       // Still fail closed locally, but report it distinctly so the UI can say "check your connection".
@@ -374,7 +385,10 @@ export class SecureSessionManager {
 
     let revoked = false;
     try {
-      const result = await this.provider.signOut(session.accessToken);
+      const result = await this.provider.signOut({
+        accessToken: session.accessToken,
+        refreshToken: session.refreshToken
+      });
       revoked = result.ok;
     } catch {
       revoked = false;

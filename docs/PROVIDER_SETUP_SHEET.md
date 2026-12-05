@@ -67,9 +67,18 @@ only the publishable key goes here.
 | --- | --- | --- |
 | `EXPO_PUBLIC_SUPABASE_URL` | Yes | Project base URL; must start `https://` or config resolution fails closed |
 | `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Yes | Publishable (anon) key |
+| `EXPO_PUBLIC_SUPABASE_AUTH_ENABLED` | Yes | Master switch for real provider auth in the app. Only the exact string `true` enables it; absent, empty, `false` or anything else keeps the app failing closed |
 
-The mobile app **never** receives a secret. `resolveProviderConfig()` returns `null` if either is missing
-or the URL is not https, and the app then shows sign-in rather than falling back to demo identities.
+The mobile app **never** receives a secret. `resolveProviderConfig()` returns `null` if the URL or key is
+missing or the URL is not https, and `createSupabaseSessionProvider()` additionally requires
+`EXPO_PUBLIC_SUPABASE_AUTH_ENABLED` to be exactly `true`. If any of the three is wrong the factory returns
+`null`, no Supabase client is constructed, and the app shows sign-in rather than falling back to demo
+identities. The flag is deliberately **off in this repository** — turning it on is the owner's step after
+the D-012 review.
+
+If real auth is ever enabled, keep `persistSession: false` on the SDK client (see
+`apps/mobile/src/supabase-client-factory.ts`): the SDK's default React Native storage is unencrypted, so
+its own copy of the session would sit outside the keychain. `SecureSessionManager` stays the only store.
 
 ---
 
@@ -107,8 +116,9 @@ arrives and the template is accepted. Until that passes, real delivery is unprov
 
 ## 6. What is still mock even after all of the above
 
-- `apps/mobile` has **no** running Supabase client — the provider interface is implemented and tested
-  against mocks only.
+- `apps/mobile` ships a **real** adapter (`supabase-session-provider.ts`) and a real client factory
+  (`supabase-client-factory.ts`), but the factory is gated off and every test drives a hand-written fake
+  of the SDK. **No request has ever been made to a real Supabase project from this app.**
 - The session payload is held entirely in SecureStore and is **refused if it exceeds ~2,048 bytes**;
   a ciphertext overflow store (AES key in SecureStore + ciphertext elsewhere) is **not** wired.
 - Refresh rotation and reuse detection have **never run against the real provider**.

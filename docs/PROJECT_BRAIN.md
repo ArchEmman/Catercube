@@ -90,6 +90,14 @@ Still open: **service coverage matrix and capacity limits (`D-005`)**, city roll
   rotate tokens. Oversized sessions are **refused** (~2,048-byte keychain limit) rather than downgraded;
   the overflow pattern is not wired. Missing config returns `null` and never reaches demo identities.
   Setup reference: `docs/PROVIDER_SETUP_SHEET.md` (names only, never values).
+- **Session 12 added the real Supabase Auth adapter** (`apps/mobile/src/supabase-session-provider.ts`,
+  `supabase-client-factory.ts`). The SDK owns OTP issuance, verification, refresh rotation and revocation;
+  the app owns SecureStore. The SDK runs `persistSession: false` because its default React Native storage is
+  unencrypted — so it must be **seeded with the stored pair (`setSession`) before any refresh or revoke**.
+  Removing that seeding silently breaks every cold start and mislabels good credentials as revoked; that
+  defect was found and fixed in Session 12. Activation is fail-closed on
+  `EXPO_PUBLIC_SUPABASE_AUTH_ENABLED === 'true'` + https config + a client factory; **the flag is `false`**,
+  and no Supabase project has ever been contacted.
 - Allergy handling is deliberately conservative: structured allergens only, deterministic flags, explicit per-flag acknowledgement, and no claim that food is allergen-free. The lexicon needs professional review before production.
 
 ## Persistent context contract

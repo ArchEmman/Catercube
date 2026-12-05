@@ -45,6 +45,25 @@ after the provider is approved.
 Until production auth lands, enable Vercel Deployment Protection on preview URLs so the fixture identity
 chooser is not internet-open. This is a recorded gap, not a defect.
 
+## What Session 12 built — real Supabase Auth adapter for mobile (flag off; mocks only)
+
+- **Files:** `apps/mobile/src/supabase-session-provider.ts` (adapter + fail-closed factory),
+  `apps/mobile/src/supabase-client-factory.ts` (the only importer of `@supabase/supabase-js`),
+  `apps/mobile/src/supabase-session-provider.test.ts` (47 tests). Dependency:
+  `@supabase/supabase-js@^2.120.0` in `@catercube/mobile`.
+- **No custom auth.** `signInWithOtp` / `verifyOtp` / `refreshSession` / `signOut` / `getUser` are the
+  SDK's. No code generation, no hashing, no comparison, no minted or rotated tokens — source guards fail
+  the suite if any of that appears.
+- **`persistSession: false`** and friends: the SDK keeps no copy, because its default React Native storage
+  is unencrypted. `SecureSessionManager` (Session 11) stays the only credential owner.
+- **Cold-start seeding (do not remove).** A stateless SDK must be handed the stored pair before refreshing
+  or revoking. `seedStoredSession()` does this; the `SessionProvider` port now takes the stored pair for
+  exactly this reason. Without it every cold start would fail to refresh and be misreported as `revoked`.
+- **Activation is fail-closed on three things:** `EXPO_PUBLIC_SUPABASE_AUTH_ENABLED === 'true'` (exact),
+  valid https URL + publishable key, and a client factory. Otherwise `null` → sign-in screen, never a demo
+  identity. **The flag is `false` in this repository.**
+- **Never contacted a real project.** No credential, no OTP, no network call. `D-012` stays OPEN.
+
 ## What Session 11 built — mobile secure-session foundation (mocks only; nothing live)
 
 - **File:** `apps/mobile/src/secure-session.ts` + 28 tests. **SecureStore is the only persistence**

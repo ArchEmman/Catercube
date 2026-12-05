@@ -61,8 +61,8 @@ class FakeProvider implements SessionProvider {
     this.behaviour = behaviour;
   }
 
-  async refresh(refreshToken: string) {
-    this.refreshCalls.push(refreshToken);
+  async refresh(session: { accessToken: string; refreshToken: string }) {
+    this.refreshCalls.push(session.refreshToken);
     const mode = this.behaviour.refresh ?? 'ok';
 
     if (mode === 'throw') throw new Error('connection reset');
@@ -86,8 +86,8 @@ class FakeProvider implements SessionProvider {
     };
   }
 
-  async signOut(accessToken: string) {
-    this.signOutCalls.push(accessToken);
+  async signOut(session: { accessToken: string; refreshToken: string }) {
+    this.signOutCalls.push(session.accessToken);
     if (this.behaviour.signOut === 'throw') throw new Error('network down');
     return { ok: this.behaviour.signOut ?? true };
   }
