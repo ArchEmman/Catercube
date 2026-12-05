@@ -301,3 +301,27 @@ must own. Each row is covered by a test.
 **Honest residual risk:** `setSession` seeding has only ever run against a fake; the real SDK may retain
 internal state between calls in ways a fake cannot reproduce. Token handling against a real project is
 **unverified**, which is precisely why the flag stays off and `D-012` stays open.
+
+## Session 13 — sign-in flow wired into the app (reviewed; mocks only)
+
+The new risk surface is **mode selection**: which sign-in method the app draws. The dangerous failure
+is not a crash, it is a *silent downgrade* — a user who tried to authenticate for real being handed a
+shared synthetic identity. Every row below is covered by at least one test.
+
+| Threat | Control | Evidence |
+| --- | --- | --- |
+| Provider error or missing config falls back to demo identities | Three modes are **separate branches of one ternary**, not a fallback chain; provider failures return to the sign-in form | guard fails if `enabled` and the chooser share a branch; injected fall-through → 2 tests fail |
+| A leftover preview flag demotes a real deployment to fixtures | `resolveSignInMode` gives the provider precedence; the demo gate is not consulted when a provider exists | test: configured provider + demo flag → `enabled`; injected inversion → test fails |
+| A stale demo flag survives into a production build | `demoIdentitiesAllowed` refuses when `isProductionBuild`, *checked before* the allow flags | injected removal of that line → 3 tests fail |
+| A verified session is silently assigned a role | `SignedInPendingRole` shows the session reference and states the role is server-resolved; no role is read from the token | guard: subject must come from `sessionPhase`, never a literal; injected hardcoded subject → 1 test fails |
+| A refused keychain write is treated as authenticated | `storage_failed` returns to the phone step; `signedIn` stays false; nothing is written elsewhere | 3 shell tests, including a 4 KB token that must exceed the budget |
+| Sign-out forgets to revoke a real session | `signOut()` calls the shell (revoke → clear) before resetting UI; local clear still happens if revoke fails | guard on the `signOut()` body; injected omission → 1 test fails |
+| Double-tap sends two SMS or submits twice | Reducer ignores a second `send_requested`/`verify_requested` while busy | 2 tests |
+| A code issued for one number is submitted with another | `verify_requested` uses `pendingPhone`, never a re-read of the field; `edit_phone` clears the code | 2 tests |
+| Provider text (containing the phone number) reaches the UI | Closed `ProviderErrorCode` set; copy is fixed strings with no digits | copy test asserts no 6+ digit sequence |
+| Invisible disabled control / colour-only state | Disabled label switched to dark text (1.25:1 → 12.9:1); errors carry text and `role="alert"` | 15 contrast assertions + rendered-DOM checks |
+
+**Known-unverified in this surface:** no emulator or device exists here, so native rendering, gestures,
+safe areas, dynamic type and screen-reader behaviour are **untested**; the render evidence proves DOM
+structure only. The app is not connected to the server API, so no bearer token is ever presented to the
+backend from the app and the server-side `Principal` path remains unexercised from mobile.

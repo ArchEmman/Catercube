@@ -98,6 +98,12 @@ Still open: **service coverage matrix and capacity limits (`D-005`)**, city roll
   defect was found and fixed in Session 12. Activation is fail-closed on
   `EXPO_PUBLIC_SUPABASE_AUTH_ENABLED === 'true'` + https config + a client factory; **the flag is `false`**,
   and no Supabase project has ever been contacted.
+- **Session 13 wired that adapter into the app UI** (`signin-flow.ts`, `sandbox-gate.ts`,
+  `session-shell.ts`, `signin-runtime.ts`, `signin-screens.tsx`). Provider mode, demo mode and "not
+  configured" are separate branches, and a configured provider always outranks the sandbox flag, so a
+  real deployment cannot be demoted to shared fixtures. A verified session shows a **pending-role**
+  screen rather than the event UI: the role is server-resolved and the app is not connected to the API
+  yet — do not fill that gap with the demo chooser or a token claim.
 - Allergy handling is deliberately conservative: structured allergens only, deterministic flags, explicit per-flag acknowledgement, and no claim that food is allergen-free. The lexicon needs professional review before production.
 
 ## Persistent context contract

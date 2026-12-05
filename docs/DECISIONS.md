@@ -204,9 +204,24 @@ Append dated decisions. Distinguish owner-confirmed facts from agent recommendat
     message contains the phone number and stays internal.
   - **Partial sessions are refused** (both tokens + subject required), so a malformed response cannot
     become a credential that can never be refreshed.
-- **Consequence until closed:** `apps/mobile` stays on local synthetic fixtures and is **not** presented
-  as connected to the API — a real adapter exists but has never contacted a real project (flag off,
-  mocks only, no credential). Sandbox auth
+- **Sign-in wired into the app with the two surfaces kept apart (Session 13).**
+  - **Mode precedence:** a configured provider outranks the sandbox flag, so a real deployment cannot
+    be demoted to shared fixtures by a leftover preview flag. Demo identities require the sandbox gate
+    and are refused unconditionally for a `production` deployment. Neither available → an explicit
+    "not configured" dead end that offers no account.
+  - **A verified provider session does not grant a role.** The app shows `SignedInPendingRole` rather
+    than the chooser or the event UI, because `Principal` is resolved server-side from a directory the
+    mobile app is not yet connected to. Deriving a role from the token would violate the standing rule
+    that roles never come from the client.
+  - **The surfaces are separate branches, not a fallback chain.** A provider failure returns to the
+    sign-in form, never to the demo chooser. Guarded by tests that fail if the branches are merged.
+  - **Storage failure is not sign-in.** A session the keychain refuses leaves the user on the phone
+    step with an explanation; it is never treated as authenticated and never downgraded to weaker
+    storage.
+- **Consequence until closed:** `apps/mobile` stays on local synthetic fixtures in development and is
+  **not** presented as connected to the API — a real adapter exists and is now wired to the UI, but it
+  has never contacted a real project (flag off, mocks only, no credential), and no server-resolved
+  `Principal` is reachable from the app yet. Sandbox auth
   stays env-gated and fails closed on deployed environments. `productionAuthReady` remains **`false`** —
   a tested integration with mocks is **not** a production auth flow, and 3 tests fail if it is flipped
   (verified).

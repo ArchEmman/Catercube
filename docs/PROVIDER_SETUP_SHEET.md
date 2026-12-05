@@ -68,6 +68,8 @@ only the publishable key goes here.
 | `EXPO_PUBLIC_SUPABASE_URL` | Yes | Project base URL; must start `https://` or config resolution fails closed |
 | `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Yes | Publishable (anon) key |
 | `EXPO_PUBLIC_SUPABASE_AUTH_ENABLED` | Yes | Master switch for real provider auth in the app. Only the exact string `true` enables it; absent, empty, `false` or anything else keeps the app failing closed |
+| `EXPO_PUBLIC_DEMO_IDENTITIES_ENABLED` | No | Sandbox gate for the app (the native equivalent of `CATERCUBE_ALLOW_SANDBOX_AUTH`). Only the exact string `true` enables demo identities, and never on a `production` deployment or when a real provider is configured |
+| `EXPO_PUBLIC_DEPLOYMENT` | No | `development` \| `preview` \| `production`. `production` refuses demo identities unconditionally, even if the flag above is set |
 
 The mobile app **never** receives a secret. `resolveProviderConfig()` returns `null` if the URL or key is
 missing or the URL is not https, and `createSupabaseSessionProvider()` additionally requires

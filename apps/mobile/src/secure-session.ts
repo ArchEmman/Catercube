@@ -182,6 +182,8 @@ export class SecureSessionManager {
   private readonly maxSessionBytes: number;
   /** Refresh this far before expiry so a request is not sent with a token about to die. */
   private readonly refreshSkewMs: number;
+  /** Injected clock. The class comment promises determinism; this is what delivers it. */
+  private readonly now: () => number;
 
   constructor(options: {
     store: SecureKeyValueStore;
@@ -189,12 +191,14 @@ export class SecureSessionManager {
     keyPrefix?: string;
     maxSessionBytes?: number;
     refreshSkewMs?: number;
+    now?: () => number;
   }) {
     this.store = options.store;
     this.provider = options.provider;
     this.keyPrefix = options.keyPrefix ?? 'catercube.auth';
     this.maxSessionBytes = options.maxSessionBytes ?? DEFAULT_MAX_SESSION_BYTES;
     this.refreshSkewMs = options.refreshSkewMs ?? 60_000;
+    this.now = options.now ?? Date.now;
   }
 
   private key(name: string): string {
@@ -297,7 +301,7 @@ export class SecureSessionManager {
       return { status: 'signed_out' };
     }
 
-    const now = Date.now();
+    const now = this.now();
     const stillValid = session.expiresAtMs - this.refreshSkewMs > now;
     if (stillValid) {
       return { status: 'active', session };
@@ -349,7 +353,7 @@ export class SecureSessionManager {
     const next: StoredSession = {
       accessToken,
       refreshToken,
-      expiresAtMs: Date.now() + expiresInSeconds * 1000,
+      expiresAtMs: this.now() + expiresInSeconds * 1000,
       subject
     };
 

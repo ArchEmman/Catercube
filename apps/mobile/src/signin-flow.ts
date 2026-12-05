@@ -1,0 +1,402 @@
+/**
+ * D-012 — sign-in screen model for the native app.
+ *
+ * ## Why this is a separate module
+ *
+ * There is no React Native test renderer in this sandbox (and no emulator), so anything that lives
+ * only inside `App.tsx` cannot be verified. Everything here is **pure**: given an event and a state,
+ * it returns the next state and the effects to run. `App.tsx` owns only the rendering and the
+ * `useState`/`useEffect` glue.
+ *
+ * ## The rule this file exists to enforce
+ *
+ * There are **two mutually exclusive authentication surfaces**, and neither can degrade into the
+ * other:
+ *
+ *   - **Demo identities** — sandbox previews only, gated exactly like the web console
+ *     (`CATERCUBE_ALLOW_SANDBOX_AUTH` / `VERCEL_ENV=preview` / non-production).
+ *   - **Supabase sign-in** — only when `EXPO_PUBLIC_SUPABASE_AUTH_ENABLED === 'true'` *and* the
+ *     project URL/key resolve. Never otherwise.
+ *
+ * A missing configuration or a provider failure must land the user on a screen that says so. It must
+ * **never** quietly offer a demo identity instead: that would be a silent authority downgrade, and a
+ * user who typed their phone number would be handed someone else's event instead of being told the
+ * truth. `resolveSignInMode()` and the `auth_unavailable` state exist for that reason, and tests pin
+ * it.
+ *
+ * Nothing here grants a permission. It chooses which sign-in surface to draw and which provider call
+ * to make; authorization stays in `@catercube/core` and, on the server, in the API layer.
+ */
+
+import type { SessionProvider, SessionState, StoredSession } from './secure-session';
+import type { OtpSignInProvider, OtpVerifyResult } from './supabase-session-provider';
+
+// -------------------------------------------------------------------------------------------------
+// Phone input
+// -------------------------------------------------------------------------------------------------
+
+/**
+ * Normalise an Indian mobile number to E.164 (`+91XXXXXXXXXX`), or `null` when it is not one.
+ *
+ * Mirrors the server's `normalizeIndianPhone()` **character for character in behaviour** — strict on
+ * purpose, because a lenient parser is how OTP traffic reaches the wrong number or a premium range.
+ * The server still re-normalises and validates independently; this copy exists so the UI can disable
+ * the send button and explain the expected format without a round trip. It is not a security control.
+ */
+export function normalizeIndianMobile(raw: string): string | null {
+  const digits = raw.replace(/[\s()-]/g, '');
+  let national: string;
+  if (/^\+91[6-9]\d{9}$/.test(digits)) national = digits.slice(3);
+  else if (/^91[6-9]\d{9}$/.test(digits)) national = digits.slice(2);
+  else if (/^0[6-9]\d{9}$/.test(digits)) national = digits.slice(1);
+  else if (/^[6-9]\d{9}$/.test(digits)) national = digits;
+  else return null;
+  return `+91${national}`;
+}
+
+/** Display form for a stored number: `+91 98765 43210`. Non-E.164 input is returned unchanged. */
+export function formatIndianMobile(e164: string): string {
+  const match = /^\+91([6-9]\d{4})(\d{5})$/.exec(e164);
+  if (!match) return e164;
+  return `+91 ${match[1]} ${match[2]}`;
+}
+
+/** The OTP is a fixed-length provider-managed code; we only gate length, never guess the value. */
+export const OTP_LENGTH = 6;
+
+/** Digits only, capped at the code length so a paste of a whole SMS cannot overflow the field. */
+export function sanitizeOtpInput(raw: string): string {
+  return raw.replace(/\D/g, '').slice(0, OTP_LENGTH);
+}
+
+/** Preserves the last two digits so a user can recognise the number without exposing it on screen. */
+export function maskPhone(e164: string): string {
+  const digits = e164.replace(/\D/g, '');
+  if (digits.length < 4) return '••••';
+  return `••••••${digits.slice(-2)}`;
+}
+
+// -------------------------------------------------------------------------------------------------
+// Is the provider function available at all?
+// -------------------------------------------------------------------------------------------------
+
+export type ProviderAvailability =
+  | { kind: 'enabled' }
+  /** Flag/project config absent. The screen must say so and must not offer demo identities. */
+  | { kind: 'not_configured' }
+  /**
+   * Real provider is not available in this build, but demo identities are (a sandbox deployment).
+   * This is the *only* path on which demo identities may be offered.
+   */
+  | { kind: 'demo_only' };
+
+export interface SignInEnvironment {
+  /** Whether `createSupabaseSessionProvider` returned a provider. */
+  providerConfigured: boolean;
+  /** Sandbox deployment gate, identical to the web console's. Never true in Production. */
+  demoIdentitiesAllowed: boolean;
+}
+
+/**
+ * Choose which surface the sign-in screen draws.
+ *
+ * The asymmetry is deliberate: **provider** always wins when it exists, so a deployment that has
+ * invested in real auth cannot be downgraded to synthetic identities by a flag misconfiguration.
+ * `demo_only` requires the sandbox gate explicitly, so Production without a provider gets
+ * `not_configured` — a dead end that says so, which is the fail-closed outcome the project requires.
+ */
+export function resolveSignInMode(env: SignInEnvironment): ProviderAvailability {
+  if (env.providerConfigured) return { kind: 'enabled' };
+  if (env.demoIdentitiesAllowed) return { kind: 'demo_only' };
+  return { kind: 'not_configured' };
+}
+
+// -------------------------------------------------------------------------------------------------
+// State
+// -------------------------------------------------------------------------------------------------
+
+export type SignInStep = 'phone' | 'code';
+
+/** Copy for a failed provider call. Never contains provider text — see the adapter. */
+export type ProviderErrorCode =
+  | 'rate_limited'
+  | 'invalid_phone'
+  | 'network_error'
+  | 'provider_rejected'
+  | 'invalid_code'
+  | 'expired_code';
+
+export interface SignInState {
+  step: SignInStep;
+  /** Raw text field value, not yet normalised — the user is mid-typing. */
+  phoneInput: string;
+  /** The E.164 number the code was actually sent to. Never re-derived from the field. */
+  pendingPhone: string | null;
+  codeInput: string;
+  /** True while a provider call is in flight; every button is disabled. */
+  busy: boolean;
+  /** Set when the SDK has accepted the sign-in but SecureStore refused the session. */
+  storageFailure: 'too_large' | 'unavailable' | null;
+  error: ProviderErrorCode | null;
+  /** Attempts made against the current pending phone, for the resend affordance. */
+  sendsForPendingPhone: number;
+}
+
+export function initialSignInState(): SignInState {
+  return {
+    step: 'phone',
+    phoneInput: '',
+    pendingPhone: null,
+    codeInput: '',
+    busy: false,
+    storageFailure: null,
+    error: null,
+    sendsForPendingPhone: 0
+  };
+}
+
+// -------------------------------------------------------------------------------------------------
+// Copy — one place, so wording cannot drift between screens and tests
+// -------------------------------------------------------------------------------------------------
+
+export function providerErrorCopy(code: ProviderErrorCode): string {
+  switch (code) {
+    case 'rate_limited':
+      // Matches the documented provider limits without quoting them as a promise.
+      return 'Too many attempts. Wait a minute before trying again.';
+    case 'invalid_phone':
+      return 'That number was not accepted. Check it is a 10-digit Indian mobile number.';
+    case 'network_error':
+      return 'Could not reach the sign-in service. Check your connection and try again.';
+    case 'invalid_code':
+      return 'That code is not correct. Check the SMS and try again.';
+    case 'expired_code':
+      return 'That code has expired. Send a new one.';
+    case 'provider_rejected':
+      return 'Sign-in did not complete. Try again, or contact support if it keeps failing.';
+  }
+}
+
+export function storageFailureCopy(kind: 'too_large' | 'unavailable'): string {
+  return kind === 'too_large'
+    ? 'This device cannot store the session securely, so you have not been signed in. Nothing was saved.'
+    : 'Secure storage is unavailable on this device, so you have not been signed in. Nothing was saved.';
+}
+
+// -------------------------------------------------------------------------------------------------
+// Reducer
+// -------------------------------------------------------------------------------------------------
+
+export type SignInEvent =
+  | { type: 'phone_changed'; value: string }
+  | { type: 'code_changed'; value: string }
+  | { type: 'send_requested' }
+  | { type: 'send_succeeded' }
+  | { type: 'send_failed'; reason: Exclude<ProviderErrorCode, 'invalid_code' | 'expired_code'> }
+  | { type: 'verify_requested' }
+  | { type: 'verify_succeeded' }
+  | { type: 'verify_failed'; reason: 'invalid_code' | 'expired_code' | 'rate_limited' | 'network_error' | 'provider_rejected' }
+  | { type: 'storage_failed'; kind: 'too_large' | 'unavailable' }
+  | { type: 'edit_phone' }
+  | { type: 'reset' };
+
+/** Result of the reducer: the next screen state plus any provider work to run. */
+export interface SignInTransition {
+  state: SignInState;
+  effect: { kind: 'send_otp'; phone: string } | { kind: 'verify_otp'; phone: string; code: string } | null;
+}
+
+/**
+ * Pure transition function.
+ *
+ * Every guard is here rather than in the JSX so it can be tested: double taps cannot fire two sends,
+ * a code cannot be submitted without a pending phone, and editing the number always discards the
+ * code — a code issued for one number must never be submitted with another.
+ */
+export function reduceSignIn(state: SignInState, event: SignInEvent): SignInTransition {
+  const idle = (next: SignInState): SignInTransition => ({ state: next, effect: null });
+
+  switch (event.type) {
+    case 'phone_changed':
+      return idle({ ...state, phoneInput: event.value, error: null });
+
+    case 'code_changed':
+      return idle({ ...state, codeInput: sanitizeOtpInput(event.value), error: null });
+
+    case 'send_requested': {
+      if (state.busy) return idle(state);
+      const phone = normalizeIndianMobile(state.phoneInput);
+      if (!phone) {
+        return idle({ ...state, error: 'invalid_phone' });
+      }
+      return {
+        state: { ...state, busy: true, error: null, pendingPhone: phone },
+        effect: { kind: 'send_otp', phone }
+      };
+    }
+
+    case 'send_succeeded':
+      return idle({
+        ...state,
+        busy: false,
+        step: 'code',
+        codeInput: '',
+        error: null,
+        // Counted only on success, so the resend hint reflects real sends rather than taps.
+        sendsForPendingPhone: state.sendsForPendingPhone + 1
+      });
+
+    case 'send_failed':
+      // Rare but correct: a rejected send returns to the phone step rather than showing a code box
+      // for a code that was never delivered.
+      return idle({ ...state, busy: false, step: 'phone', error: event.reason });
+
+    case 'verify_requested': {
+      if (state.busy) return idle(state);
+      if (!state.pendingPhone) return idle({ ...state, error: 'provider_rejected' });
+      if (state.codeInput.length !== OTP_LENGTH) {
+        return idle({ ...state, error: 'invalid_code' });
+      }
+      return {
+        state: { ...state, busy: true, error: null },
+        effect: { kind: 'verify_otp', phone: state.pendingPhone, code: state.codeInput }
+      };
+    }
+
+    case 'verify_succeeded':
+      // The shell switches screens on the session; keep busy until the storage write resolves so a
+      // double tap cannot re-submit while the keychain is being written.
+      return idle({ ...state, busy: true, error: null });
+
+    case 'verify_failed': {
+      if (event.reason === 'expired_code') {
+        // Keep the number, clear the code: the user needs a new SMS, not to retype the number.
+        return idle({ ...state, busy: false, codeInput: '', error: event.reason });
+      }
+      return idle({ ...state, busy: false, error: event.reason });
+    }
+
+    case 'storage_failed':
+      // Credentials could not be stored, so no session exists. Return to the phone step rather than
+      // leaving a code box that appears to have worked.
+      return idle({ ...state, busy: false, step: 'phone', storageFailure: event.kind, error: null });
+
+    case 'edit_phone':
+      // A code issued for one number must never be submitted with another.
+      return idle({
+        ...state,
+        step: 'phone',
+        pendingPhone: null,
+        codeInput: '',
+        sendsForPendingPhone: 0,
+        error: null
+      });
+
+    case 'reset':
+      return idle(initialSignInState());
+  }
+}
+
+/** Derived UI facts, so the JSX contains no inline policy. */
+export function signInView(state: SignInState): {
+  canSend: boolean;
+  canVerify: boolean;
+  canResend: boolean;
+  sendLabel: string;
+  willResend: boolean;
+} {
+  const normalised = normalizeIndianMobile(state.phoneInput);
+  const onCodeStep = state.step === 'code' && state.pendingPhone !== null;
+  return {
+    // Sending needs a valid number and an idle screen; this is what stops double-sends at the source.
+    canSend: !state.busy && normalised !== null,
+    canVerify: !state.busy && onCodeStep && state.codeInput.length === OTP_LENGTH,
+    canResend: !state.busy && onCodeStep,
+    sendLabel: onCodeStep ? 'Send a new code' : 'Send code',
+    // The first send is the primary action; afterwards the primary action is "verify".
+    willResend: onCodeStep && state.sendsForPendingPhone > 0
+  };
+}
+
+// -------------------------------------------------------------------------------------------------
+// Session shell: restore → signed in / signed out
+// -------------------------------------------------------------------------------------------------
+
+/**
+ * Provider calls the shell needs.
+ *
+ * Deliberately a composition of the two existing ports rather than a new abstraction: the shell must
+ * not grow auth capabilities the adapter does not have (no minting, no code generation).
+ */
+export interface SignInProvider extends OtpSignInProvider, SessionProvider {}
+
+export type SessionPhase =
+  /** Reading SecureStore on launch. No sign-in UI yet — showing one would flash for signed-in users. */
+  | { kind: 'restoring' }
+  | {
+      kind: 'signed_out';
+      /**
+       * Why the user is on this screen. `null` is the neutral first-run case; the others all mean a
+       * session ended without the user asking, which is information they are entitled to.
+       */
+      notice: 'expired' | 'signed_out' | 'storage_failure' | 'network_error' | 'revoked' | null;
+    }
+  | {
+      kind: 'signed_in';
+      /** Provider subject. Used **only** as a session identity label, never for authorization. */
+      subject: string;
+      /** True while a refresh is being attempted after a rejected write, so the UI can be honest. */
+      refreshing: boolean;
+    };
+
+export function initialSessionPhase(): SessionPhase {
+  return { kind: 'restoring' };
+}
+
+/**
+ * Map a `SecureSessionManager.restore()` outcome to a screen.
+ *
+ * `refresh_failed` carries a reason and shows a specific notice: a revoked or unreachable credential
+ * is not the same event as a user tapping "sign out", and conflating them hides a security-relevant
+ * signal from the user. Either way there is no session, so the sign-in screen is correct.
+ */
+export function phaseFromRestore(
+  state: SessionState
+): SessionPhase {
+  switch (state.status) {
+    case 'active':
+      return { kind: 'signed_in', subject: state.session.subject, refreshing: false };
+    case 'expired':
+      // The manager only returns `expired` when it could not refresh, so the session is unusable.
+      return { kind: 'signed_out', notice: 'expired' };
+    case 'refresh_failed':
+      // Reported honestly rather than collapsed into one message: a revoked credential and a train
+      // tunnel are different events, and only one of them means "sign in again on any network".
+      switch (state.reason) {
+        case 'network_error':
+          return { kind: 'signed_out', notice: 'network_error' };
+        case 'revoked':
+        case 'provider_rejected':
+          return { kind: 'signed_out', notice: 'revoked' };
+        case 'unavailable':
+          return { kind: 'signed_out', notice: 'storage_failure' };
+        case 'no_refresh_token':
+          return { kind: 'signed_out', notice: 'expired' };
+      }
+    case 'signed_out':
+      return { kind: 'signed_out', notice: null };
+  }
+}
+
+/** Build the persisted record from a verified provider session. */
+export function storedSessionFromVerify(
+  verified: Extract<OtpVerifyResult, { ok: true }>,
+  nowMs: number
+): StoredSession {
+  return {
+    accessToken: verified.session.accessToken,
+    refreshToken: verified.session.refreshToken,
+    expiresAtMs: nowMs + verified.session.expiresInSeconds * 1000,
+    subject: verified.session.subject
+  };
+}

@@ -1,5 +1,76 @@
 # CaterCube progress log
 
+## Current snapshot — 2026-12-04 (Session 13 — sign-in flow wired into the mobile app, mocks only)
+
+- **State:** `D-012` **OPEN**. Production auth **unchanged**. No provider credential, no real OTP, no
+  Production deploy. Real-provider flag still `false`. `productionAuthReady` still **`false`**.
+  HEAD at session start `abe5e45`, worktree clean, matches remote.
+
+- **Delivered: the Supabase adapter and SecureStore manager are now wired into `App.tsx`** with the
+  two authentication surfaces kept strictly apart.
+
+  - **`signin-flow.ts`** — the whole state machine, pure and renderer-free: phone normalisation
+    (mirrors the server's strict Indian-mobile rule), OTP field sanitising, `reduceSignIn()`,
+    derived button state, error copy, and the restore→screen mapping. Because there is no RN test
+    renderer here, putting the logic in a pure module is what makes it testable at all.
+  - **`sandbox-gate.ts`** — the native equivalent of the console's `sandboxAuthRefusalReason()`.
+    Deny by default; a `production` build refuses demo identities **even with a stale flag**.
+  - **`session-shell.ts`** — binds the reducer to the real `SecureSessionManager` and provider:
+    send, verify, persist, restore, refresh, sign-out. Returns the verified subject so the UI never
+    invents one.
+  - **`signin-runtime.ts`** — the single place the app reads its auth environment, and the only place
+    the mode is decided.
+  - **`signin-screens.tsx`** — phone entry, code entry with resend, loading/busy, inline errors,
+    restore, session-ended notices, unavailable, and signed-in-pending-role. Presentational only.
+  - **`App.tsx`** — renders one surface: provider mode (`enabled`), demo chooser (`demo_only`), or
+    `AuthUnavailable`. These are **separate branches of one ternary, not a fallback chain**, so a
+    provider failure cannot decay into a synthetic identity.
+
+- **The separation, as implemented:**
+  - **Provider mode wins.** A configured provider outranks the demo flag; a leftover preview flag
+    cannot demote a real deployment back to fixtures. Tested.
+  - **Demo identities need the sandbox gate** (`EXPO_PUBLIC_DEMO_IDENTITIES_ENABLED === 'true'` or a
+    development build), and are refused outright for `EXPO_PUBLIC_DEPLOYMENT=production`.
+  - **Neither available → `AuthUnavailable`**, a dead end that says so. It does not offer an account.
+  - **A signed-in provider session shows `SignedInPendingRole`, not the chooser.** This is the honest
+    state: the session is real, but `Principal` (role, tenant, scope) is resolved server-side from a
+    directory the mobile app is not yet connected to. Inventing a role from the token would break the
+    rule that roles never come from the client.
+
+- **Bug found and fixed in existing code:** `SecureSessionManager`'s doc comment promised an injected
+  clock for determinism, but no such option existed — it called `Date.now()` directly, so tests could
+  not steer expiry. Added `now?: () => number` (defaulting to `Date.now`) and wired the runtime and
+  the shell to share one clock.
+
+- **Accessibility defect found and fixed:** the disabled primary button drew ivory text on the light
+  grey fill at **1.25:1** — effectively invisible. The label now switches to dark text when disabled
+  (**12.9:1**). A permanent contrast test (15 assertions) pins every sign-in text pair and *proves the
+  old pair fails*, so the regression cannot return quietly.
+
+- **Responsive review:** no numeric widths or `maxWidth` anywhere in the sign-in surfaces (guarded by
+  a test), the phone field's input is the only flexible child so the row cannot overflow, and the
+  country prefix is text rather than a control that cannot do anything.
+
+- **Render evidence (real, though not native):** 14 states rendered from the actual components with
+  `react-native-web` + `react-dom/server` — `.rendercheck/render-signin.mjs`, output
+  `.rendercheck/out/` (gitignored). Verified in the emitted DOM: `role="alert"` on errors,
+  `aria-label` on every control, `role="progressbar"` while busy, and `aria-disabled="true" +
+  disabled + tabindex="-1"` on the disabled send button versus `tabindex="0"` when valid.
+  **This proves structure, semantics and state differences only** — no browser, emulator or device
+  exists here, so native layout, gestures, safe areas and dynamic type remain **untested**.
+
+- **Tests: 108 new (mock-only), total 299 → 407** (core 90, admin 115, mobile 175 → 202). Six injected
+  regressions each proven caught, then reverted: provider failure falling through to the chooser;
+  a hardcoded subject; sign-out that forgets to revoke; an unlabelled input; the demo flag
+  outranking the provider; and removing the production refusal from the gate.
+
+- **Unchanged and verified by empty diff:** `packages/core/src/authz.ts`,
+  `apps/admin/src/lib/session-cookie.ts`, `apps/admin/src/lib/auth-strategy.ts`.
+
+- **Still not real:** no Supabase project contacted, no OTP sent, demo mode remains the default in
+  development, and the app is still not connected to the server API — so no `Principal` is ever
+  resolved from a real token. `D-012` stays **OPEN**.
+
 ## Current snapshot — 2026-12-04 (Session 12 — real Supabase Auth adapter for mobile, flag off)
 
 - **State:** `D-012` **OPEN**. Production auth **unchanged**. No provider credential, no real OTP, no

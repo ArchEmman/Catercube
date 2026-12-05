@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Image,
   Pressable,
@@ -32,11 +32,55 @@ import {
 } from './src/identities';
 import { getDestinationsForRole } from './src/navigation';
 import { tokens } from './src/tokens';
+import {
+  initialSessionPhase,
+  initialSignInState,
+  type SessionPhase,
+  type SignInEvent,
+  type SignInState
+} from './src/signin-flow';
+import {
+  AuthUnavailable,
+  CodeEntry,
+  PhoneEntry,
+  RestoringSession,
+  SessionEndedNotice,
+  SignedInPendingRole
+} from './src/signin-screens';
+import { createMobileAuthRuntime, type MobileAuthRuntime } from './src/signin-runtime';
+import { createSupabaseClientFactory } from './src/supabase-client-factory';
 
 // Mobile app targets Client, Vendor, Field Crew, and Supervisor roles.
 const MOBILE_PRINCIPALS = DEMO_PRINCIPALS.filter((p) => p.role !== 'admin');
 
+/**
+ * Build the auth runtime once for the lifetime of the app.
+ *
+ * `process.env` values are inlined by the bundler at build time, so reading them here is equivalent
+ * to reading them at module scope but keeps the construction off the import path — a factory that
+ * throws must not prevent the app from rendering its "not configured" screen.
+ */
+function useAuthRuntime(): MobileAuthRuntime {
+  return useMemo(
+    () =>
+      createMobileAuthRuntime({
+        env: {
+          EXPO_PUBLIC_SUPABASE_URL: process.env.EXPO_PUBLIC_SUPABASE_URL,
+          EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY: process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY,
+          EXPO_PUBLIC_SUPABASE_AUTH_ENABLED: process.env.EXPO_PUBLIC_SUPABASE_AUTH_ENABLED,
+          EXPO_PUBLIC_DEMO_IDENTITIES_ENABLED: process.env.EXPO_PUBLIC_DEMO_IDENTITIES_ENABLED,
+          EXPO_PUBLIC_DEPLOYMENT: process.env.EXPO_PUBLIC_DEPLOYMENT
+        },
+        // The real SDK client. Constructed only if the provider gate above allows it.
+        clientFactory: createSupabaseClientFactory,
+        isDevelopmentBuild: __DEV__
+      }),
+    []
+  );
+}
+
 export default function App() {
+  const auth = useAuthRuntime();
   const [principal, setPrincipal] = useState<Principal | null>(null);
   const [bookings, setBookings] = useState<readonly BookingRecord[]>(() =>
     createInitialDemoBookings()
@@ -45,6 +89,54 @@ export default function App() {
   const [guestCount, setGuestCount] = useState<number>(60);
   const [bannerMessage, setBannerMessage] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+
+  /**
+   * Two independent sources of "who is this?".
+   *
+   * `sessionPhase` tracks the real provider session (restore → signed in / signed out).
+   * `principal` tracks the sandbox demo identity. They are never both set: `resolveSignInMode()`
+   * decides which surface exists, and the demo chooser is only rendered in `demo_only` mode.
+   */
+  const [sessionPhase, setSessionPhase] = useState<SessionPhase>(initialSessionPhase);
+  const [signIn, setSignIn] = useState<SignInState>(initialSignInState);
+  const phaseRef = useRef<SessionPhase>(sessionPhase);
+  phaseRef.current = sessionPhase;
+
+  // Restore once on launch. In demo/disabled modes there is no shell, so there is nothing to restore.
+  useEffect(() => {
+    let cancelled = false;
+    const shell = auth.shell;
+    if (!shell) {
+      setSessionPhase({ kind: 'signed_out', notice: null });
+      return;
+    }
+    void shell.restore().then((phase) => {
+      // Guard against a late resolution after unmount (Expo fast refresh in development).
+      if (!cancelled) setSessionPhase(phase);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [auth.shell]);
+
+  /**
+   * Run one sign-in event through the shell.
+   *
+   * The shell owns the reducer and the provider effects, so the component never decides what a
+   * failed send means or whether a stored session counts as signed in.
+   */
+  const handleSignIn = useCallback(
+    async (state: SignInState, event: SignInEvent) => {
+      const shell = auth.shell;
+      if (!shell) return;
+      const result = await shell.handle(state, event);
+      setSignIn(result.state);
+      if (result.signedIn && result.subject) {
+        setSessionPhase({ kind: 'signed_in', subject: result.subject, refreshing: false });
+      }
+    },
+    [auth.shell]
+  );
 
   const destinations = useMemo(
     () => (principal ? getDestinationsForRole(principal.role) : []),
@@ -86,11 +178,20 @@ export default function App() {
    * authorization is enforced by `core` and, on the server, by the API layer.
    */
   function signOut() {
+    // Ending a real provider session is asynchronous (revoke, then clear). The UI is reset
+    // immediately so the user is never left on a screen showing another person's event, and the
+    // credentials are removed whether or not the revoke succeeds — `SecureSessionManager` owns that.
+    const shell = auth.shell;
+    if (shell) {
+      setSessionPhase({ kind: 'signed_out', notice: 'signed_out' });
+      void shell.signOut();
+    }
     setPrincipal(null);
     setActiveTabId('');
     setBannerMessage(null);
     setErrorMessage(null);
-    // Quote-preview input belongs to the client journey, so it should not carry into a new session.
+    // Sign-in form and quote-preview input both belong to the previous session.
+    setSignIn(initialSignInState());
     setGuestCount(60);
   }
 
@@ -164,7 +265,47 @@ export default function App() {
           </View>
         ) : null}
 
-        {!principal ? (
+        {auth.mode.kind === 'enabled' ? (
+          /*
+           * Real provider mode. Exactly one of these renders, and none of them can reach the demo
+           * chooser below: the two surfaces are separate branches of this ternary, not a fallback
+           * chain, so a provider failure cannot decay into a synthetic identity.
+           */
+          sessionPhase.kind === 'restoring' ? (
+            <RestoringSession />
+          ) : sessionPhase.kind === 'signed_in' ? (
+            <SignedInPendingRole subject={sessionPhase.subject} onSignOut={signOut} />
+          ) : (
+            <>
+              {sessionPhase.notice ? <SessionEndedNotice notice={sessionPhase.notice} /> : null}
+              {signIn.step === 'phone' ? (
+                <PhoneEntry
+                  state={signIn}
+                  onPhoneChange={(value) => {
+                    setSignIn((prev) => ({ ...prev, phoneInput: value, error: null }));
+                  }}
+                  onSend={() => void handleSignIn(signIn, { type: 'send_requested' })}
+                />
+              ) : (
+                <CodeEntry
+                  state={signIn}
+                  onCodeChange={(value) => {
+                    setSignIn((prev) => ({
+                      ...prev,
+                      codeInput: value.replace(/\D/g, '').slice(0, 6),
+                      error: null
+                    }));
+                  }}
+                  onVerify={() => void handleSignIn(signIn, { type: 'verify_requested' })}
+                  onResend={() => void handleSignIn(signIn, { type: 'send_requested' })}
+                  onEditPhone={() => setSignIn((prev) => ({ ...prev, step: 'phone', pendingPhone: null, codeInput: '', sendsForPendingPhone: 0, error: null }))}
+                />
+              )}
+            </>
+          )
+        ) : auth.mode.kind === 'not_configured' ? (
+          <AuthUnavailable />
+        ) : !principal ? (
           /* Role Entry Gate — compact synthetic-principal chooser.
              Sections are ordered by who the tester is most likely to act as, so the first
              reachable option is the Host journey rather than the internal ops identity. */

@@ -1,6 +1,6 @@
 # CaterCube session handoff
 
-**Updated:** 2026-12-04 (UTC — Implementation Session 12)
+**Updated:** 2026-12-04 (UTC — Implementation Session 13)
 **Current branch:** `arena/93c462e8-catercube` (stay on the active branch named in Arena's system message; commit & push intended changes to `origin <active-branch>` at the end of every session per `AGENTS.md` and `D-010`; do not open/merge a PR unless requested).
 **State:** Monorepo foundation + server-authenticated sandbox vertical slice. Session 3 made the primary client journey reachable end-to-end (client request → vendor → operations → field → supervisor → `CLOSED`, full audit trail). Session 4 added vendor-response tracking with an admin-only escalation queue, and made sandbox sign-in fail closed in production-looking deployments. **Session 5 polished the mobile sandbox identity chooser and fixed a session-hygiene defect.** **Session 6 added the first payment slice: a sandbox-only payment engine (deposit + refund state machine, server-side order/amount/currency binding, idempotent intent creation, duplicate/stale/out-of-order event handling) behind a provider port whose only implementation is a synthetic in-process double, exposed at `GET/POST /api/v1/bookings/[id]/payments`.** **No provider was selected, no credentials exist, no network call is made, and no money can move.** **Session 6b recorded the owner/board product direction as `D-020`** (nationwide India intent, English first, public access; Swiggy as UX inspiration only; intended caterer↔customer contract with one CaterCube checkout; ≥48-hour advance booking; refund if CaterCube fails to deliver a confirmed booking; auditable charge breakdown) and enforced the 48-hour floor in code. **Legal/tax/operational validation, refund amount/timing/exceptions, and coverage/capacity remain unresolved.** **Session 6c amended the payment flow (`D-021`): checkout now precedes capacity review, a paid order is `PENDING REVIEW` and never confirmed, and a customer is refunded if capacity is unavailable or CaterCube cannot fulfil. The sandbox was reviewed against that flow and updated, which surfaced and fixed a real defect where the refund was unreachable while an order was still pending review.** **Session 7 completed the `D-012` production-auth provider assessment (provisional recommendation: Supabase Auth + a DLT-registered Indian SMS provider; runner-up Firebase). `D-012` stays OPEN — nothing selected, activated or deployed; no Production auth change.** India provider/fee/settlement/tax options were researched and recorded for the owner to decide (`docs/PAYMENT_PROVIDER_RESEARCH.md`, `D-019`); `D-005`/`D-006`/`D-007` remain **open**. All work remains synthetic sandbox data: no real users, no approved commercial terms.
 
@@ -21,7 +21,7 @@ screenshot.
 - Run all verification gates from repo root:
   - `npm audit --audit-level=high` (currently `found 0 vulnerabilities`)
   - `npm run typecheck` (currently 0 errors)
-  - `npm test` (currently **299 passing: 90 core + 115 admin + 94 mobile**)
+  - `npm test` (currently **407 passing: 90 core + 115 admin + 202 mobile**)
   - `npm run build`
   - Preview server: `CATERCUBE_SESSION_SECRET='local-preview-sandbox-secret-32bytes-minimum!!' CATERCUBE_ALLOW_SANDBOX_AUTH=true npm run start -w @catercube/admin` (binds `0.0.0.0:3000`). **`CATERCUBE_ALLOW_SANDBOX_AUTH=true` is required for `next start`** — without it (and without `VERCEL_ENV=preview`) sandbox sign-in returns `403 SANDBOX_AUTH_DISABLED`. That refusal is the intended D-012 behaviour, not a bug.
   - Sign in as a client over HTTP: `curl -c /tmp/cj -X POST localhost:3000/api/v1/session -H 'Content-Type: application/json' -d '{"principalId":"demo_client_1"}'`
@@ -44,6 +44,30 @@ after the provider is approved.
 (`VERCEL_ENV === 'preview'`) because they are non-production, but previews are **publicly reachable**.
 Until production auth lands, enable Vercel Deployment Protection on preview URLs so the fixture identity
 chooser is not internet-open. This is a recorded gap, not a defect.
+
+## What Session 13 built — sign-in flow wired into the app (mocks only; nothing live)
+
+- **Files:** `apps/mobile/src/signin-flow.ts` (pure state machine), `sandbox-gate.ts` (native sandbox
+  gate), `session-shell.ts` (bind reducer → real manager/provider), `signin-runtime.ts` (the one place
+  the environment is read), `signin-screens.tsx` (presentational), plus `App.tsx`. Tests:
+  `signin-flow`, `sandbox-gate`, `session-shell`, `signin-runtime`, `signin-contrast`,
+  `signin-wiring-guards` — 108 new, all mock-only.
+- **Three modes, one ternary, no fallback chain:** `enabled` (provider), `demo_only` (sandbox gate),
+  `not_configured` (`AuthUnavailable`). **A provider failure returns to the sign-in form, never to the
+  demo chooser** — a guard test fails if those branches are merged.
+- **A verified session gets `SignedInPendingRole`, not the app.** The session is real; the role is not
+  known, because `Principal` is server-resolved and the app is not connected to the API. Do not
+  "fix" this by showing the chooser or by reading a role from the token.
+- **Storage failure ≠ sign-in.** A refused keychain write leaves the user on the phone step with an
+  explanation and no session.
+- **`SecureSessionManager` now accepts an injected clock** (`now?: () => number`). Its doc comment
+  already promised this; it was missing. Runtime and shell share one clock.
+- **Accessibility:** a real defect was found and fixed — the disabled primary button was ivory on
+  light grey at 1.25:1 (invisible), now dark on grey at 12.9:1. `signin-contrast.test.ts` pins all 14
+  sign-in text pairs and asserts the old pair fails.
+- **Render evidence:** `.rendercheck/render-signin.mjs` renders 14 states of the real components with
+  `react-native-web` + `react-dom/server` into `.rendercheck/out/` (gitignored). Needs
+  `npm install --no-save react-native-web esbuild` first. **Not native evidence.**
 
 ## What Session 12 built — real Supabase Auth adapter for mobile (flag off; mocks only)
 

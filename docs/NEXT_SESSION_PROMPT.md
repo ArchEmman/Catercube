@@ -9,11 +9,13 @@ You are continuing work on **Catercube** (repo `ArchEmman/Catercube`, branch
 `docs/DECISIONS.md` first, then follow the standing playbooks (security-and-privacy, product-and-session
 workflow, architecture, testing).
 
-**State:** Session 12 added the **real Supabase Auth adapter** on top of the Session 11 foundation
-(`apps/mobile/src/supabase-session-provider.ts` + `supabase-client-factory.ts`, 47 mock-only tests):
-the SDK owns OTP issuance, verification, refresh rotation and revocation; the app owns SecureStore and
-seeds the stateless SDK from it before refreshing or revoking. **The real-provider flag is `false`** and
-no Supabase project has ever been contacted. **`D-012` remains OPEN**: no live provider client
+**State:** Session 13 wired the sign-in flow into `apps/mobile` — phone entry, OTP entry, resend,
+loading/error states, session restore, logout and account switching, all driven by the Session 12
+adapter and the Session 11 manager. Provider mode, demo mode and "not configured" are **separate
+branches**; a configured provider outranks the sandbox flag, and a verified session shows a
+**pending-role** screen because `Principal` is server-resolved and the app is not yet connected to the
+API. **The real-provider flag is `false`** and no Supabase project has ever been contacted.
+**`D-012` remains OPEN**: no live provider client
 in the app, no credential, no real OTP, no Production auth change. Payments stay sandbox-only.
 
 **Five facts that must not be re-learned:**
@@ -24,15 +26,18 @@ in the app, no credential, no real OTP, no Production auth change. Payments stay
 3. **Do not build a second token system.** Refresh calls the provider and persists its pair; rotation and
    reuse detection are Supabase's. Keep `persistSession: false` **and** the seed-before-refresh call in
    `SupabaseSessionProvider` — removing either silently breaks every cold start.
-4. **`mock` is not a product mode** and missing config must never reach demo identities.
+4. **`mock` is not a product mode** and missing config must never reach demo identities. A provider
+   failure returns to the sign-in form; it must never fall through to the chooser. A configured
+   provider outranks the sandbox flag, and a `production` deployment refuses demo identities outright.
 5. **`authorizeAction()` and `session-cookie.ts` must not change.** Tests assert identical authorization
    results across credential mechanisms and pin the `HttpOnly` policy.
 
-**Known gaps:** the adapter is written and tested but **no Supabase project has ever been contacted**
-(flag off); the mobile app does not yet mount the provider in a screen/`App.tsx` wiring, so sign-in still
-runs on fixtures in the UI; the SDK's `setSession` seeding path has only been exercised against a fake;
-session-overflow strategy (~2,048-byte refusal stands); send-spend limiter is process-local memory; the
-Send SMS hook is not deployed.
+**Known gaps:** no Supabase project has ever been contacted (flag off); **the app is not connected to
+the server API**, so a verified session cannot obtain a server-resolved `Principal` and stops at the
+pending-role screen; native rendering, gestures, safe areas and screen readers are **untested** (no
+emulator/device — the render evidence is react-native-web DOM only); the SDK's `setSession` seeding path
+has only run against a fake; session-overflow strategy (~2,048-byte refusal stands); send-spend limiter
+is process-local memory; the Send SMS hook is not deployed.
 
 **Do not, under any circumstances, in this session:**
 - select or activate an identity provider, send a real OTP, or register a domain with an SMS provider;
