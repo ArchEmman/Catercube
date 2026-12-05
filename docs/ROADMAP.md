@@ -20,6 +20,11 @@
 - [ ] **DLT registration** (Principal Entity ~₹5,900 incl. GST, header, content templates, days-to-weeks) — needs PAN, GST and an authorised signatory. **Required for any credible domestic OTP SMS.** Owner/business action.
 - [ ] **Validate one DLT template against Supabase's exact OTP wording** and deliver **one test OTP** via MSG91 "Test DLT". Blocking before any bulk traffic; template mismatch blocks at the operator even on HTTP 200.
 - [ ] **DPA review:** Supabase (GDPR-oriented) + MSG91 for India **DPDP**; logs reportedly sit in the EU.
+- [x] **D-012 integration built behind configuration (Session 9)** — JWT verification, server-side `Principal` mapping, revocation store, OTP throttling + fail-closed spend ceiling, bearer/cookie seam, mock sender, and OTP endpoints. `authorizeAction` and the `HttpOnly` cookie policy untouched. **No provider account, credential or real OTP.**
+- [ ] **Durable auth state** — the OTP limiter and pending codes are process-local memory (reset on restart, not shared across instances). Required before production; documented as a gap.
+- [ ] **Owner prerequisites before any real OTP** — provider account, DLT header/template with text matching the OTP message exactly, legal/terms + DPA. **Agent cannot complete these.**
+- [ ] **Mobile token flow** — `expo-secure-store` (AES-256 key + AsyncStorage ciphertext) and the OTP client; not started.
+- [ ] **Production transition** — real flow implemented + tested, sandbox auth disabled for Production, evidence reported, owner explicitly confirms. `D-012` closes only then.
 - [ ] **Production auth implemented** per `D-012` closure criteria: PKCE + refresh rotation with reuse detection, SecureStore AES-key storage, server-side revocation, user store, sign-in rate limiting, session listing. [ ] **Sandbox auth removed for Production** (verifiably, not just env-gated). [ ] **Owner confirms the transition.**
 - [ ] Conduct customer/vendor discovery and document MVP acceptance criteria / success metrics.
 - **Exit:** approved product spec, initial threat model (`docs/SECURITY/THREAT_MODEL.md` drafted), architecture ADR (`ADR-001`), design direction/tokens, and testable milestone plan.

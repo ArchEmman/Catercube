@@ -59,6 +59,31 @@ deployments and invalidates existing cookies when it refuses.
 Missing — and blocking production: a **user store**, **revocation**, **refresh rotation**, **sign-in
 rate limiting**, and **device/session listing**. Mobile has no credential handling at all.
 
+### The credential seam (built in development/Preview, `D-012`)
+
+```
+browser  --HttpOnly cookie-->  ┐
+                               ├--> resolveRequestPrincipal() --> Principal --> authorizeAction()
+native   --Bearer JWT------->  ┘        (identity-provider.ts)                    (unchanged)
+```
+
+`authorizeAction()` receives a `Principal` and **cannot tell** which mechanism produced it. That is the
+whole design: authentication is swappable, authorization is not.
+
+**`identity-provider.ts`** owns verification and the mapping. Two rules it enforces:
+1. **A token never carries authority.** Role and tenant scope come from a **server-controlled
+   directory**; `role`, `user_metadata.role` or similar claims in a token are ignored.
+2. **Deny by default.** No configured provider means no credential is accepted — there is no fallback
+   to sandbox sessions.
+
+**`request-principal.ts`** is the only place both mechanisms meet. A bearer token that fails
+verification returns unauthenticated rather than falling through to the cookie, so a bad token can
+never silently downgrade to a weaker path.
+
+**Known non-production shortcuts (recorded, not hidden):** the OTP limiter and pending codes live in
+process memory. They reset on restart and are not shared across instances, which is acceptable for
+development/Preview and unacceptable for production. Durable storage is required before launch.
+
 ### Session cookie policy is now a single testable module
 
 `apps/admin/src/lib/session-cookie.ts` owns the console's cookie options (`httpOnly: true`,

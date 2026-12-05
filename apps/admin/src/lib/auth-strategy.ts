@@ -11,11 +11,20 @@
  * Only the **sandbox** strategy, which issues sessions for clearly-labelled synthetic principals and
  * refuses to operate when the deployment is not demonstrably a sandbox.
  *
+ * ## What IS implemented (development/Preview only, behind configuration)
+ * - Bearer-token **verification** (ES256/HS256 JWT: signature, `alg` allowlist, `iss`, `aud`, `exp`,
+ *   `nbf`) in `identity-provider.ts`, with tests.
+ * - **Server-side `Principal` mapping** from a directory — token claims never decide a role.
+ * - **Session revocation** store, closing the window where a signed-out JWT is still valid.
+ * - **OTP request throttling** plus a **fail-closed daily spend ceiling** (denial-of-wallet).
+ * - A deterministic **mock** SMS sender and mock provider; both hard-blocked on any deployed
+ *   environment unless explicitly marked synthetic.
+ *
  * ## What is deliberately NOT implemented
- * - No OTP sending, no SMS/WhatsApp provider, no user accounts.
- * - No bearer-token issuance, refresh rotation, or revocation store.
- * - No `expo-secure-store` wiring in `apps/mobile`.
- * Adding any of these without owner sign-off (and, for OTP, without a contracted India provider
+ * - **No real SMS is ever sent.** The only wired sender is the mock; `Msg91SmsSender` refuses by design.
+ * - No live provider account, no `expo-secure-store` wiring in `apps/mobile`, no refresh-token storage.
+ * - No issuer keys are committed; the live path stays unconfigured until the owner supplies them.
+ * Enabling a live provider without owner sign-off (and, for OTP, without a contracted India provider
  * under `D-007`) would be a security and compliance regression, not progress.
  *
  * ## Target design (owner-approved direction, to be built later)
@@ -60,7 +69,7 @@ export const AUTH_STRATEGIES: readonly AuthStrategyDescriptor[] = [
     surface: 'native_app',
     status: 'target_not_implemented',
     description:
-      'Short-lived bearer access token from a managed India identity/OTP provider, with refresh credentials in Expo SecureStore, rotation, revocation and logout. NOT built — requires D-012/D-007 decisions and owner approval.',
+      'Bearer access token from the managed identity provider (Supabase Auth, D-012). Verification, the server-side Principal mapping, revocation and OTP send-throttling ARE built and tested (identity-provider.ts), but the flow is NOT live: it needs the provider account, a DLT-approved SMS template, and Expo SecureStore wiring in the app. Still disabled.',
     enabled: false
   }
 ];
@@ -112,7 +121,7 @@ export function describeAuthBoundary(
     // and its tests pass. A plan existing is not evidence.
     productionAuthReady: false,
     blocker:
-      'D-012: production identity/OTP provider not selected or integrated. Sandbox authentication must be removed or disabled before any public release.',
+      'D-012: the provider integration is built behind configuration with mocks, but no real credential exists. Requires the owner to complete the provider account, TRAI DLT header/template and legal terms, then a verified real OTP flow. Sandbox authentication must also be removed or disabled before any public release.',
     strategies: AUTH_STRATEGIES
   };
 }

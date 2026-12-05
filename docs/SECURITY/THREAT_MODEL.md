@@ -207,3 +207,32 @@ no provider contacted.** Every control above is a **specification**, not a verif
 existing sandbox remains the only thing tested, and it uses synthetic fixture identities with no real
 user data. `docs/AUTH_PROVIDER_ASSESSMENT.md` records which source claims conflict and therefore need
 verification before commitment.
+
+
+## Session 9 — D-012 integration threats (controls built and tested)
+
+The provider integration now exists behind configuration. Each row is a **tested** control, except
+where marked as a recorded gap.
+
+| Threat | Control | Evidence |
+| --- | --- | --- |
+| JWT `alg:none` / algorithm confusion bypass | Fixed allowlist; `none` and unknown algs rejected | `identity-provider.test.ts` — alg=none, HS512 refused |
+| Forged/tampered token | Signature verified (ES256/HS256); tampered payload and wrong-secret both fail | tests assert `bad_signature` |
+| Privilege escalation via token claims | Role/tenant read **only** from the server directory; `role`/`user_metadata` claims ignored | test: client token claiming admin stays client |
+| Disabled account retaining access | Directory `disabled` checked on every resolve | test: valid signature + disabled ⇒ denied |
+| Signed-out token still usable until expiry | `SessionRevocationStore` rejects a revoked `session_id` immediately | test: works → revoke → refused at `now+1` |
+| **SMS denial-of-wallet / toll fraud** | Per-number cooldown, per-number and per-IP hourly caps, **fail-closed daily spend ceiling** | test: 50 valid sends → only 10 allowed at a ₹3 ceiling |
+| OTP brute force | 5-minute TTL, 5 attempts then the code is burned, per-number cooldown | route test: wrong code ⇒ 401; attempts capped |
+| Account enumeration via OTP endpoint | Identical generic response regardless of account existence | route returns 429/200 without revealing registration |
+| OTP leaked in response or logs | Code generated, handed to sender, never returned; mock never prints | live proof: 200 body has `channel` + TTL only |
+| Number aimed at premium/foreign range | Strict `+91` 6-9 10-digit normalisation | test: 8 invalid forms rejected |
+| Mock accidentally serving a deployed preview | Mock refuses unless `CATERCUBE_ALLOW_MOCK_AUTH=true` | live proof: production-mode start ⇒ 503 |
+| Bad bearer token downgrading to cookie | Bearer failure returns unauthenticated, no fall-through | `request-principal.ts` |
+| Malformed JWKS weakening verification | Only EC P-256 accepted; malformed ⇒ null (authenticate nobody) | tests: RSA-only, empty, junk all reject |
+
+**Recorded production gaps (must not ship as-is):**
+1. OTP limiter + pending codes are **process-local memory** — resets on restart, not shared across
+   instances. A horizontally scaled deployment would bypass per-IP caps across instances.
+2. No durable revocation store — restarts forget revocations (bounded by access-token TTL).
+3. `apps/mobile` has no `expo-secure-store` wiring; no refresh token is stored anywhere yet.
+4. No real sender is enabled; MSG91 refuses by design.

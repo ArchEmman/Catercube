@@ -1,5 +1,59 @@
 # CaterCube progress log
 
+## Current snapshot — 2026-12-04 (Session 9 — D-012 integration built behind config, mocks only)
+
+- **Owner direction:** board rejection superseded; resume Supabase + MSG91/Gupshup. Proceed **development
+  /Preview only**. Do not reopen provider selection unless a **verified** blocker appears.
+- **State:** `D-012` **remains OPEN**. Production auth **unchanged**. No provider account, no credential,
+  no real OTP sent, no secrets in chat or Git. Payments still sandbox-only.
+- **Branch repair:** the checkout again arrived at stale base `9a028f9` with 26 files missing vs remote.
+  Verified the local delta was pre-Session-6 content already superseded upstream, discarded it, and
+  synced to `892b015`. Baseline re-confirmed at 168/168 before any change.
+
+- **What was built (all behind configuration, deny-by-default):**
+  - **`apps/admin/src/lib/identity-provider.ts`** — the provider port. Real, tested, no account needed:
+    JWT verification (**ES256/HS256**: signature, `alg` allowlist rejecting `alg:none`, `iss`, `aud`,
+    `exp`, `nbf`), **token→`Principal` mapping from a server-controlled directory**, a bounded
+    **session revocation store**, **OTP send throttling** with a **fail-closed daily spend ceiling**,
+    strict Indian-number normalisation, a deterministic **mock** SMS sender, and a **`Msg91SmsSender`
+    that refuses by design** until real prerequisites exist.
+  - **`apps/admin/src/lib/request-principal.ts`** — resolves a request to the **same `Principal`** from
+    either the `HttpOnly` cookie **or** a bearer token. A failing bearer token does **not** fall through
+    to the cookie.
+  - **`apps/admin/src/app/api/v1/auth/otp/route.ts`** — OTP request/verify endpoints. Refuses when no
+    provider is configured; never echoes a code; same generic response regardless of account existence
+    (no enumeration); 429 with `Retry-After`; burns a code after 5 wrong attempts.
+  - `.env.example` documents **names only** (issuer, audience, public JWKS, DLT template id). No key
+    material anywhere.
+
+- **Preserved deliberately:**
+  - **`authorizeAction` was not touched.** A test proves a provider-derived principal and a sandbox
+    principal produce **identical** `allowed` *and* `reason` for every action across all fixture
+    bookings, plus cross-tenant denial.
+  - **HttpOnly cookie policy unchanged** (`session-cookie.ts`); the 5 existing guards still pass.
+
+- **Security decisions with real evidence:**
+  - `alg:none` and non-allowlisted algorithms are rejected (classic JWT bypass).
+  - A token with **no `exp`** is rejected — a session credential must always expire.
+  - Role claims in a token are **ignored**; role comes from the directory only. A disabled account is
+    denied even with a valid signature.
+  - Revoked `session_id` is rejected immediately, closing the window where a signed-out JWT still works.
+  - **Live HTTP proof** (real `next start`): no provider → **503** and no sandbox fallback; mock on a
+    `NODE_ENV=production` start → **503** (mock correctly refuses); with `CATERCUBE_ALLOW_MOCK_AUTH=true`
+    → **200** `{"ok":true,"channel":"mock","expiresInSeconds":300}` with **no code in the body**;
+    retry → **429 `Retry-After: 60`**; invalid number → **400**; wrong code → **401**.
+
+- **Bug found and fixed during this session:** `SessionRevocationStore.revoke()` swept entries using the
+  **new token's** expiry, which deleted still-valid revocations that expired sooner — silently
+  un-revoking sessions. Now sweeps against *now*; covered by a test.
+
+- **Honest limitation recorded, not hidden:** the OTP limiter and pending codes are **process-local
+  memory**. That is fine for development/Preview and would be wrong for production (resets on restart,
+  not shared across instances). Durable storage is a Phase 2/3 requirement.
+
+- **Checks:** `npm audit` **0**; `npm run typecheck` **0**; `npm test` **211/211** (core 90, admin **102**,
+  mobile 19); `npm run build` **OK** with `/api/v1/auth/otp` compiled.
+
 ## Current snapshot — 2026-12-04 (Session 8 — Supabase + MSG91 candidate validation)
 
 - **Phase:** Gate 0 — D-012 candidate validation. **`D-012` remains OPEN.** Nothing selected or approved,

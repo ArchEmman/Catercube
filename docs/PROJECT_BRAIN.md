@@ -71,6 +71,13 @@ Still open: **service coverage matrix and capacity limits (`D-005`)**, city roll
   **`@supabase/ssr` defaults to `httpOnly:false` and a 400-day cookie**; **phone OTP needs no
   webview/PKCE**. The console's cookie policy now lives in `apps/admin/src/lib/session-cookie.ts` with
   tests that fail if those defaults creep in.
+- **Session 9 built the integration behind configuration (mocks only).** `identity-provider.ts` owns
+  verification + the server-side `Principal` mapping; `request-principal.ts` maps cookie **or** bearer
+  to the **same** `Principal`; `/api/v1/auth/otp` is deny-by-default. **`authorizeAction` and the
+  `HttpOnly` cookie policy are unchanged and must stay that way** — a test asserts identical
+  authorization results across both mechanisms. **Deny by default is enforced:** no provider ⇒ 503, and
+  the mock refuses on deployed environments. Recorded gaps: auth state is **process-local memory** (not
+  multi-instance safe, resets on restart) and mobile has no secure-storage/network layer yet.
 - Allergy handling is deliberately conservative: structured allergens only, deterministic flags, explicit per-flag acknowledgement, and no claim that food is allergen-free. The lexicon needs professional review before production.
 
 ## Persistent context contract

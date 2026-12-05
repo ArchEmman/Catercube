@@ -9,20 +9,24 @@ You are continuing work on **Catercube** (repo `ArchEmman/Catercube`, branch
 `docs/DECISIONS.md` first, then follow the standing playbooks (security-and-privacy, product-and-session
 workflow, architecture, testing).
 
-**State:** Session 8 completed **candidate validation** of Supabase Auth + MSG91/Gupshup — the
-preferred `D-012` option — against live vendor docs and the `@supabase/ssr` package source. Evidence,
-page dates and verified-vs-assumed tags are in `docs/AUTH_PROVIDER_ASSESSMENT.md` §3. **`D-012` is
-still OPEN** — no provider selected or approved, no account, no credential, no OTP sent, no Production
-auth change. Payments remain **sandbox-only** (`D-021` implemented; no automatic review-timeout refund
-by design until the owner sets an SLA).
+**State:** Session 9 built the D-012 Supabase + MSG91 integration **behind configuration with mocks**
+(owner superseded the board rejection; development/Preview only). JWT verification, server-side
+`Principal` mapping, a revocation store, OTP throttling with a fail-closed spend ceiling, the
+cookie-or-bearer seam and the OTP endpoints all exist and are tested. **`D-012` remains OPEN**: no
+provider account, no credential, no real OTP, no Production auth change. Payments stay sandbox-only.
 
-**Three hard-won facts — do not re-learn them:**
-1. **MSG91/Gupshup are not native Supabase SMS providers.** Only Twilio/MessageBird/Vonage/TextLocal
-   are. MSG91 requires the **Send SMS Hook** we deploy. Supabase's docs name MSG91 as the India example.
-2. **`@supabase/ssr` defaults to `httpOnly: false` and `maxAge: 400 days`.** Never ship defaults for the
-   session cookie. `apps/admin/src/lib/session-cookie.ts` owns the policy and tests fail if it regresses.
-3. **Phone OTP needs no webview, redirect URI or PKCE** (`signInWithOtp` → `verifyOtp`). RFC 8252/PKCE
-   only applies if a browser-based provider (Google/Apple) is added later.
+**Three facts that must not be re-learned:**
+1. **`authorizeAction()` and `session-cookie.ts` must not change.** A test asserts a provider-derived
+   principal and a sandbox principal yield identical authorization results. If a provider change
+   requires editing `authz.ts`, the change is wrong.
+2. **Deny by default is enforced.** No provider ⇒ 503, never a sandbox fallback. The mock refuses on a
+   deployed environment unless `CATERCUBE_ALLOW_MOCK_AUTH=true`.
+3. **MSG91 refuses by design** until a provider account and an approved DLT template exist. There is no
+   code path that sends a real SMS today.
+
+**Known production-blocking gaps:** OTP limiter and pending codes are **process-local memory**
+(restart resets, not multi-instance safe); no durable revocation store; mobile has no
+`expo-secure-store` or network layer.
 
 **Do not, under any circumstances, in this session:**
 - select or activate an identity provider, send a real OTP, or register a domain with an SMS provider;
@@ -39,8 +43,10 @@ by design until the owner sets an SLA).
 building auth — there is nothing approved to build. Instead pick up a task that does not depend on them,
 or stop and ask.
 
-If the owner **has** approved a provider, the order is:
-1. **Phase 0** — confirm provider + SMS provider + token lifetimes + who owns DLT registration.
+The provider path is **already approved**. The order for new work is:
+0. **Durable auth state first** — move the OTP limiter and pending codes to a shared store. Everything
+   else is premature until this is fixed.
+1. **Phase 0** — confirm token lifetimes and who owns DLT registration.
 2. **Phase 1** — introduce a `CredentialVerifier` port returning `Principal | null`; make routes call it.
    Prove **authorization results are unchanged** for both mechanisms (the existing negative-authz tests
    are the harness). Map `Supabase user → Principal` from **server-controlled** stores only.

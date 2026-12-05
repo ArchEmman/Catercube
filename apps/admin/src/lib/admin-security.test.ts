@@ -553,7 +553,9 @@ describe('D-012 closure criteria (a plan is not evidence)', () => {
     const boundary = describeAuthBoundary({ NODE_ENV: 'production', VERCEL_ENV: 'production' });
     assert.equal(boundary.productionAuthReady, false);
     assert.match(boundary.blocker, /D-012/);
-    assert.match(boundary.blocker, /not selected or integrated/i);
+    // The integration now exists behind configuration, but no real credential does. The blocker must
+    // keep saying so — "built with mocks" is not "implemented".
+    assert.match(boundary.blocker, /no real credential/i);
   });
 
   it('describes the native strategy as unimplemented, with no token endpoint advertised', () => {
@@ -563,8 +565,10 @@ describe('D-012 closure criteria (a plan is not evidence)', () => {
     assert.ok(native);
     assert.equal(native!.enabled, false);
     assert.equal(native!.status, 'target_not_implemented');
-    // If someone enables this without a real implementation, the release gate should break here.
-    assert.match(native!.description, /NOT built/i);
+    // If someone enables this without a real flow, the release gate should break here.
+    assert.match(native!.description, /NOT live/i);
+    // And the description must not overclaim: verification exists, the end-to-end flow does not.
+    assert.match(native!.description, /needs the provider account/i);
   });
 
   it('never treats a preview deployment as proof that production auth works', () => {

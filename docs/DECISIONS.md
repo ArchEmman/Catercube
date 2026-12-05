@@ -132,8 +132,29 @@ Append dated decisions. Distinguish owner-confirmed facts from agent recommendat
   cap 90 days (owner-adjustable). Secure storage: `expo-secure-store` **rejects values over ~2,048 bytes**
   — use an **AES-256 key in SecureStore with ciphertext in AsyncStorage**, and remember **iOS Keychain
   survives app reinstall** (uninstall is not logout).
+- **Owner direction (2026-12-04, Session 9):** the board rejection is **superseded**; resume the
+  Supabase + MSG91/Gupshup path, proceeding **development/Preview only**. Provider selection is not to be
+  reopened unless implementation uncovers a **verified** blocker.
+- **Integration built behind configuration (Session 9).** No provider account, credential or real OTP —
+  the code exists so the security properties are testable before anyone signs a contract:
+  - `identity-provider.ts` — JWT verification (ES256/HS256, `alg` allowlist, `iss`/`aud`/`exp`/`nbf`),
+    **server-side `Principal` mapping**, bounded **revocation store**, **OTP throttling + fail-closed
+    daily spend ceiling**, strict Indian-number normalisation, mock sender, refusing MSG91 sender.
+  - `request-principal.ts` — one `Principal` from either cookie **or** bearer token.
+  - `/api/v1/auth/otp` — request/verify, deny-by-default, no code echo, no enumeration, 429 + `Retry-After`.
+  - **`authorizeAction` is untouched**, and a test asserts provider-derived and sandbox principals yield
+    identical authorization results.
+  - **Deny by default is enforced, not documented:** no provider → 503 (no sandbox fallback); mock on a
+    production-mode start → 503 unless explicitly marked synthetic.
+- **Recorded gaps that block production regardless of provider:** OTP limiter and pending codes are
+  **process-local memory** (reset on restart, not shared across instances) — durable storage is required;
+  `apps/mobile` has **no** `expo-secure-store` wiring or network layer yet.
+- **Still required before any real OTP — owner actions, not agent actions:** provider account, TRAI DLT
+  header + template (text must match the OTP message **exactly**), and legal/terms + DPA review.
 - **Consequence until closed:** `apps/mobile` stays on local synthetic fixtures and is **not** presented
   as connected to the API; sandbox sign-in stays env-gated and fails closed on deployed environments.
+  `productionAuthReady` remains **`false`** — a tested integration with mocks is **not** a production
+  auth flow, and 3 tests fail if it is flipped (verified).
 - **`D-012` closes only when ALL hold:** (1) the chosen approach is implemented and its tests pass
   (expiry, rotation, reuse revocation, disabled account, role change, cross-tenant denial, secure
   storage); (2) **sandbox auth is disabled/removed** for Production verifiably — not merely env-gated;

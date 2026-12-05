@@ -505,6 +505,38 @@ then, and a test asserts it.
 
 ---
 
+## 6b. Implementation status (Session 9 — built behind config, mocks only)
+
+The owner superseded the board rejection and asked for the path to be built in **development/Preview**
+with safe mocks. What now exists, and what still does not:
+
+| Capability | Status | Where |
+| --- | --- | --- |
+| JWT verification (ES256/HS256, `alg` allowlist, `iss`/`aud`/`exp`/`nbf`) | **Built + tested** | `identity-provider.ts` |
+| Token → `Principal` from **server-controlled** directory | **Built + tested** | `identity-provider.ts` |
+| Session revocation (closes the JWT-expiry window) | **Built + tested** | `SessionRevocationStore` |
+| OTP throttling + **fail-closed daily spend ceiling** | **Built + tested** | `OtpSendLimiter` |
+| Indian number normalisation (strict, 6-9 ranges only) | **Built + tested** | `normalizeIndianPhone` |
+| Mock SMS sender (sends nothing, refuses when deployed) | **Built + tested** | `MockSmsSender` |
+| Bearer **or** cookie → one `Principal` | **Built + tested** | `request-principal.ts` |
+| OTP request/verify endpoints | **Built + live-tested** | `/api/v1/auth/otp` |
+| **Real** SMS sending (MSG91) | **Refuses by design** | `Msg91SmsSender` |
+| Supabase project / issuer keys | **Not configured** (owner action) | env only |
+| Durable OTP/revocation storage | **Not built** — process-local only | gap |
+| `expo-secure-store` in mobile | **Not built** | gap |
+| Refresh-token storage on device | **Not built** | gap |
+
+**Why the gap list matters more than the built list:** everything built is a *property* test (does
+verification reject `alg:none`? does the ceiling stop sending?), not a *provider* test (does MSG91
+deliver, and does the DLT template match?). The second kind cannot be tested without the owner's
+account and an approved template, and passing the first kind proves nothing about the second.
+
+**Deliberately preserved:** `authorizeAction()` and the `HttpOnly` cookie policy are unchanged. A test
+asserts a provider-derived principal and a sandbox principal produce identical authorization results,
+including identical denial reasons.
+
+---
+
 ## 7. Explicitly not done
 
 - No provider selected, no account, no credential, no DLT registration.
