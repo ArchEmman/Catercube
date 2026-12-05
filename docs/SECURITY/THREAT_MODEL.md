@@ -236,3 +236,24 @@ where marked as a recorded gap.
 2. No durable revocation store — restarts forget revocations (bounded by access-token TTL).
 3. `apps/mobile` has no `expo-secure-store` wiring; no refresh token is stored anywhere yet.
 4. No real sender is enabled; MSG91 refuses by design.
+
+
+## Session 10 — reconciliation threats (custom OTP removed)
+
+The risk this session addressed is not a new attack; it is **a second source of truth**. Session 9
+implemented OTP generation, storage and comparison alongside the provider's, with a 5-minute TTL where
+Supabase uses 1 hour. Whichever layer ran last would define the real policy — and ours was weaker.
+
+| Threat | Control | Evidence |
+| --- | --- | --- |
+| Two OTP policies diverging (ours 5 min vs provider 1 h) | Custom issuance/TTL/attempt logic **deleted**; only the provider decides validity | source guard test + §6c audit |
+| Custom code comparison becoming a bypass | No stored codes, no comparison; verification is a provider call | route delegates to `ProviderOtpClient` |
+| **Test double enabled in production** ("auth bypass by typo") | `CATERCUBE_IDENTITY_PROVIDER=mock` refused in **every** environment, including with `CATERCUBE_ALLOW_MOCK_AUTH=true` | 4 environment cases asserted |
+| Live provider client half-wired and sending real SMS | `createProviderOtpClient` returns `null` even when URL + key are present; live body deliberately unwritten | 2 tests assert `null` |
+| Regression: someone re-adds custom OTP logic | Source-level guard (comments stripped) fails on `randomInt` / `pendingCodes` / `OTP_TTL_MS` / code comparison | proven by re-injecting the Session 9 pattern |
+
+**Unchanged and re-verified:** `authorizeAction()` untouched; the web cookie is still
+`HttpOnly; Secure; SameSite=lax; Max-Age=28800`; both OTP paths answer **503** without a provider.
+
+**Recorded gaps (still true):** the send-spend limiter is process-local memory; the live provider client
+is unimplemented; mobile has no secure storage or network layer.

@@ -146,9 +146,24 @@ Append dated decisions. Distinguish owner-confirmed facts from agent recommendat
     identical authorization results.
   - **Deny by default is enforced, not documented:** no provider → 503 (no sandbox fallback); mock on a
     production-mode start → 503 unless explicitly marked synthetic.
-- **Recorded gaps that block production regardless of provider:** OTP limiter and pending codes are
-  **process-local memory** (reset on restart, not shared across instances) — durable storage is required;
-  `apps/mobile` has **no** `expo-secure-store` wiring or network layer yet.
+- **Reconciled to the preferred path (Session 10).** Session 9's integration duplicated the provider and
+  has been corrected:
+  - **Removed:** custom OTP **generation** (`randomInt`), code **storage/compare** (`pendingCodes`), and a
+    conflicting **5-minute TTL / 5-attempt** policy. Supabase issues, verifies and expires codes
+    (60 s resend, **1 h expiry**); duplicate policy made our weaker rules the effective ones.
+  - **Removed:** the **mock identity provider** as a selectable mode. `CATERCUBE_IDENTITY_PROVIDER=mock`
+    is now refused — a test double reachable by environment variable is an authentication bypass waiting
+    for a typo. Test doubles live only in tests.
+  - **Kept (provider-neutral plumbing):** JWT verification, JWKS parsing, server-side `Principal`
+    mapping, revocation store, input normalisation, the OTP **spend** guard, and the SMS sender port.
+  - **Added:** a `ProviderOtpClient` seam. Send and verify **delegate** to the provider; we never see or
+    store a code. The live Supabase body is deliberately **not written** and returns `null` even when
+    both env values are present, so the endpoints answer **503** rather than pretending.
+  - **Refresh rotation and reuse detection remain Supabase's** — we do not implement them.
+- **Recorded gaps that block production regardless of provider:** the OTP **send** limit (our
+  denial-of-wallet guard, not OTP logic) is **process-local memory** — resets on restart, not shared
+  across instances; durable storage is required. `apps/mobile` has **no** `expo-secure-store` wiring or
+  network layer yet. The live provider client is unimplemented pending owner prerequisites.
 - **Still required before any real OTP — owner actions, not agent actions:** provider account, TRAI DLT
   header + template (text must match the OTP message **exactly**), and legal/terms + DPA review.
 - **Consequence until closed:** `apps/mobile` stays on local synthetic fixtures and is **not** presented

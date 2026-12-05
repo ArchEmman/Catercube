@@ -517,12 +517,14 @@ with safe mocks. What now exists, and what still does not:
 | Session revocation (closes the JWT-expiry window) | **Built + tested** | `SessionRevocationStore` |
 | OTP throttling + **fail-closed daily spend ceiling** | **Built + tested** | `OtpSendLimiter` |
 | Indian number normalisation (strict, 6-9 ranges only) | **Built + tested** | `normalizeIndianPhone` |
-| Mock SMS sender (sends nothing, refuses when deployed) | **Built + tested** | `MockSmsSender` |
+| Mock SMS sender (sends nothing, refuses when deployed) | **Test-only** — not selectable in product | `MockSmsSender` |
 | Bearer **or** cookie → one `Principal` | **Built + tested** | `request-principal.ts` |
-| OTP request/verify endpoints | **Built + live-tested** | `/api/v1/auth/otp` |
-| **Real** SMS sending (MSG91) | **Refuses by design** | `Msg91SmsSender` |
+| OTP request/verify endpoints that **delegate** | **Built + live-tested (503 without provider)** | `/api/v1/auth/otp` |
+| `ProviderOtpClient` seam | **Built + tested**; live Supabase body **not written** | `createProviderOtpClient` |
+| **Real** SMS sending (MSG91 via Send SMS Hook) | **Refuses by design** | `Msg91SmsSender` |
+| OTP **issuance / verification / refresh rotation** | **Supabase's responsibility** — we removed our versions | §6c |
 | Supabase project / issuer keys | **Not configured** (owner action) | env only |
-| Durable OTP/revocation storage | **Not built** — process-local only | gap |
+| Durable send-throttle storage | **Not built** — process-local only | gap |
 | `expo-secure-store` in mobile | **Not built** | gap |
 | Refresh-token storage on device | **Not built** | gap |
 
@@ -534,6 +536,44 @@ account and an approved template, and passing the first kind proves nothing abou
 **Deliberately preserved:** `authorizeAction()` and the `HttpOnly` cookie policy are unchanged. A test
 asserts a provider-derived principal and a sandbox principal produce identical authorization results,
 including identical denial reasons.
+
+---
+
+## 6c. Integration audit (Session 10) — what is plumbing vs. what wrongly duplicates the provider
+
+Owner direction: Supabase must own OTP issuance, verification and refresh rotation; MSG91 is reached
+through the **supported SMS hook**; our server verifies provider-issued credentials and maps them to a
+`Principal`. This audit classifies what Session 9 built against that rule.
+
+### Keep — provider-neutral plumbing (correct, and the reason to have written it)
+
+| Code | Why it stays |
+| --- | --- |
+| `verifyJwt` (ES256/HS256, `alg` allowlist, `iss`/`aud`/`exp`/`nbf`) | Verifying a **provider-issued** credential is our job. This is the seam the owner asked for. |
+| `buildJwtConfig` (JWKS parsing, EC P-256 only) | Provider public keys, never secrets. |
+| `resolvePrincipal` + `PrincipalDirectory` | The `Supabase user → Principal` mapping. Must be ours; role never comes from a token. |
+| `SessionRevocationStore` | Our policy for "sign out now", complementing provider revocation. Provider-neutral. |
+| `verifyCredential` | Composes the above; no provider semantics. |
+| `normalizeIndianPhone` | Input validation before any send. |
+| `OtpSendLimiter` | **Our** spend guard (denial-of-wallet). Defence in depth, not OTP logic. |
+| `SmsSender` port + `MockSmsSender` + `Msg91SmsSender` | The SMS hook's downstream. MSG91 call shape lives here. |
+| `request-principal.ts` | Cookie **or** bearer → one `Principal`. |
+
+### Remove or confine — custom logic that duplicates the provider
+
+| Code | Problem | Corrected |
+| --- | --- | --- |
+| `randomInt(...)` OTP generation in the route | Supabase generates the code and hands it to the hook. We must never mint one. | **Removed** |
+| `pendingCodes` map (store/compare codes, attempt counter) | Supabase verifies. Custom verification is a second, weaker code path. | **Removed** |
+| `OTP_TTL_MS = 5 min`, `MAX_VERIFY_ATTEMPTS = 5` | Conflicting policy: Supabase uses a **60 s resend window** and **1 h expiry** with its own attempt limits. Two sources of truth is worse than one. | **Removed** |
+| Mock identity provider in `describeProvider` | Made the *product* path look configurable when it was a test device. | **Confined to test mocks** |
+| Custom verify endpoint (`PUT`) | Re-implemented what `/auth/v1/verify` does. | **Replaced** by delegating to Supabase |
+
+### Not implemented anywhere, correctly
+
+Refresh-token rotation and reuse detection are **Supabase's**, per its docs (single-use refresh, reuse
+detection, 10 s grace). We do not build a parallel implementation; we consume the resulting session and
+verify the access token.
 
 ---
 

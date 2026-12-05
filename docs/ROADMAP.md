@@ -21,7 +21,9 @@
 - [ ] **Validate one DLT template against Supabase's exact OTP wording** and deliver **one test OTP** via MSG91 "Test DLT". Blocking before any bulk traffic; template mismatch blocks at the operator even on HTTP 200.
 - [ ] **DPA review:** Supabase (GDPR-oriented) + MSG91 for India **DPDP**; logs reportedly sit in the EU.
 - [x] **D-012 integration built behind configuration (Session 9)** — JWT verification, server-side `Principal` mapping, revocation store, OTP throttling + fail-closed spend ceiling, bearer/cookie seam, mock sender, and OTP endpoints. `authorizeAction` and the `HttpOnly` cookie policy untouched. **No provider account, credential or real OTP.**
-- [ ] **Durable auth state** — the OTP limiter and pending codes are process-local memory (reset on restart, not shared across instances). Required before production; documented as a gap.
+- [x] **Reconciled to the preferred path (Session 10)** — removed custom OTP generation/storage/comparison and the selectable mock provider; added the `ProviderOtpClient` delegation seam. Supabase owns issuance/verification/rotation; MSG91 is reached only via the SMS hook.
+- [ ] **Implement the live `ProviderOtpClient` body** (`/auth/v1/otp`, `/auth/v1/verify`) with a mocked HTTP layer. The next safe provider-specific seam; do not invent a token exchange.
+- [ ] **Durable send-throttle storage** — our denial-of-wallet guard is process-local memory (resets on restart, not shared across instances). Required before production.
 - [ ] **Owner prerequisites before any real OTP** — provider account, DLT header/template with text matching the OTP message exactly, legal/terms + DPA. **Agent cannot complete these.**
 - [ ] **Mobile token flow** — `expo-secure-store` (AES-256 key + AsyncStorage ciphertext) and the OTP client; not started.
 - [ ] **Production transition** — real flow implemented + tested, sandbox auth disabled for Production, evidence reported, owner explicitly confirms. `D-012` closes only then.

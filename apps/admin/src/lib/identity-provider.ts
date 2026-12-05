@@ -1,32 +1,33 @@
 /**
- * D-012 — managed identity provider port (Supabase Auth + MSG91 SMS).
+ * D-012 — managed identity provider port (Supabase Auth + MSG91 SMS hook).
  *
- * ## The one rule this file exists to enforce
+ * ## Division of labour — the rule this file obeys
  *
- * Authentication and authorization are separate. `authorizeAction()` in `@catercube/core` decides
- * what a `Principal` may do and **never inspects how that Principal was proven**. This module only
- * turns a *verified* credential into a `Principal`. If a future change makes `authz.ts` care about
- * cookies, JWTs or providers, the change is wrong.
+ * Supabase owns **OTP issuance, OTP verification and refresh-token rotation**. MSG91 delivers the
+ * message through Supabase's **Send SMS Hook**. Our server does exactly two things with credentials:
  *
- * ## What is real here vs. what needs credentials
+ *   1. **Verify a provider-issued credential** (signature, `alg`, `iss`, `aud`, `exp`, `nbf`).
+ *   2. **Map it to a `Principal`** from a server-controlled directory.
  *
- * Real and testable today, with no account and no network:
- *   - JWT (compact JWS) **ES256 / HS256** signature verification, `exp`/`nbf`/`aud`/`iss`/`alg` checks
- *   - **Token → Principal** mapping from a **server-controlled** directory (never token claims)
- *   - Session revocation store (bounded, TTL-swept)
- *   - OTP send throttling + a **fail-closed daily spend ceiling** (denial-of-wallet)
- *   - A deterministic **mock** sender and a **mock** identity provider for tests/dev
+ * We do **not** generate OTPs, store codes, compare codes, or run a parallel refresh implementation.
+ * Doing so would create a second, weaker source of truth — Session 9 did that and it has been removed
+ * (see `docs/AUTH_PROVIDER_ASSESSMENT.md` §6c).
  *
- * Requires provider accounts (owner action, never an agent):
- *   - `SupabaseIdentityProvider` / live MSG91 sending are **not enabled**. When configured, the
- *     `unconfigured` provider refuses everything rather than pretending to authenticate.
+ * ## The one rule that must never break
  *
- * ## Security posture
+ * `authorizeAction()` in `@catercube/core` decides what a `Principal` may do and **never inspects how
+ * that Principal was proven**. If a future change makes `authz.ts` care about cookies, JWTs or
+ * providers, the change is wrong.
  *
- * Deny by default. If no provider is configured, no credential is accepted. The mock provider is
- * hard-blocked on any deployed environment unless `CATERCUBE_ALLOW_MOCK_AUTH=true` marks a
- * deliberately synthetic preview — the same pattern as the existing sandbox gate, for the same
- * reason: a preview is publicly reachable, so the mock must never be mistaken for real auth.
+ * ## Test doubles are not product configuration
+ *
+ * `MockSmsSender` exists for tests. There is deliberately **no selectable "mock provider"**: setting
+ * `CATERCUBE_IDENTITY_PROVIDER=mock` is refused, because a test double reachable by environment
+ * variable is an authentication bypass waiting for a typo.
+ *
+ * ## Deny by default
+ *
+ * No configured provider means no credential is accepted. There is no fallback to sandbox sessions.
  */
 
 import {
@@ -43,8 +44,14 @@ import type { Principal, Role } from '@catercube/core';
 // Public types
 // -------------------------------------------------------------------------------------------------
 
-/** How a credential's signature is proven. */
-export type ProviderMode = 'supabase_jwt' | 'mock';
+/**
+ * How a credential's signature is proven.
+ *
+ * Only a **provider-issued** credential is acceptable in the shipping path. There is deliberately no
+ * `'mock'` member: a test double must never be selectable by environment variable in the product,
+ * or a typo becomes an authentication bypass.
+ */
+export type ProviderMode = 'supabase_jwt';
 
 export interface IdentityClaims {
   /** Stable provider subject. Mapped to a Principal via our directory — never trusted as an id. */
@@ -580,6 +587,158 @@ export class Msg91SmsSender implements SmsSender {
 }
 
 // -------------------------------------------------------------------------------------------------
+// Provider OTP client — delegation seam
+// -------------------------------------------------------------------------------------------------
+
+/**
+ * The provider's own OTP endpoints, as we call them.
+ *
+ * This is the seam that keeps us honest: we **ask** the provider to issue and verify a code rather
+ * than doing either ourselves. In production this is implemented by the Supabase Auth endpoints
+ * (`POST /auth/v1/otp`, `POST /auth/v1/verify`); in tests it is a mock. There is no third option.
+ */
+export interface ProviderOtpClient {
+  requestOtp(phone: string): Promise<{ ok: boolean; expiresInSeconds: number }>;
+  verifyOtp(
+    phone: string,
+    code: string
+  ): Promise<{
+    ok: boolean;
+    session: { accessToken: string; refreshToken: string; expiresInSeconds: number };
+  }>;
+}
+
+/** Minimal fetch shape, so tests can inject a mock without a network or a real provider. */
+export type FetchLike = (
+  input: string,
+  init?: { method?: string; headers?: Record<string, string>; body?: string }
+) => Promise<{ ok: boolean; status: number; json: () => Promise<unknown> }>;
+
+export interface SupabaseOtpClientOptions {
+  /** Project base URL, e.g. `https://<ref>.supabase.co`. */
+  projectUrl: string;
+  /** Publishable (anon) key. Public by design; never the `service_role` key. */
+  publishableKey: string;
+  /** Injected for tests; defaults to global fetch. */
+  fetchImpl?: FetchLike;
+  /** Request timeout, so a hung provider cannot pin a request open. */
+  timeoutMs?: number;
+}
+
+/**
+ * Supabase Auth OTP client — the provider-specific seam.
+ *
+ * Calls the provider's own endpoints and **returns its session unchanged**:
+ *   - `POST {projectUrl}/auth/v1/otp`      `{ phone }`          → the provider issues the code
+ *   - `POST {projectUrl}/auth/v1/verify`   `{ phone, token }`  → the provider verifies it
+ *
+ * It deliberately does **not**:
+ *   - generate, store or compare a code (that is the provider's job);
+ *   - exchange or rotate the refresh token (rotation and reuse detection are the provider's);
+ *   - retry on failure (a retry loop can double-send billed SMS and complicate abuse accounting).
+ *
+ * Response fields are validated narrowly: a malformed provider response becomes `ok: false` rather than
+ * a partially-populated session.
+ */
+export class SupabaseOtpClient implements ProviderOtpClient {
+  private readonly projectUrl: string;
+  private readonly publishableKey: string;
+  private readonly fetchImpl: FetchLike;
+  private readonly timeoutMs: number;
+
+  constructor(options: SupabaseOtpClientOptions) {
+    this.projectUrl = options.projectUrl.replace(/\/+$/, '');
+    this.publishableKey = options.publishableKey;
+    this.fetchImpl = options.fetchImpl ?? (fetch as unknown as FetchLike);
+    this.timeoutMs = options.timeoutMs ?? 10_000;
+  }
+
+  private headers(): Record<string, string> {
+    return {
+      'content-type': 'application/json',
+      apikey: this.publishableKey,
+      authorization: `Bearer ${this.publishableKey}`
+    };
+  }
+
+  private async post(path: string, body: Record<string, unknown>): Promise<unknown | null> {
+    // Timeout via Promise.race so a stuck socket cannot hold the request open indefinitely.
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const timeout = new Promise<null>((resolve) => {
+      timer = setTimeout(() => resolve(null), this.timeoutMs);
+    });
+    try {
+      const response = await Promise.race([
+        this.fetchImpl(`${this.projectUrl}${path}`, {
+          method: 'POST',
+          headers: this.headers(),
+          body: JSON.stringify(body)
+        }),
+        timeout
+      ]);
+      if (response === null || !response.ok) return null;
+      return await response.json();
+    } catch {
+      return null;
+    } finally {
+      if (timer) clearTimeout(timer);
+    }
+  }
+
+  async requestOtp(phone: string): Promise<{ ok: boolean; expiresInSeconds: number }> {
+    const payload = await this.post('/auth/v1/otp', { phone });
+    // Any 2xx is an accepted send. The provider controls expiry; we report its guidance rather than
+    // inventing our own TTL.
+    return { ok: payload !== null, expiresInSeconds: 3600 };
+  }
+
+  async verifyOtp(
+    phone: string,
+    code: string
+  ): Promise<{
+    ok: boolean;
+    session: { accessToken: string; refreshToken: string; expiresInSeconds: number };
+  }> {
+    const empty = { accessToken: '', refreshToken: '', expiresInSeconds: 0 };
+    const payload = await this.post('/auth/v1/verify', { phone, token: code, type: 'sms' });
+    if (payload === null || typeof payload !== 'object') return { ok: false, session: empty };
+
+    const obj = payload as Record<string, unknown>;
+    const accessToken = typeof obj.access_token === 'string' ? obj.access_token : null;
+    const refreshToken = typeof obj.refresh_token === 'string' ? obj.refresh_token : null;
+    const expiresIn = typeof obj.expires_in === 'number' ? obj.expires_in : 0;
+
+    // Both tokens are required: a session we cannot refresh is not a session we should hand out.
+    if (!accessToken || !refreshToken) return { ok: false, session: empty };
+
+    return { ok: true, session: { accessToken, refreshToken, expiresInSeconds: expiresIn } };
+  }
+}
+
+/**
+ * Build the provider client for this deployment.
+ *
+ * Returns `null` when the deployment is not configured, so callers refuse rather than degrade.
+ *
+ * **A deliberate guard remains.** Even with both values present, the client is only constructed when
+ * `CATERCUBE_SUPABASE_OTP_ENABLED=true`. Without that flag the endpoints keep answering 503, because
+ * enabling live sending is an owner decision that requires the project, an approved DLT template and
+ * legal terms — not merely an environment variable someone set.
+ */
+export function createProviderOtpClient(
+  env: Record<string, string | undefined> = process.env,
+  fetchImpl?: FetchLike
+): ProviderOtpClient | null {
+  const projectUrl = env.CATERCUBE_SUPABASE_URL?.trim();
+  const publishableKey = env.CATERCUBE_SUPABASE_PUBLISHABLE_KEY?.trim();
+
+  if (!projectUrl || !publishableKey) return null;
+  if (env.CATERCUBE_SUPABASE_OTP_ENABLED?.trim().toLowerCase() !== 'true') return null;
+
+  return new SupabaseOtpClient({ projectUrl, publishableKey, ...(fetchImpl ? { fetchImpl } : {}) });
+}
+
+// -------------------------------------------------------------------------------------------------
 // Provider selection
 // -------------------------------------------------------------------------------------------------
 
@@ -593,7 +752,6 @@ export interface IdentityProviderConfig {
 
 export type ProviderStatus =
   | { mode: 'supabase_jwt'; configured: true }
-  | { mode: 'mock'; configured: true; synthetic: true }
   | { mode: 'unconfigured'; configured: false; reason: string };
 
 /**
@@ -609,9 +767,14 @@ export function describeProvider(
   const requested = env.CATERCUBE_IDENTITY_PROVIDER?.trim().toLowerCase();
 
   if (requested === 'mock') {
-    const refusal = MockSmsSender.refusalReason(env);
-    if (refusal) return { mode: 'unconfigured', configured: false, reason: refusal };
-    return { mode: 'mock', configured: true, synthetic: true };
+    // A test double is not a product configuration. Refuse loudly rather than authenticate anyone.
+    return {
+      mode: 'unconfigured',
+      configured: false,
+      reason:
+        'CATERCUBE_IDENTITY_PROVIDER=mock is not a product mode. Test doubles are confined to unit ' +
+        'tests; the shipping path only accepts provider-issued credentials (D-012).'
+    };
   }
 
   if (requested === 'supabase') {

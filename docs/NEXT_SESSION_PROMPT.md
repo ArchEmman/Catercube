@@ -9,24 +9,25 @@ You are continuing work on **Catercube** (repo `ArchEmman/Catercube`, branch
 `docs/DECISIONS.md` first, then follow the standing playbooks (security-and-privacy, product-and-session
 workflow, architecture, testing).
 
-**State:** Session 9 built the D-012 Supabase + MSG91 integration **behind configuration with mocks**
-(owner superseded the board rejection; development/Preview only). JWT verification, server-side
-`Principal` mapping, a revocation store, OTP throttling with a fail-closed spend ceiling, the
-cookie-or-bearer seam and the OTP endpoints all exist and are tested. **`D-012` remains OPEN**: no
-provider account, no credential, no real OTP, no Production auth change. Payments stay sandbox-only.
+**State:** Session 10 **reconciled** the D-012 integration with the preferred path. Supabase owns **OTP
+issuance, verification and refresh rotation**; MSG91 is reached only via the **Send SMS Hook**; our server
+verifies a provider-issued credential and maps it to a `Principal`. Session 9's custom OTP generation,
+storage and comparison — plus `mock` as a selectable provider mode — have been **removed**. **`D-012`
+remains OPEN**: no provider credential, no real OTP, no Production auth change. Payments stay sandbox-only.
 
-**Three facts that must not be re-learned:**
-1. **`authorizeAction()` and `session-cookie.ts` must not change.** A test asserts a provider-derived
-   principal and a sandbox principal yield identical authorization results. If a provider change
-   requires editing `authz.ts`, the change is wrong.
-2. **Deny by default is enforced.** No provider ⇒ 503, never a sandbox fallback. The mock refuses on a
-   deployed environment unless `CATERCUBE_ALLOW_MOCK_AUTH=true`.
-3. **MSG91 refuses by design** until a provider account and an approved DLT template exist. There is no
-   code path that sends a real SMS today.
+**Four facts that must not be re-learned:**
+1. **Never mint, store or compare an OTP code.** Supabase does that (60 s resend, 1 h expiry, its own
+   attempt limits). Session 9 did it with a 5-minute TTL and it was wrong. A source-level test now fails
+   if `randomInt`/`pendingCodes`/`OTP_TTL_MS` reappear in the route.
+2. **`mock` is not a product mode.** Setting `CATERCUBE_IDENTITY_PROVIDER=mock` is refused everywhere,
+   even with `CATERCUBE_ALLOW_MOCK_AUTH=true`. Test doubles live only in tests.
+3. **`createProviderOtpClient()` returns `null` by design** even when URL + key are set. Writing the live
+   body is an architecture decision requiring the owner's prerequisites.
+4. **`authorizeAction()` and `session-cookie.ts` must not change.** Tests assert identical authorization
+   results across both credential mechanisms and pin the `HttpOnly` policy.
 
-**Known production-blocking gaps:** OTP limiter and pending codes are **process-local memory**
-(restart resets, not multi-instance safe); no durable revocation store; mobile has no
-`expo-secure-store` or network layer.
+**Known gaps:** send-spend limiter is process-local memory; live provider client unimplemented; mobile has
+no `expo-secure-store` or network layer.
 
 **Do not, under any circumstances, in this session:**
 - select or activate an identity provider, send a real OTP, or register a domain with an SMS provider;
@@ -44,8 +45,9 @@ building auth — there is nothing approved to build. Instead pick up a task tha
 or stop and ask.
 
 The provider path is **already approved**. The order for new work is:
-0. **Durable auth state first** — move the OTP limiter and pending codes to a shared store. Everything
-   else is premature until this is fixed.
+0. **Implement the live `ProviderOtpClient` body** against a **mocked HTTP layer** (`/auth/v1/otp`,
+   `/auth/v1/verify`). Return the provider session as-is; do not invent a token exchange. Then move the
+   send-spend limiter to durable storage.
 1. **Phase 0** — confirm token lifetimes and who owns DLT registration.
 2. **Phase 1** — introduce a `CredentialVerifier` port returning `Principal | null`; make routes call it.
    Prove **authorization results are unchanged** for both mechanisms (the existing negative-authz tests

@@ -1,102 +1,112 @@
 /**
- * D-012 — OTP request endpoint (development/Preview only, mock sender by default).
+ * D-012 — OTP sign-in endpoints that **delegate** to the managed provider.
  *
- * **What this deliberately is not:** a working production sign-in. No real SMS leaves this route in
- * any configuration that exists today, because the only sender wired in is the mock. Real sending
- * needs the owner's MSG91 account, an approved DLT header/template and a verified template match
- * against the exact message text — none of which an agent can complete.
+ * ## What changed from Session 9, and why
  *
- * Security decisions encoded here:
- *   - **Deny by default.** If no provider is configured the route refuses; it never falls back to
- *     issuing a sandbox session.
- *   - **Throttle before send**, including a daily spend ceiling, because SMS bills per message sent.
- *   - **No enumeration.** The response is identical whether or not the number maps to a real
- *     account, so the endpoint cannot be used to discover which numbers are registered.
- *   - **No secrets or codes in logs or responses.** The OTP is generated, handed to the sender, and
- *     never returned to the caller.
+ * Session 9 generated OTPs (`randomInt`), stored them in a `Map`, compared them itself, and used a
+ * 5-minute TTL. All of that duplicated Supabase and **conflicted with it**: Supabase issues the code,
+ * enforces a 60-second resend window and a 1-hour expiry, and verifies the code itself. Two sources of
+ * truth for OTP policy is worse than one, and ours was the weaker of the two.
+ *
+ * Now:
+ *   - **Send** → throttle (our spend guard) → `provider.requestOtp(phone)` → provider issues + the SMS
+ *     hook delivers via MSG91. We never see, mint or store the code.
+ *   - **Verify** → `provider.verifyOtp(phone, code)` → provider returns a session → we return the
+ *     tokens to the caller. Our server does not compare codes.
+ *
+ * Refresh rotation and reuse detection are the provider's; we do not implement them.
+ *
+ * ## Deliberate non-goals
+ *
+ * - The web console keeps its **own `HttpOnly` cookie** (see `session-cookie.ts`). These endpoints
+ *   return provider tokens to the **native** client; they must not become a second web session path.
+ * - No phone number, code or token is logged.
  */
 
 import { NextResponse } from 'next/server';
-import { randomInt } from 'node:crypto';
 import {
-  MockSmsSender,
-  Msg91SmsSender,
   OtpSendLimiter,
+  createProviderOtpClient,
   describeProvider,
-  normalizeIndianPhone,
-  type SmsSender
+  normalizeIndianPhone
 } from '@/lib/identity-provider';
 
 const MAX_BODY_BYTES = 4 * 1024;
 
 /**
- * Process-local state. This is a development/Preview affordance: it resets on restart and is not
- * shared between instances. Production needs a durable store (D-012 Phase 2/3) — documented as a gap
- * rather than papered over.
+ * Process-local send throttle.
+ *
+ * This is **our** denial-of-wallet guard, layered on top of the provider's own limits; it is not OTP
+ * logic. It is process-local, so it resets on restart and is not shared across instances — acceptable
+ * for development and recorded as a production gap (durable storage is required before launch).
  */
 const limiter = new OtpSendLimiter();
-const pendingCodes = new Map<string, { code: string; expiresAtMs: number; attempts: number }>();
-
-const OTP_TTL_MS = 5 * 60 * 1000; // 5 minutes
-const MAX_VERIFY_ATTEMPTS = 5;
 
 function json(body: unknown, status = 200) {
   return NextResponse.json(body, { status, headers: { 'Cache-Control': 'no-store' } });
 }
 
 function clientIp(request: Request): string {
-  // Prefer the left-most forwarded address; the platform sets this, a client cannot be trusted to.
   const forwarded = request.headers.get('x-forwarded-for');
   if (forwarded) return forwarded.split(',')[0]!.trim();
   return request.headers.get('x-real-ip')?.trim() || 'unknown';
 }
 
-function senderFor(env: Record<string, string | undefined>): SmsSender {
-  return env.CATERCUBE_SMS_SENDER?.trim().toLowerCase() === 'msg91'
-    ? new Msg91SmsSender()
-    : new MockSmsSender(env);
-}
-
-/** Test seam: allows a test to inspect/reset process state without a running server. */
-export function __resetOtpStateForTests(): void {
-  pendingCodes.clear();
-}
-
-export async function POST(request: Request) {
+async function readPhoneCode(
+  request: Request
+): Promise<{ phone: string } | { error: NextResponse } | { phone: string; code: string }> {
   const contentLength = Number(request.headers.get('content-length') ?? '0');
   if (Number.isFinite(contentLength) && contentLength > MAX_BODY_BYTES) {
-    return json({ error: 'Request body is too large.' }, 413);
-  }
-
-  const provider = describeProvider(process.env);
-  if (!provider.configured) {
-    // Refuse rather than silently falling back to sandbox sign-in.
-    return json({ error: provider.reason, code: 'IDENTITY_PROVIDER_NOT_CONFIGURED' }, 503);
+    return { error: json({ error: 'Request body is too large.' }, 413) };
   }
 
   let body: unknown;
   try {
     body = await request.json();
   } catch {
-    return json({ error: 'Invalid JSON body.' }, 400);
+    return { error: json({ error: 'Invalid JSON body.' }, 400) };
   }
 
-  const phoneRaw =
-    typeof body === 'object' && body !== null && typeof (body as Record<string, unknown>).phone === 'string'
-      ? ((body as Record<string, unknown>).phone as string)
-      : null;
-  if (!phoneRaw) {
-    return json({ error: 'A phone number is required.' }, 400);
-  }
+  const obj = (body ?? {}) as Record<string, unknown>;
+  const phoneRaw = typeof obj.phone === 'string' ? obj.phone : null;
+  if (!phoneRaw) return { error: json({ error: 'A phone number is required.' }, 400) };
 
   const phone = normalizeIndianPhone(phoneRaw);
   if (!phone) {
-    return json({ error: 'Enter a valid 10-digit Indian mobile number.' }, 400);
+    return { error: json({ error: 'Enter a valid 10-digit Indian mobile number.' }, 400) };
   }
 
+  if (typeof obj.code === 'string') return { phone, code: obj.code };
+  return { phone };
+}
+
+/** Test seam: reset the process-local throttle without a running server. */
+export function __resetOtpStateForTests(): void {
+  // The limiter holds internal maps; constructing state is the cheapest correct reset.
+  Object.assign(limiter, new OtpSendLimiter());
+}
+
+/**
+ * Request an OTP.
+ *
+ * `POST /api/v1/auth/otp` → provider sends the code (via the SMS hook) and we return a neutral
+ * acknowledgement. No code is generated, stored or returned here.
+ */
+export async function POST(request: Request) {
+  const providerStatus = describeProvider(process.env);
+  if (!providerStatus.configured) {
+    return json({ error: providerStatus.reason, code: 'IDENTITY_PROVIDER_NOT_CONFIGURED' }, 503);
+  }
+
+  const parsed = await readPhoneCode(request);
+  if ('error' in parsed) return parsed.error;
+  if ('code' in parsed) {
+    return json({ error: 'This endpoint only requests a code.' }, 400);
+  }
+  const { phone } = parsed;
+
   const ip = clientIp(request);
-  const now = Date.now();
-  const decision = limiter.check(phone, ip, now);
+  const decision = limiter.check(phone, ip, Date.now());
   if (!decision.allowed) {
     const headers: Record<string, string> = { 'Cache-Control': 'no-store' };
     if (decision.retryAfterSeconds !== undefined) {
@@ -108,90 +118,77 @@ export async function POST(request: Request) {
         : decision.reason === 'daily_spend_ceiling'
           ? 'Sign-in is temporarily unavailable. Please try again later.'
           : 'Too many code requests. Please try again later.';
-    // Deliberately generic: a caller learns nothing about whether the number exists.
     return NextResponse.json({ error: message }, { status: 429, headers });
   }
 
-  const sender = senderFor(process.env);
-  const code = String(randomInt(0, 1_000_000)).padStart(6, '0');
-  const sendResult = await sender.send({
-    phone,
-    code,
-    dltTemplateId: process.env.CATERCUBE_DLT_TEMPLATE_ID ?? 'unregistered-template'
-  });
-
-  if (!sendResult.ok) {
+  const client = createProviderOtpClient(process.env);
+  if (!client) {
     return json(
-      {
-        error:
-          'Could not send a verification code. The SMS provider is not configured for this environment.',
-        code: 'SMS_SENDER_UNAVAILABLE'
-      },
+      { error: 'The identity provider is not fully configured.', code: 'IDENTITY_PROVIDER_INCOMPLETE' },
       503
     );
   }
 
-  // Only count a send that actually happened, so a failed provider does not burn the budget.
-  limiter.record(phone, ip, Date.now());
-  pendingCodes.set(phone, { code, expiresAtMs: now + OTP_TTL_MS, attempts: 0 });
+  const result = await client.requestOtp(phone);
+  if (!result.ok) {
+    // Never surface provider internals to the caller.
+    return json(
+      {
+        error: 'Could not send a verification code. Please try again later.',
+        code: 'PROVIDER_SEND_FAILED'
+      },
+      502
+    );
+  }
 
-  // Same shape for every accepted request. Never echo the code.
-  return json({ ok: true, channel: sender.kind, expiresInSeconds: OTP_TTL_MS / 1000 });
+  // Only count a send that succeeded, so a provider outage does not burn the daily budget.
+  limiter.record(phone, ip, Date.now());
+
+  // Neutral response: no code, and identical regardless of whether the number has an account.
+  return json({ ok: true, expiresInSeconds: result.expiresInSeconds, channel: 'sms' });
 }
 
 /**
- * Verify a submitted code.
+ * Verify an OTP.
  *
- * Present so the flow is exercised end-to-end in development; it is **not** a production sign-in.
- * A real implementation exchanges the provider session for an `HttpOnly` cookie (web) or a bearer
- * token (native) — see D-012 §3.4/3.6. Until then this returns a synthetic, clearly-labelled result.
+ * `PUT /api/v1/auth/otp` → the provider verifies the code and returns a session. We return the tokens
+ * so the **native** client can use them. This is not a web sign-in path and never sets the console
+ * cookie.
  */
 export async function PUT(request: Request) {
-  const provider = describeProvider(process.env);
-  if (!provider.configured) {
-    return json({ error: provider.reason, code: 'IDENTITY_PROVIDER_NOT_CONFIGURED' }, 503);
+  const providerStatus = describeProvider(process.env);
+  if (!providerStatus.configured) {
+    return json({ error: providerStatus.reason, code: 'IDENTITY_PROVIDER_NOT_CONFIGURED' }, 503);
   }
 
-  let body: unknown;
-  try {
-    body = await request.json();
-  } catch {
-    return json({ error: 'Invalid JSON body.' }, 400);
-  }
-  const obj = (body ?? {}) as Record<string, unknown>;
-  const phoneRaw = typeof obj.phone === 'string' ? obj.phone : null;
-  const code = typeof obj.code === 'string' ? obj.code : null;
-  if (!phoneRaw || !code) {
+  const parsed = await readPhoneCode(request);
+  if ('error' in parsed) return parsed.error;
+  if (!('code' in parsed)) {
     return json({ error: 'Phone and code are required.' }, 400);
   }
+  const { phone, code } = parsed;
 
-  const phone = normalizeIndianPhone(phoneRaw);
-  if (!phone) return json({ error: 'Enter a valid 10-digit Indian mobile number.' }, 400);
-
-  const entry = pendingCodes.get(phone);
-  const now = Date.now();
-  if (!entry || entry.expiresAtMs < now) {
-    pendingCodes.delete(phone);
-    return json({ error: 'That code has expired. Request a new one.' }, 400);
+  const client = createProviderOtpClient(process.env);
+  if (!client) {
+    return json(
+      { error: 'The identity provider is not fully configured.', code: 'IDENTITY_PROVIDER_INCOMPLETE' },
+      503
+    );
   }
 
-  if (entry.attempts >= MAX_VERIFY_ATTEMPTS) {
-    // Burn the code rather than allowing unlimited guesses against a 6-digit space.
-    pendingCodes.delete(phone);
-    return json({ error: 'Too many attempts. Request a new code.' }, 429);
-  }
-  entry.attempts += 1;
-
-  // Length-safe comparison: the generated code is always 6 digits.
-  if (code !== entry.code) {
-    return json({ error: 'That code is not correct.' }, 401);
+  const result = await client.verifyOtp(phone, code);
+  if (!result.ok) {
+    // One generic failure: a wrong code and an expired code are indistinguishable to the caller.
+    return json({ error: 'That code is not valid or has expired.' }, 401);
   }
 
-  pendingCodes.delete(phone);
+  // Tokens are provider-issued. The client stores them in secure storage; the server never persists
+  // them. Access tokens stay short-lived; refresh rotation is the provider's responsibility.
   return json({
     ok: true,
-    // Explicitly marked synthetic so this can never be mistaken for a production session.
-    synthetic: true,
-    note: 'Development/Preview mock flow only. No production session was issued (D-012 open).'
+    tokenType: 'bearer',
+    accessToken: result.session.accessToken,
+    refreshToken: result.session.refreshToken,
+    expiresInSeconds: result.session.expiresInSeconds
   });
 }

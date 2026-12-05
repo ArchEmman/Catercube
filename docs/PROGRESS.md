@@ -1,5 +1,46 @@
 # CaterCube progress log
 
+## Current snapshot — 2026-12-04 (Session 10 — reconciled to the preferred D-012 path)
+
+- **State:** `D-012` **OPEN**. Production auth **unchanged**. No provider credential, no real OTP, no
+  Production change. Payments sandbox-only.
+
+- **The correction.** Session 9 built a **parallel OTP implementation**: it minted codes with
+  `randomInt`, stored them in a `Map`, compared them itself, and used a **5-minute TTL / 5 attempts** —
+  while Supabase issues codes with a **60 s resend window and 1 h expiry** and verifies them itself. Two
+  sources of truth, and ours was the weaker one. All of that is now **removed**.
+
+- **Audit outcome (`docs/AUTH_PROVIDER_ASSESSMENT.md` §6c):**
+
+  | Kept — provider-neutral plumbing | Removed — duplicated the provider |
+  | --- | --- |
+  | `verifyJwt` (ES256/HS256, `alg` allowlist, `iss`/`aud`/`exp`/`nbf`) | custom OTP **generation** |
+  | `buildJwtConfig` (JWKS, EC P-256 only) | `pendingCodes` store + code **comparison** |
+  | `resolvePrincipal` + directory | `OTP_TTL_MS` / `MAX_VERIFY_ATTEMPTS` policy |
+  | `SessionRevocationStore` | the **mock provider** as a selectable mode |
+  | `normalizeIndianPhone` | the custom verify endpoint's own code check |
+  | `OtpSendLimiter` (spend guard, not OTP logic) | |
+  | `SmsSender` port + mock/refusing MSG91 | |
+
+- **`mock` is no longer a product mode.** `CATERCUBE_IDENTITY_PROVIDER=mock` is refused in every
+  environment, including with `CATERCUBE_ALLOW_MOCK_AUTH=true`. Test doubles live only in tests.
+
+- **New seam: `ProviderOtpClient`.** The route now **delegates**: send → provider issues, hook delivers
+  via MSG91; verify → provider returns a session. We never see, mint or store a code. The live Supabase
+  body is **deliberately not written** and `createProviderOtpClient()` returns `null` even when the URL
+  and publishable key are present — so the endpoints answer **503** rather than pretending to work.
+
+- **Preserved:** `authorizeAction()` untouched, and the `HttpOnly` cookie policy untouched. Live proof:
+  cookie still returns `Secure; HttpOnly; SameSite=lax; Max-Age=28800`, and both OTP paths answer
+  **503** with no provider configured.
+
+- **New regression guard:** a test reads the route source (comments stripped) and fails if
+  `randomInt`/`pendingCodes`/`OTP_TTL_MS`/code-comparison reappear. Proven by re-injecting the Session 9
+  pattern — 1 test failed, then reverted green.
+
+- **Checks:** `npm audit` **0**; `npm run typecheck` **0**; `npm test` **215/215** (core 90, admin **106**,
+  mobile 19); `npm run build` **OK** with `/api/v1/auth/otp` compiled.
+
 ## Current snapshot — 2026-12-04 (Session 9 — D-012 integration built behind config, mocks only)
 
 - **Owner direction:** board rejection superseded; resume Supabase + MSG91/Gupshup. Proceed **development

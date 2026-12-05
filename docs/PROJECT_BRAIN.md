@@ -76,8 +76,14 @@ Still open: **service coverage matrix and capacity limits (`D-005`)**, city roll
   to the **same** `Principal`; `/api/v1/auth/otp` is deny-by-default. **`authorizeAction` and the
   `HttpOnly` cookie policy are unchanged and must stay that way** — a test asserts identical
   authorization results across both mechanisms. **Deny by default is enforced:** no provider ⇒ 503, and
-  the mock refuses on deployed environments. Recorded gaps: auth state is **process-local memory** (not
-  multi-instance safe, resets on restart) and mobile has no secure-storage/network layer yet.
+  the mock refuses on deployed environments. Recorded gaps: the send-spend limiter is **process-local
+  memory** (not multi-instance safe, resets on restart) and mobile has no secure-storage/network layer.
+- **Session 10 reconciled the integration to the preferred path.** Supabase owns **OTP issuance,
+  verification and refresh rotation**; MSG91 is reached only via the **Send SMS Hook**; we verify
+  provider-issued credentials and map them to a `Principal`. Session 9's custom OTP generation/storage/
+  comparison (with a 5 min TTL that contradicted Supabase's 1 h expiry) was **removed**, as was `mock` as
+  a selectable provider mode. OTP routes now **delegate** through `ProviderOtpClient`, whose live body is
+  deliberately unwritten (returns `null`). A source-level test fails if custom OTP logic reappears.
 - Allergy handling is deliberately conservative: structured allergens only, deterministic flags, explicit per-flag acknowledgement, and no claim that food is allergen-free. The lexicon needs professional review before production.
 
 ## Persistent context contract

@@ -80,6 +80,17 @@ whole design: authentication is swappable, authorization is not.
 verification returns unauthenticated rather than falling through to the cookie, so a bad token can
 never silently downgrade to a weaker path.
 
+**OTP belongs to the provider, not to us.** Supabase issues the code, delivers it through the Send SMS
+Hook (MSG91), and verifies it; it also owns refresh rotation and reuse detection. Our endpoints only
+**delegate** through the `ProviderOtpClient` seam and add our own **send-spend guard**. We do not mint,
+store or compare codes — Session 9 did, with a 5-minute TTL that contradicted Supabase's 1-hour expiry,
+and it was removed (`docs/AUTH_PROVIDER_ASSESSMENT.md` §6c). There is a source-level test that fails if
+custom OTP logic reappears.
+
+**Test doubles are not configuration.** `MockSmsSender` exists for tests only; there is no selectable
+mock provider, because a test double reachable by environment variable is an authentication bypass
+waiting for a typo.
+
 **Known non-production shortcuts (recorded, not hidden):** the OTP limiter and pending codes live in
 process memory. They reset on restart and are not shared across instances, which is acceptable for
 development/Preview and unacceptable for production. Durable storage is required before launch.

@@ -18,6 +18,10 @@ import {
   resolvePrincipal,
   verifyCredential,
   buildJwtConfig,
+  createProviderOtpClient,
+  SupabaseOtpClient,
+  type ProviderOtpClient,
+  type FetchLike,
   verifyJwt,
   type JwtVerificationConfig,
   type PrincipalRecord
@@ -494,25 +498,20 @@ describe('D-012 provider selection fails closed', () => {
     assert.match(status.reason, /D-012/);
   });
 
-  it('refuses the mock provider on a deployed environment unless explicitly marked synthetic', () => {
-    const prod = describeProvider({ CATERCUBE_IDENTITY_PROVIDER: 'mock', NODE_ENV: 'production' });
-    assert.equal(prod.mode, 'unconfigured');
-
-    const vercelProd = describeProvider({
-      CATERCUBE_IDENTITY_PROVIDER: 'mock',
-      VERCEL_ENV: 'production'
-    });
-    assert.equal(vercelProd.mode, 'unconfigured');
-
-    const allowed = describeProvider({
-      CATERCUBE_IDENTITY_PROVIDER: 'mock',
-      NODE_ENV: 'production',
-      CATERCUBE_ALLOW_MOCK_AUTH: 'true'
-    });
-    assert.equal(allowed.mode, 'mock');
-
-    const local = describeProvider({ CATERCUBE_IDENTITY_PROVIDER: 'mock', NODE_ENV: 'development' });
-    assert.equal(local.mode, 'mock');
+  it('refuses "mock" as a product mode — a test double is never selectable by env var', () => {
+    // Session 9 allowed CATERCUBE_IDENTITY_PROVIDER=mock to authenticate users. That made a test
+    // double reachable in production by a typo, so it is now refused outright.
+    for (const env of [
+      { CATERCUBE_IDENTITY_PROVIDER: 'mock', NODE_ENV: 'development' },
+      { CATERCUBE_IDENTITY_PROVIDER: 'mock', NODE_ENV: 'production' },
+      { CATERCUBE_IDENTITY_PROVIDER: 'mock', CATERCUBE_ALLOW_MOCK_AUTH: 'true' },
+      { CATERCUBE_IDENTITY_PROVIDER: 'mock', VERCEL_ENV: 'preview' }
+    ]) {
+      const status = describeProvider(env);
+      assert.equal(status.mode, 'unconfigured');
+      assert.equal(status.configured, false);
+      assert.match(status.reason, /not a product mode/i);
+    }
   });
 
   it('refuses supabase mode when keys are missing rather than degrading to sandbox', () => {
@@ -640,5 +639,221 @@ describe('D-012 JWKS configuration is parsed strictly', () => {
       CATERCUBE_SUPABASE_JWKS: JSON.stringify({ keys: [rsaJwk] })
     });
     assert.equal(config, null, 'an RSA-only key set must not produce a verifier');
+  });
+});
+
+
+// -------------------------------------------------------------------------------------------------
+// Provider OTP client — delegation, not reimplementation
+// -------------------------------------------------------------------------------------------------
+
+describe('D-012 OTP is delegated to the provider, not reimplemented', () => {
+  it('does not mint a client until the deployment is fully configured', () => {
+    // This is the guard that keeps the endpoints at 503 instead of pretending to work.
+    assert.equal(createProviderOtpClient({}), null);
+    assert.equal(createProviderOtpClient({ CATERCUBE_SUPABASE_URL: 'https://x.supabase.co' }), null);
+    assert.equal(
+      createProviderOtpClient({ CATERCUBE_SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_x' }),
+      null
+    );
+  });
+
+  it('STILL returns null when both values are present but the explicit enable flag is absent', () => {
+    // Enabling live sending is an owner decision requiring the project, an approved DLT template and
+    // legal terms. A configured URL alone must not start sending billed SMS.
+    const client = createProviderOtpClient({
+      CATERCUBE_SUPABASE_URL: 'https://project-ref.supabase.co',
+      CATERCUBE_SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_placeholder'
+    });
+    assert.equal(client, null);
+  });
+
+  it('constructs the client only with both values AND the explicit enable flag', () => {
+    const client = createProviderOtpClient({
+      CATERCUBE_SUPABASE_URL: 'https://project-ref.supabase.co',
+      CATERCUBE_SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_placeholder',
+      CATERCUBE_SUPABASE_OTP_ENABLED: 'true'
+    });
+    assert.ok(client instanceof SupabaseOtpClient);
+  });
+
+  it('a mock client can satisfy the port, proving the seam has no hidden provider coupling', async () => {
+    // The whole point of the interface: a test double implements it and the route logic needs no
+    // knowledge of Supabase.
+    const calls: Array<{ kind: 'send' | 'verify'; phone: string; code?: string }> = [];
+    const mock: ProviderOtpClient = {
+      async requestOtp(phone) {
+        calls.push({ kind: 'send', phone });
+        return { ok: true, expiresInSeconds: 3600 }; // provider's 1h expiry, not our old 5 min
+      },
+      async verifyOtp(phone, code) {
+        calls.push({ kind: 'verify', phone, code });
+        // The mock provider — not our server — decides whether the code is right.
+        if (code !== '424242') return { ok: false, session: { accessToken: '', refreshToken: '', expiresInSeconds: 0 } };
+        return {
+          ok: true,
+          session: { accessToken: 'provider-access-token', refreshToken: 'provider-refresh-token', expiresInSeconds: 900 }
+        };
+      }
+    };
+
+    const sent = await mock.requestOtp('+919876543210');
+    assert.equal(sent.ok, true);
+    assert.equal(sent.expiresInSeconds, 3600);
+    assert.deepEqual(calls[0], { kind: 'send', phone: '+919876543210' });
+
+    const wrong = await mock.verifyOtp('+919876543210', '000000');
+    assert.equal(wrong.ok, false);
+
+    const right = await mock.verifyOtp('+919876543210', '424242');
+    assert.equal(right.ok, true);
+    assert.equal(right.session.accessToken, 'provider-access-token');
+    // The refresh token is the provider's; we pass it through and never inspect or rotate it.
+    assert.equal(right.session.refreshToken, 'provider-refresh-token');
+  });
+
+  it('the route source contains no OTP generation, code storage or code comparison', async () => {
+    // Regression guard for the exact mistake Session 9 made. If someone reintroduces custom OTP
+    // logic, this fails before it can become a second source of truth.
+    const { readFileSync } = await import('node:fs');
+    const rawSource = readFileSync(new URL('../app/api/v1/auth/otp/route.ts', import.meta.url), 'utf8');
+
+    // Strip block comments first: the file legitimately *describes* the removed Session 9 logic in
+    // prose, and a guard that cannot tell code from a comment is a guard nobody will trust.
+    const source = rawSource.replace(/\/\*[\s\S]*?\*\//g, '');
+
+    // No minting.
+    assert.doesNotMatch(source, /randomInt|randomBytes|generateOtp|crypto\.randomUUID/);
+    // No stored codes or attempt counters.
+    assert.doesNotMatch(source, /pendingCodes|attempts\s*\+=|expiresAtMs/);
+    // No TTL policy that would conflict with the provider's.
+    assert.doesNotMatch(source, /OTP_TTL_MS|MAX_VERIFY_ATTEMPTS/);
+    // No home-made comparison of a submitted code against a stored one.
+    assert.doesNotMatch(source, /code\s*===\s*entry|entry\.code/);
+    // And it must actually delegate.
+    assert.match(source, /createProviderOtpClient/);
+  });
+});
+
+
+// -------------------------------------------------------------------------------------------------
+// Supabase client — provider-specific seam, mocked HTTP only
+// -------------------------------------------------------------------------------------------------
+
+describe('D-012 SupabaseOtpClient calls the provider endpoints (mocked HTTP, no network)', () => {
+  /** Records calls and returns a canned response, so nothing leaves the process. */
+  function mockFetch(
+    respond: (url: string, body: Record<string, unknown>) => { status: number; payload: unknown }
+  ): { fetchImpl: FetchLike; calls: Array<{ url: string; body: Record<string, unknown>; headers: Record<string, string> }> } {
+    const calls: Array<{ url: string; body: Record<string, unknown>; headers: Record<string, string> }> = [];
+    const fetchImpl: FetchLike = async (url, init) => {
+      const body = JSON.parse(init?.body ?? '{}') as Record<string, unknown>;
+      calls.push({ url, body, headers: init?.headers ?? {} });
+      const { status, payload } = respond(url, body);
+      return {
+        ok: status >= 200 && status < 300,
+        status,
+        json: async () => payload
+      };
+    };
+    return { fetchImpl, calls };
+  }
+
+  const base = { projectUrl: 'https://project-ref.supabase.co/', publishableKey: 'sb_publishable_test' };
+
+  it('requests an OTP from /auth/v1/otp with the phone and no code of our own', async () => {
+    const { fetchImpl, calls } = mockFetch(() => ({ status: 200, payload: {} }));
+    const client = new SupabaseOtpClient({ ...base, fetchImpl });
+
+    const result = await client.requestOtp('+919876543210');
+    assert.equal(result.ok, true);
+    // Provider's 1-hour guidance, not our old 5-minute TTL.
+    assert.equal(result.expiresInSeconds, 3600);
+
+    assert.equal(calls.length, 1);
+    assert.equal(calls[0]!.url, 'https://project-ref.supabase.co/auth/v1/otp');
+    assert.deepEqual(calls[0]!.body, { phone: '+919876543210' });
+    // We must not send a code — the provider generates it.
+    assert.equal('code' in calls[0]!.body, false);
+    assert.equal('token' in calls[0]!.body, false);
+  });
+
+  it('sends the publishable key as apikey and bearer, never a service_role key', async () => {
+    const { fetchImpl, calls } = mockFetch(() => ({ status: 200, payload: {} }));
+    const client = new SupabaseOtpClient({ ...base, fetchImpl });
+    await client.requestOtp('+919876543210');
+    const headers = calls[0]!.headers;
+    assert.equal(headers.apikey, 'sb_publishable_test');
+    assert.equal(headers.authorization, 'Bearer sb_publishable_test');
+    assert.doesNotMatch(JSON.stringify(headers), /service_role|sb_secret/);
+  });
+
+  it('verifies through /auth/v1/verify and returns the provider session unchanged', async () => {
+    const { fetchImpl, calls } = mockFetch(() => ({
+      status: 200,
+      payload: {
+        access_token: 'provider-access',
+        refresh_token: 'provider-refresh',
+        expires_in: 900,
+        token_type: 'bearer'
+      }
+    }));
+    const client = new SupabaseOtpClient({ ...base, fetchImpl });
+
+    const result = await client.verifyOtp('+919876543210', '424242');
+    assert.equal(result.ok, true);
+    assert.equal(result.session.accessToken, 'provider-access');
+    // Passed through, never rotated or exchanged by us.
+    assert.equal(result.session.refreshToken, 'provider-refresh');
+    assert.equal(result.session.expiresInSeconds, 900);
+
+    assert.equal(calls[0]!.url, 'https://project-ref.supabase.co/auth/v1/verify');
+    assert.deepEqual(calls[0]!.body, { phone: '+919876543210', token: '424242', type: 'sms' });
+  });
+
+  it('treats a rejected code as a plain failure, with an empty session', async () => {
+    const { fetchImpl } = mockFetch(() => ({ status: 401, payload: { error: 'invalid' } }));
+    const client = new SupabaseOtpClient({ ...base, fetchImpl });
+    const result = await client.verifyOtp('+919876543210', '000000');
+    assert.equal(result.ok, false);
+    assert.equal(result.session.accessToken, '');
+    assert.equal(result.session.refreshToken, '');
+  });
+
+  it('rejects a malformed or partial provider response rather than handing out half a session', async () => {
+    for (const payload of [{}, { access_token: 'a' }, { refresh_token: 'r' }, null, 'nonsense']) {
+      const { fetchImpl } = mockFetch(() => ({ status: 200, payload }));
+      const client = new SupabaseOtpClient({ ...base, fetchImpl });
+      const result = await client.verifyOtp('+919876543210', '424242');
+      assert.equal(result.ok, false, `expected rejection for ${JSON.stringify(payload)}`);
+      assert.equal(result.session.accessToken, '');
+    }
+  });
+
+  it('fails closed on network errors instead of throwing at the route', async () => {
+    const throwing: FetchLike = async () => {
+      throw new Error('connection reset');
+    };
+    const client = new SupabaseOtpClient({ ...base, fetchImpl: throwing });
+    assert.equal((await client.requestOtp('+919876543210')).ok, false);
+    assert.equal((await client.verifyOtp('+919876543210', '424242')).ok, false);
+  });
+
+  it('does not retry a failed send — a retry loop can double-send billed SMS', async () => {
+    let attempts = 0;
+    const fetchImpl: FetchLike = async () => {
+      attempts += 1;
+      return { ok: false, status: 500, json: async () => ({}) };
+    };
+    const client = new SupabaseOtpClient({ ...base, fetchImpl });
+    await client.requestOtp('+919876543210');
+    assert.equal(attempts, 1, 'exactly one attempt, no automatic retry');
+  });
+
+  it('times out a hung provider rather than pinning the request open', async () => {
+    const hanging: FetchLike = () => new Promise(() => {});
+    const client = new SupabaseOtpClient({ ...base, fetchImpl: hanging, timeoutMs: 20 });
+    const result = await client.requestOtp('+919876543210');
+    assert.equal(result.ok, false);
   });
 });
