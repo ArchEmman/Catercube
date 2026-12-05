@@ -218,13 +218,42 @@ Append dated decisions. Distinguish owner-confirmed facts from agent recommendat
   - **Storage failure is not sign-in.** A session the keychain refuses leaves the user on the phone
     step with an explanation; it is never treated as authenticated and never downgraded to weaker
     storage.
-- **Consequence until closed:** `apps/mobile` stays on local synthetic fixtures in development and is
-  **not** presented as connected to the API — a real adapter exists and is now wired to the UI, but it
-  has never contacted a real project (flag off, mocks only, no credential), and no server-resolved
-  `Principal` is reachable from the app yet. Sandbox auth
-  stays env-gated and fails closed on deployed environments. `productionAuthReady` remains **`false`** —
-  a tested integration with mocks is **not** a production auth flow, and 3 tests fail if it is flipped
-  (verified).
+- **The app can now obtain a server-resolved `Principal`, under a fixture-only directory (Session 14).**
+  - **Roles and tenants come from one place: the server-side directory.** `GET /api/v1/auth/me`
+    verifies the bearer access token with the existing verifier and looks the subject up in a mapping
+    held entirely server-side. A token carrying `role: 'admin'` or tenant metadata gets the directory's
+    answer, not the token's (tested at unit level and over live HTTP). Phone numbers and token
+    metadata are never consulted for authorization.
+  - **The mapping is explicitly non-production and fail-closed.** The fixture directory is served only
+    behind `CATERCUBE_ALLOW_FIXTURE_DIRECTORY=true`; declared-production deployments
+    (`VERCEL_ENV`/`EXPO_PUBLIC_DEPLOYMENT=production`) refuse it even with the flag, and every `/me`
+    response labels its directory so the client can say "non-production mapping" honestly. Without
+    the gate the endpoint answers 503 and every mapped account stays unassigned. There is no
+    production directory yet — creating one is D-012 work.
+  - **Unknown, unmapped and suspended are the same answer: unassigned, no privileged data.** The
+    endpoint returns 200 with `principal: null` and `reason: 'unknown_or_suspended'` (deliberately not
+    403, and not distinguishable between the three), and the app keeps the pending-role screen.
+    Suspension is a `disabled` mapping record — verified users get no principal, and disabling takes
+    effect on the next request with an unchanged token.
+  - **The phone sends only the access token.** The refresh token never leaves `SecureStore`: the
+    request path cannot read it (the header builder reads `session.accessToken` only), requests carry
+    no body, no token is ever placed in a URL, and source guards fail if `.refreshToken` is referenced
+    or `console.*` appears in the client. The web cookie flow and `authorizeAction()` are untouched;
+    the bearer route refuses cookies outright (live-verified).
+  - **An unexpected response is never an assignment.** The mobile client maps every response onto a
+    closed outcome set; a malformed or foreign-shaped 200 body is `unavailable` (retryable), not
+    `assigned`. A 401 carrying a principal body is still `unauthorized`.
+  - **Pre-existing defect fixed:** `describeProvider(env)` consulted only an injected config that no
+    call site passes, so the provider was reported unconfigured even with a fully valid environment —
+    bearer authentication could never be enabled anywhere. Fixed by deriving the config from `env`
+    (injected config still wins); pinned by a regression test that fails on the old behaviour.
+- **Consequence until closed:** `apps/mobile` still runs on local synthetic fixtures in development and
+  has never contacted a real project (flag off, mocks only, no credential). It can now reach
+  `/api/v1/auth/me` and receive a server-resolved `Principal` **from the gated fixture directory
+  only**; booking routes remain cookie-only (`resolveRequestPrincipal()` has zero callers), so a phone
+  cannot yet act on bookings. Sandbox auth stays env-gated and fails closed on deployed environments.
+  `productionAuthReady` remains **`false`** — a tested integration with mocks is **not** a production
+  auth flow, and 3 tests fail if it is flipped (verified).
 - **`D-012` closes only when ALL hold:** (1) the chosen approach is implemented and its tests pass
   (expiry, rotation, reuse revocation, disabled account, role change, cross-tenant denial, secure
   storage); (2) **sandbox auth is disabled/removed** for Production verifiably — not merely env-gated;

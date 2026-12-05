@@ -51,6 +51,7 @@ Set these in the **deployment platform** (Vercel → Project → Settings → En
 | `CATERCUBE_DLT_TEMPLATE_ID` | Yes for real SMS | DLT template id | Passed to the sender; must match the approved template |
 | `CATERCUBE_ALLOW_MOCK_AUTH` | **Preview only** | Allows the mock sender on a deployed env | **Never set in Production** |
 | `CATERCUBE_ALLOW_SANDBOX_AUTH` | **Preview only** | Allows sandbox sign-in on a deployed env | **Never set in Production** |
+| `CATERCUBE_ALLOW_FIXTURE_DIRECTORY` | **Preview only** | Serves the non-production fixture subject→Principal directory to `/api/v1/auth/me` | Absent/false ⇒ `/me` answers 503 `DIRECTORY_NOT_CONFIGURED` and every bearer account stays unassigned. A declared-production deployment (`VERCEL_ENV` / `EXPO_PUBLIC_DEPLOYMENT=production`) refuses it **even when set**. **Never set in Production.** |
 | `CATERCUBE_SESSION_SECRET` | Yes (already used) | HMAC secret for the web cookie, **≥32 chars** | Unrelated to Supabase; the console keeps its own cookie |
 
 **Do not set anywhere:** the Supabase `service_role` key, the JWT signing secret, or any database

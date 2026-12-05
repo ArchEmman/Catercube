@@ -1,5 +1,92 @@
 # CaterCube progress log
 
+## Current snapshot — 2026-12-04 (Session 14 — mobile session → authenticated API → server-resolved Principal, fixtures only)
+
+- **State:** `D-012` **OPEN**. Production auth **unchanged**. No provider credential, no real OTP, no
+  Production deploy. Real-provider flag still `false`. `productionAuthReady` still **`false`**.
+  HEAD at session start `87e19dc`, worktree clean, matches remote.
+
+- **Delivered: the phone can now ask the server who it is — and only the server answers.** A verified
+  Supabase session presented to `GET /api/v1/auth/me` resolves to a `Principal` from a server-side
+  directory, or stays explicitly unassigned. The app never derives a role locally, never reads one
+  from the token, and never falls back to a demo identity.
+
+  - **`apps/admin/src/lib/principal-directory.ts` (NEW)** — a labelled non-production fixture
+    directory: seven Supabase-style subjects (`sb-user-client-1` … `sb-user-suspended-1`) map to the
+    existing `DEMO_PRINCIPALS` fixtures. A suspended subject maps to a dedicated disabled record, so
+    suspension is a state of the mapping, not an unknown user. `validateFixtureDirectory` asserts
+    every resolvable id is a real shared identity, vendors point at real vendors, and no two subjects
+    alias one principal. `resolveDirectoryForDeployment` serves the directory **only** behind
+    `CATERCUBE_ALLOW_FIXTURE_DIRECTORY=true`, refuses a declared production deployment
+    (`VERCEL_ENV`/`EXPO_PUBLIC_DEPLOYMENT`) even with the flag, and otherwise matches the console's
+    `sandboxAuthRefusalReason()` precedence exactly.
+  - **`apps/admin/src/app/api/v1/auth/me/route.ts` (NEW)** — bearer-only `GET`. 503 with
+    `IDENTITY_PROVIDER_NOT_CONFIGURED` / `IDENTITY_PROVIDER_INCOMPLETE` / `DIRECTORY_NOT_CONFIGURED`
+    when the deployment cannot authenticate; 401 `BEARER_REQUIRED` (no/wrong-scheme header, **a
+    session cookie does not count**) or an all-looks-alike `INVALID_TOKEN` (expired, bad signature,
+    revoked — the body never says which); 200 `unassigned` (`principal: null`,
+    `reason: 'unknown_or_suspended'`) for a verified but unmapped or suspended subject; 200 with the
+    server-resolved principal, `mechanism: 'bearer_token'` and the directory label otherwise.
+    `Cache-Control: no-store`.
+  - **`apps/mobile/src/api-client.ts` (NEW)** — `fetchWhoAmI()` sends **only**
+    `Authorization: Bearer <accessToken>` plus `Accept`. The refresh token is not reachable from the
+    request path: the header builder reads `session.accessToken` and nothing else, the request has no
+    body, and a source guard fails the build if `.refreshToken` is ever referenced or a token lands
+    in a URL. Responses are mapped onto a closed outcome set (`assigned` / `unassigned` /
+    `unauthorized` / `unavailable`); an unexpected 200 body is `unavailable`, **never** an assignment.
+  - **`apps/mobile/src/session-shell.ts` + `App.tsx`** — `resolvePrincipal()` reads the stored session
+    itself (a caller cannot substitute a token) and returns `null` when no API is configured — the
+    screen then stays on pending-role rather than guessing. `App.tsx` resolves on every entry into
+    `signed_in`, including a restored session, so a suspension or role change takes effect on the
+    next launch. The pending-role screen now shows the real server outcome (checking / not enrolled /
+    session ended / could not check, with retry for retryable failures).
+  - **Role-claim rejection is tested at both ends.** A token carrying `role: 'admin'` +
+    `user_metadata.role: 'admin'` for a client subject resolves to `role: 'client'` — the directory
+    is the only source of roles. Same assertion passes over live HTTP.
+
+- **Pre-existing defect found and fixed: `describeProvider()` could never report "configured".**
+  Every production call site (`/api/v1/auth/otp` ×2, `request-principal.ts`, the new `/me`) passes
+  only `env`, but the function consulted only its *injected* `config` argument, which defaults to
+  `{}`. With a fully valid environment, `buildJwtConfig(env)` succeeded while
+  `describeProvider(env)` returned "issuer or signing keys are not supplied" — bearer authentication
+  was permanently impossible, for any deployment, ever. Proven against a running `next start` server
+  before fixing (every token → 503 `IDENTITY_PROVIDER_NOT_CONFIGURED`). The fix derives the config
+  from `env` when none is injected; an injected config still takes precedence. Pinned by a regression
+  test that fails on the old behaviour, including the incomplete-env refusal.
+
+- **Gate precedence corrected to match the console.** The directory gate originally refused any
+  `NODE_ENV=production` — which `next start` always sets — making the bearer path unverifiable
+  outside unit tests. It now follows `sandboxAuthRefusalReason()`: the explicit allow wins, a Vercel
+  preview is a sandbox by definition, and **declared** production (`VERCEL_ENV` /
+  `EXPO_PUBLIC_DEPLOYMENT`) refuses unconditionally. Four tests pin the precedence.
+
+- **Live HTTP evidence** (local `next start`, ES256 keypair + fixture JWKS, mock data only): mapped
+  client → 200 `principal=demo_client_1 role=client`; unmapped subject → 200 `unassigned`; suspended
+  → 200 `unassigned`; role-claim elevation attempt → 200 `role=client` (claim ignored); expired → 401
+  `INVALID_TOKEN`; bad signature → 401 `INVALID_TOKEN`; no header / cookie-only / `Basic` scheme → 401
+  `BEARER_REQUIRED`. `cache-control: no-store` observed on every response.
+
+- **Mutation checks on the new security logic:** disabling the suspended record (4 tests fail), enrolling
+  unknown subjects as a default client (1 fails), removing the production gate (1 fails), leaking the
+  401 failure reason (1 fails) — all caught; tree restored to 54/54 before continuing.
+
+- **Verification:** `npm audit --audit-level=high` → 0 vulnerabilities; typecheck clean (admin +
+  mobile); `npm test` → **491 passing (90 core + 170 admin + 231 mobile)**; `npm run build` compiles
+  with `/api/v1/auth/me` present as a dynamic route.
+
+- **Remaining gaps (honest list):**
+  - The directory is fixture-only and gated. There is no production directory, no admin UI to manage
+    mappings, and no persistence — deploying real mappings is D-012 work.
+  - **Booking routes still authenticate by cookie only.** `resolveRequestPrincipal()` (bearer+cookie)
+    exists but has **zero callers**; a mobile client cannot yet read bookings with its access token.
+    This is the next natural slice.
+  - The mobile `/me` call happens on session entry only; there is no background re-check while the
+    app stays open (suspension mid-session is enforced on next launch, not live).
+  - If the access token expires while the app is open, the resolve fails `unauthorized`; automatic
+    refresh-then-retry exists for the provider surface but is not wired to the `/me` path.
+  - Native rendering/gestures/screen readers remain untested (react-native-web DOM evidence only);
+    `SecureSessionManager.load()` is exercised against an in-memory store in tests.
+
 ## Current snapshot — 2026-12-04 (Session 13 — sign-in flow wired into the mobile app, mocks only)
 
 - **State:** `D-012` **OPEN**. Production auth **unchanged**. No provider credential, no real OTP, no

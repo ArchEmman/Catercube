@@ -323,5 +323,31 @@ shared synthetic identity. Every row below is covered by at least one test.
 
 **Known-unverified in this surface:** no emulator or device exists here, so native rendering, gestures,
 safe areas, dynamic type and screen-reader behaviour are **untested**; the render evidence proves DOM
-structure only. The app is not connected to the server API, so no bearer token is ever presented to the
-backend from the app and the server-side `Principal` path remains unexercised from mobile.
+structure only. (Since Session 14 the app *does* present its access token to `/api/v1/auth/me` — see
+below.)
+
+## Session 14 — mobile session → authenticated API → server-resolved Principal (reviewed; fixtures only)
+
+The new risk surface is **the bearer path**: a phone-issued access token reaching the server and a
+role coming back. The dangerous failures are privilege escalation from token content, refresh-token
+exfiltration, and the fixture directory leaking into production. Every row is covered by at least one
+test; several were additionally exercised against a live `next start` server.
+
+| Threat | Control | Evidence |
+| --- | --- | --- |
+| A role claim in the token grants privilege | Roles/tenants come **only** from the server-side directory; token `role`, `user_metadata` and app_metadata are never consulted for authorization | unit test + live HTTP: token with `role:'admin'` + metadata for a client subject resolves `role:'client'` |
+| Role or tenant sent by the phone is trusted | `/me` accepts no client-supplied role/tenant at all; the request carries only the bearer token, and the body of every request is empty | live matrix + client tests assert headers are exactly `authorization` + `accept` and there is no body |
+| Phone numbers or token metadata used to infer roles | No phone-based inference exists anywhere in the directory or route; mapping is subject→record only | validator tests; source contains no phone-based branch |
+| Refresh token exfiltrated via request/header/URL/log | The request path cannot read it: `bearerHeader()` reads `session.accessToken` only; no body; no token in URL; `console.*` banned in the client | source guard fails on `.refreshToken`; test serialises the whole outgoing request and asserts the refresh secret is absent (with a positive control) |
+| Cookie confused-deputy on the bearer route | `/me` ignores cookies entirely — a valid session cookie without a bearer header is 401 `BEARER_REQUIRED` | live HTTP: cookie-only request → 401; web cookie flow untouched |
+| Suspended user keeps privileged access | Suspension is a `disabled` mapping record; disabled ⇒ 200 `unassigned` with `principal: null`; takes effect on the next request with an unchanged token | unit tests incl. disable-then-retry with same token; live HTTP |
+| 401 bodies reveal which check failed (enumeration/oracle) | All token failures share one indistinguishable `INVALID_TOKEN` body; unmapped vs suspended are the same `unknown_or_suspended` | unit test + mutation: leaking the reason in the body fails a test |
+| Fixture directory served in production | `CATERCUBE_ALLOW_FIXTURE_DIRECTORY` gate; declared-production deployments (`VERCEL_ENV`/`EXPO_PUBLIC_DEPLOYMENT`) refuse **even with the flag**; every response carries the fixture label so the client can say so honestly | 4 gate-precedence tests; mutation (gate removed) fails a test |
+| Unknown/malformed response trusted as an assignment | `interpretWhoAmI()` maps to a closed outcome set; unexpected 200 shapes, unparseable JSON, and 401-with-principal bodies are never `assigned` | 7-shape test + nested/alternate-field role test |
+| Client-side role invention as a fallback | No demo-identity fallback in the client; no API configured ⇒ stays pending-role with `resolvePrincipal() === null` | source guard bans `DEMO_PRINCIPALS`/fixture references in `api-client.ts`; shell test asserts `null` |
+| Provider "configured" misjudged (never/always) | **Pre-existing defect fixed:** `describeProvider(env)` ignored env-derived config so bearer auth was permanently impossible; now derives from env, injected config still wins, incomplete env still refuses | regression test fails on old behaviour; live before/after (503 → working) |
+
+**Known-unverified in this surface:** no emulator/device (native rendering etc. untested, as above);
+the directory has no persistence or admin enrol path (fixture-only by design); the reverse
+cross-tenant direction (vendor A attacking vendor B's bookings) has no fixture bookings to exercise —
+only vendor B→A is proven; mid-session suspension is enforced on next launch, not live.

@@ -48,6 +48,7 @@ import {
   SignedInPendingRole
 } from './src/signin-screens';
 import { createMobileAuthRuntime, type MobileAuthRuntime } from './src/signin-runtime';
+import type { WhoAmIResult } from './src/api-client';
 import { createSupabaseClientFactory } from './src/supabase-client-factory';
 
 // Mobile app targets Client, Vendor, Field Crew, and Supervisor roles.
@@ -99,6 +100,14 @@ export default function App() {
    */
   const [sessionPhase, setSessionPhase] = useState<SessionPhase>(initialSessionPhase);
   const [signIn, setSignIn] = useState<SignInState>(initialSignInState);
+  /**
+   * The server's answer about this session. `null` means "not asked yet".
+   *
+   * The app never derives a role locally: this comes from /api/v1/auth/me, which resolves the
+   * provider subject through a server-side directory. If it is missing, we show pending-role.
+   */
+  const [whoAmI, setWhoAmI] = useState<WhoAmIResult | null>(null);
+  const [resolving, setResolving] = useState<boolean>(false);
   const phaseRef = useRef<SessionPhase>(sessionPhase);
   phaseRef.current = sessionPhase;
 
@@ -120,6 +129,44 @@ export default function App() {
   }, [auth.shell]);
 
   /**
+   * Ask the server who this session is.
+   *
+   * Runs on every entry into signed_in, including a restored session, so a role change or a
+   * suspension takes effect on the next launch. A null result (no API configured) leaves the screen
+   * on pending-role; it never substitutes a demo identity.
+   */
+  const resolvePrincipal = useCallback(async () => {
+    const shell = auth.shell;
+    if (!shell) return;
+    setResolving(true);
+    try {
+      const result = await shell.resolvePrincipal();
+      setWhoAmI(result);
+      setSessionPhase((prev) =>
+        prev.kind === 'signed_in'
+          ? {
+              ...prev,
+              server:
+                result === null
+                  ? 'unknown'
+                  : result.kind === 'assigned'
+                    ? 'assigned'
+                    : result.kind
+            }
+          : prev
+      );
+    } finally {
+      setResolving(false);
+    }
+  }, [auth.shell]);
+
+  const serverState = sessionPhase.kind === 'signed_in' ? sessionPhase.server : null;
+  useEffect(() => {
+    if (serverState !== 'unknown') return;
+    void resolvePrincipal();
+  }, [serverState, resolvePrincipal]);
+
+  /**
    * Run one sign-in event through the shell.
    *
    * The shell owns the reducer and the provider effects, so the component never decides what a
@@ -132,7 +179,14 @@ export default function App() {
       const result = await shell.handle(state, event);
       setSignIn(result.state);
       if (result.signedIn && result.subject) {
-        setSessionPhase({ kind: 'signed_in', subject: result.subject, refreshing: false });
+        setWhoAmI(null);
+        setSessionPhase({
+          kind: 'signed_in',
+          subject: result.subject,
+          refreshing: false,
+          // Triggers the resolve effect above; we do not guess a role in the meantime.
+          server: 'unknown'
+        });
       }
     },
     [auth.shell]
@@ -192,6 +246,8 @@ export default function App() {
     setErrorMessage(null);
     // Sign-in form and quote-preview input both belong to the previous session.
     setSignIn(initialSignInState());
+    setWhoAmI(null);
+    setResolving(false);
     setGuestCount(60);
   }
 
@@ -274,7 +330,13 @@ export default function App() {
           sessionPhase.kind === 'restoring' ? (
             <RestoringSession />
           ) : sessionPhase.kind === 'signed_in' ? (
-            <SignedInPendingRole subject={sessionPhase.subject} onSignOut={signOut} />
+            <SignedInPendingRole
+              subject={sessionPhase.subject}
+              onSignOut={signOut}
+              resolving={resolving}
+              outcome={whoAmI}
+              onRetry={() => void resolvePrincipal()}
+            />
           ) : (
             <>
               {sessionPhase.notice ? <SessionEndedNotice notice={sessionPhase.notice} /> : null}

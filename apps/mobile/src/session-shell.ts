@@ -34,13 +34,19 @@ import {
   type SessionPhase
 } from './signin-flow.ts';
 import { SessionStorageError } from './secure-session.ts';
+import { fetchWhoAmI, type ApiClientOptions, type WhoAmIResult } from './api-client.ts';
 
 export interface SessionShellDeps {
-  manager: Pick<SecureSessionManager, 'restore' | 'save' | 'signOut'>;
+  manager: Pick<SecureSessionManager, 'restore' | 'save' | 'signOut' | 'load'>;
   /** `null` means real sign-in is not configured for this build. A supported state, not an error. */
   provider: SignInProvider | null;
   /** Injectable clock, so expiry maths is deterministic in tests. Production passes `Date.now`. */
   now: () => number;
+  /**
+   * Where the CaterCube API lives, and how to call it. Required for role resolution: without an API
+   * there is no server to say who the caller is, so a session stays on the pending-role screen.
+   */
+  api?: ApiClientOptions | null;
 }
 
 export interface HandleResult {
@@ -63,6 +69,13 @@ export interface SessionShell {
   handle(state: SignInState, event: SignInEvent): Promise<HandleResult>;
   /** Revoke then clear, exactly as `SecureSessionManager` defines it. */
   signOut(): Promise<{ cleared: true; revoked: boolean }>;
+  /**
+   * Ask the server which principal this session belongs to.
+   *
+   * Returns `null` when there is no API configured — the caller then stays on pending-role rather
+   * than inventing a role. The stored session is read fresh so the access token is the current one.
+   */
+  resolvePrincipal(): Promise<WhoAmIResult | null>;
 }
 
 export function createSessionShell(deps: SessionShellDeps): SessionShell {
@@ -151,6 +164,18 @@ export function createSessionShell(deps: SessionShellDeps): SessionShell {
 
     async signOut() {
       return manager.signOut();
+    },
+
+    async resolvePrincipal(): Promise<WhoAmIResult | null> {
+      if (!deps.api) return null;
+
+      // Read the session rather than taking it as a parameter: the caller cannot supply a token, so a
+      // stale or substituted credential cannot be sent.
+      const session = await manager.load();
+      if (!session) {
+        return { kind: 'unauthorized', code: 'NO_SESSION' };
+      }
+      return fetchWhoAmI(session, deps.api);
     }
   };
 }

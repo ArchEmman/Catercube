@@ -530,6 +530,32 @@ describe('D-012 provider selection fails closed', () => {
     assert.equal(status.configured, true);
   });
 
+  it('derives the JWT config from env alone — the shape every route call site uses', () => {
+    // Regression (Session 14): `describeProvider(env)` used to consult only an *injected* config,
+    // which no production call site passes, so the provider was reported unconfigured even when the
+    // environment held a valid issuer + JWKS. Proven against a running server: `buildJwtConfig(env)`
+    // succeeded while `describeProvider(env)` refused, leaving bearer auth permanently impossible.
+    // The injected-config form above must keep working (tests rely on it), but env-only must too.
+    const env = {
+      CATERCUBE_IDENTITY_PROVIDER: 'supabase',
+      CATERCUBE_SUPABASE_JWT_ISSUER: ISSUER,
+      CATERCUBE_SUPABASE_JWKS: JSON.stringify({
+        keys: [{ ...(ES_PUBLIC.export({ format: 'jwk' }) as Record<string, unknown>), kid: 'k1' }]
+      })
+    };
+    assert.ok(buildJwtConfig(env), 'precondition: the same env builds a JWT config');
+    const status = describeProvider(env);
+    assert.equal(status.mode, 'supabase_jwt');
+    assert.equal(status.configured, true);
+
+    // Incomplete env (issuer but no keys) must still refuse — the fix must not loosen the check.
+    const incomplete = describeProvider({
+      CATERCUBE_IDENTITY_PROVIDER: 'supabase',
+      CATERCUBE_SUPABASE_JWT_ISSUER: ISSUER
+    });
+    assert.equal(incomplete.configured, false);
+  });
+
   it('the mock sender records sends locally but refuses on a deployed environment', async () => {
     const local = new MockSmsSender({ NODE_ENV: 'development' });
     const result = await local.send({ phone: '+919876543210', code: '123456', dltTemplateId: 'tpl-1' });

@@ -212,6 +212,8 @@ HMAC session cookie and enforce authorization server-side; the client UI is not 
 | Route | Method | Purpose | Authorization |
 |---|---|---|---|
 | `/api/v1/session` | GET / POST / DELETE | Sandbox sign-in / identity / sign-out | none (issues synthetic principals only) |
+| `/api/v1/auth/otp` | POST `send` / `verify` | Provider-OTP send/verify (D-012) — 503 unless a real provider is configured; never mints or stores codes | none (issues provider credentials on verify) |
+| `/api/v1/auth/me` | GET | Who am I? — verifies the `Authorization: Bearer` **access token only** and resolves the subject to a server-side `Principal` from a gated non-production fixture directory; unknown/unmapped/suspended → 200 `unassigned`; cookies are refused | bearer token; directory mapping held server-side (`CATERCUBE_ALLOW_FIXTURE_DIRECTORY`) |
 | `/api/v1/bookings` | GET | Scoped bookings + vendors + rate config + terms version | any signed-in principal, output projected per role |
 | `/api/v1/bookings` | POST `action: "preview_safety"` | Deterministic safety review of a draft (also considers allergies declared on earlier bookings) | `client` only |
 | `/api/v1/bookings` | POST `action: "create"` | Create a `REQUESTED` booking (server-computed quote, idempotency key, safety acknowledgement, versioned terms) | `client` whose id equals the session principal |

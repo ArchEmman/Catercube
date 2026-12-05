@@ -18,6 +18,7 @@ import {
   type SignInState
 } from './signin-flow.ts';
 import { AUTH_UNAVAILABLE_COPY } from './sandbox-gate.ts';
+import { whoAmICopy, type WhoAmIResult } from './api-client.ts';
 
 /**
  * Sign-in surfaces for the native app.
@@ -251,24 +252,80 @@ export function RestoringSession() {
  * this whole change exists to prevent, and inventing a role from the token would violate the rule
  * that roles never come from the client.
  */
-export function SignedInPendingRole({ subject, onSignOut }: { subject: string; onSignOut: () => void }) {
+export function SignedInPendingRole({
+  subject,
+  onSignOut,
+  resolving,
+  outcome,
+  onRetry
+}: {
+  subject: string;
+  onSignOut: () => void;
+  /** True while /api/v1/auth/me is in flight. */
+  resolving: boolean;
+  /** What the server said, or null when there is no API configured for this build. */
+  outcome: WhoAmIResult | null;
+  onRetry: () => void;
+}) {
+  const unassigned = outcome?.kind === 'unassigned';
+  const unavailable = outcome?.kind === 'unavailable';
+  const unauthorized = outcome?.kind === 'unauthorized';
+
   return (
     <View style={styles.card}>
       <Text style={styles.sectionTitle} accessibilityRole="header">
-        Signed in
+        {unassigned ? 'Signed in · not yet enrolled' : 'Signed in'}
       </Text>
       <Text style={styles.bodySecondary}>
         Your session is established and stored securely on this device.
       </Text>
 
-      <View style={styles.nestedNotice}>
-        <Text style={styles.nestedTitle}>Next step is server-side</Text>
-        <Text style={styles.bodySecondary}>
-          Your role and event access are resolved by CaterCube&apos;s server from your verified
-          account — they are never taken from this app or from the token. The mobile app is not yet
-          wired to that API, so there is nothing to show here until it is.
-        </Text>
-      </View>
+      {/* Loading state is explicit rather than a silent gap: the user should know the app is asking
+          the server who they are, not that nothing happened. */}
+      {resolving ? (
+        <View style={styles.busyRow}>
+          <ActivityIndicator color={tokens.colors.textPrimary} />
+          <Text style={styles.bodySecondary} accessibilityLiveRegion="polite">
+            Checking your access with CaterCube…
+          </Text>
+        </View>
+      ) : null}
+
+      {!resolving && outcome === null ? (
+        <View style={styles.nestedNotice}>
+          <Text style={styles.nestedTitle}>Access is resolved by the server</Text>
+          <Text style={styles.bodySecondary}>
+            Your role and event access come from CaterCube&apos;s server, never from this app or from
+            the token. This build has no API configured, so there is nothing to show yet.
+          </Text>
+        </View>
+      ) : null}
+
+      {!resolving && unassigned ? (
+        <View style={styles.nestedNotice}>
+          <Text style={styles.nestedTitle}>No events are linked to this account yet</Text>
+          <Text style={styles.bodySecondary}>{whoAmICopy(outcome!)}</Text>
+        </View>
+      ) : null}
+
+      {!resolving && unavailable ? (
+        <View style={styles.nestedNotice}>
+          <Text style={styles.nestedTitle}>
+            {unauthorized ? 'Session ended' : 'Could not check your access'}
+          </Text>
+          <Text style={styles.bodySecondary}>{whoAmICopy(outcome!)}</Text>
+          {outcome!.kind === 'unavailable' && outcome!.retryable ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Try again"
+              onPress={onRetry}
+              style={({ pressed }) => [styles.secondaryBtn, pressed && styles.secondaryBtnPressed]}
+            >
+              <Text style={styles.secondaryBtnText}>Try again</Text>
+            </Pressable>
+          ) : null}
+        </View>
+      ) : null}
 
       <Text style={styles.caption}>Session reference: {subject}</Text>
 

@@ -10,7 +10,7 @@
     "ios": "expo start --ios",
     "web": "expo start --web",
     "typecheck": "tsc --noEmit",
-    "test": "node --test src/navigation.test.ts src/identities.test.ts src/signin-hygiene.test.ts src/secure-session.test.ts src/supabase-session-provider.test.ts src/signin-flow.test.ts src/sandbox-gate.test.ts src/session-shell.test.ts src/signin-wiring-guards.test.ts src/signin-runtime.test.ts src/signin-contrast.test.ts"
+    "test": "node --test src/navigation.test.ts src/identities.test.ts src/signin-hygiene.test.ts src/secure-session.test.ts src/supabase-session-provider.test.ts src/signin-flow.test.ts src/sandbox-gate.test.ts src/session-shell.test.ts src/signin-wiring-guards.test.ts src/signin-runtime.test.ts src/signin-contrast.test.ts src/api-client.test.ts"
   },
   "dependencies": {
     "@catercube/core": "*",

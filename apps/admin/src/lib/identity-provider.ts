@@ -762,9 +762,29 @@ export type ProviderStatus =
  */
 export function describeProvider(
   env: Record<string, string | undefined>,
-  config: IdentityProviderConfig = {}
+  config?: IdentityProviderConfig
 ): ProviderStatus {
   const requested = env.CATERCUBE_IDENTITY_PROVIDER?.trim().toLowerCase();
+
+  // When no config is injected, derive it from `env` — the same variables `buildJwtConfig()` reads.
+  //
+  // This is not convenience: every production call site passes only `env`, so without this the
+  // provider was *always* reported unconfigured and bearer authentication could never be enabled,
+  // no matter how correctly a deployment set its variables. Verified against a running server: a
+  // valid issuer + JWKS produced `configured: true` from `buildJwtConfig` and `configured: false`
+  // from this function. An injected `config` still takes precedence (tests rely on that).
+  const effective: IdentityProviderConfig =
+    config ??
+    (() => {
+      const jwt = buildJwtConfig(env);
+      return jwt
+        ? {
+            supabaseJwtIssuer: jwt.issuer,
+            supabaseJwtAudience: jwt.audience,
+            signingKeys: jwt.keys
+          }
+        : {};
+    })();
 
   if (requested === 'mock') {
     // A test double is not a product configuration. Refuse loudly rather than authenticate anyone.
@@ -778,7 +798,7 @@ export function describeProvider(
   }
 
   if (requested === 'supabase') {
-    if (!config.supabaseJwtIssuer || !config.signingKeys || config.signingKeys.size === 0) {
+    if (!effective.supabaseJwtIssuer || !effective.signingKeys || effective.signingKeys.size === 0) {
       return {
         mode: 'unconfigured',
         configured: false,

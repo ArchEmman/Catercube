@@ -104,6 +104,18 @@ Still open: **service coverage matrix and capacity limits (`D-005`)**, city roll
   real deployment cannot be demoted to shared fixtures. A verified session shows a **pending-role**
   screen rather than the event UI: the role is server-resolved and the app is not connected to the API
   yet — do not fill that gap with the demo chooser or a token claim.
+- **Session 14 closed the "who am I?" gap end-to-end, fixtures only.** `GET /api/v1/auth/me` verifies
+  the bearer access token and resolves the subject through a server-side directory that is
+  **explicitly non-production** (`CATERCUBE_ALLOW_FIXTURE_DIRECTORY` gate, declared-production
+  deployments refuse it, every response carries the fixture label). The mobile client sends **only**
+  the access token — the refresh token is structurally unreachable from the request path and guarded
+  by source tests — and maps responses to a closed outcome set, never inventing a role from an
+  unexpected body. Token claims (`role`, tenant metadata) are ignored: the directory is the only
+  source of roles. Unknown/unmapped/suspended subjects get an explicit "unassigned" answer and stay
+  on pending-role. Session 14 also found and fixed a pre-existing defect: `describeProvider()` could
+  never report "configured" from environment variables alone, making bearer authentication impossible
+  on any deployment. The next auth slice is wiring `resolveRequestPrincipal()` into the booking
+  routes so a phone can act on bookings with its access token.
 - Allergy handling is deliberately conservative: structured allergens only, deterministic flags, explicit per-flag acknowledgement, and no claim that food is allergen-free. The lexicon needs professional review before production.
 
 ## Persistent context contract

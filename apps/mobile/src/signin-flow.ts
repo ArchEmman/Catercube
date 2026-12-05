@@ -347,6 +347,13 @@ export type SessionPhase =
       subject: string;
       /** True while a refresh is being attempted after a rejected write, so the UI can be honest. */
       refreshing: boolean;
+      /**
+       * What the server said about this token, once asked. `null` means "not asked yet".
+       *
+       * The role is deliberately not modelled here: it belongs to the server response and is
+       * surfaced by the screen from `WhoAmIResult`, so there is no local copy that could drift.
+       */
+      server: 'unknown' | 'assigned' | 'unassigned' | 'unauthorized' | 'unavailable';
     };
 
 export function initialSessionPhase(): SessionPhase {
@@ -365,7 +372,7 @@ export function phaseFromRestore(
 ): SessionPhase {
   switch (state.status) {
     case 'active':
-      return { kind: 'signed_in', subject: state.session.subject, refreshing: false };
+      return { kind: 'signed_in', subject: state.session.subject, refreshing: false, server: 'unknown' };
     case 'expired':
       // The manager only returns `expired` when it could not refresh, so the session is unusable.
       return { kind: 'signed_out', notice: 'expired' };

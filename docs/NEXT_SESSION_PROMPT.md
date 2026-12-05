@@ -9,16 +9,22 @@ You are continuing work on **Catercube** (repo `ArchEmman/Catercube`, branch
 `docs/DECISIONS.md` first, then follow the standing playbooks (security-and-privacy, product-and-session
 workflow, architecture, testing).
 
-**State:** Session 13 wired the sign-in flow into `apps/mobile` — phone entry, OTP entry, resend,
-loading/error states, session restore, logout and account switching, all driven by the Session 12
-adapter and the Session 11 manager. Provider mode, demo mode and "not configured" are **separate
-branches**; a configured provider outranks the sandbox flag, and a verified session shows a
-**pending-role** screen because `Principal` is server-resolved and the app is not yet connected to the
-API. **The real-provider flag is `false`** and no Supabase project has ever been contacted.
-**`D-012` remains OPEN**: no live provider client
-in the app, no credential, no real OTP, no Production auth change. Payments stay sandbox-only.
+**State:** Session 14 connected the mobile session to the server API. `GET /api/v1/auth/me` verifies
+the bearer **access token** (existing verifier, ES256 JWKS) and resolves the subject through a
+**server-side, explicitly non-production fixture directory** gated by
+`CATERCUBE_ALLOW_FIXTURE_DIRECTORY` (declared-production deployments refuse it; every response carries
+the fixture label). The mobile client (`src/api-client.ts`) sends **only the access token**, maps
+responses to a closed outcome set, and keeps unknown/unmapped/suspended users on the pending-role
+screen with an explicit "not yet enrolled" answer. Token `role`/tenant claims are ignored — the
+directory is the only source of roles (tested, including over live HTTP). A pre-existing defect was
+found and fixed: `describeProvider(env)` consulted only an injected config no call site passes, so
+bearer authentication was permanently impossible; it now derives the config from env (regression test
+pins it). **The real-provider flag is `false`**, no Supabase project has ever been contacted, and the
+directory holds fixtures only. **`D-012` remains OPEN**: booking routes are still cookie-only
+(`resolveRequestPrincipal()` has zero callers), no live provider client traffic, no credential, no
+real OTP, no Production auth change. Payments stay sandbox-only.
 
-**Five facts that must not be re-learned:**
+**Six facts that must not be re-learned:**
 1. **Never mint, store or compare an OTP code.** Supabase does that. A source-level test fails if
    `randomInt`/`pendingCodes`/`OTP_TTL_MS` reappear in the OTP route.
 2. **Never move session credentials out of SecureStore.** No AsyncStorage, no plain preferences, no
@@ -31,13 +37,21 @@ in the app, no credential, no real OTP, no Production auth change. Payments stay
    provider outranks the sandbox flag, and a `production` deployment refuses demo identities outright.
 5. **`authorizeAction()` and `session-cookie.ts` must not change.** Tests assert identical authorization
    results across credential mechanisms and pin the `HttpOnly` policy.
+6. **Roles and tenants live server-side.** The app sends only the access token (never the refresh
+   token — it is unreachable from the request path and source-guarded) and never derives a role from
+   the token, the phone number or token metadata. Unmapped/suspended ⇒ unassigned + pending-role
+   screen. The fixture directory is gated by `CATERCUBE_ALLOW_FIXTURE_DIRECTORY` and must never be
+   served to a declared-production deployment. An unexpected `/me` body is `unavailable`, never an
+   assignment.
 
-**Known gaps:** no Supabase project has ever been contacted (flag off); **the app is not connected to
-the server API**, so a verified session cannot obtain a server-resolved `Principal` and stops at the
-pending-role screen; native rendering, gestures, safe areas and screen readers are **untested** (no
-emulator/device — the render evidence is react-native-web DOM only); the SDK's `setSession` seeding path
-has only run against a fake; session-overflow strategy (~2,048-byte refusal stands); send-spend limiter
-is process-local memory; the Send SMS hook is not deployed.
+**Known gaps:** no Supabase project has ever been contacted (flag off); **booking routes still accept
+cookies only** — a phone cannot read or act on bookings with its access token yet; the directory is
+fixture-only (no production mappings, no persistence, no admin enrol path); the `/me` check runs on
+session entry only (no mid-session re-check; expiry while open surfaces as `unauthorized` without
+refresh-then-retry on this path); native rendering, gestures, safe areas and screen readers are
+**untested** (no emulator/device — the render evidence is react-native-web DOM only); the SDK's
+`setSession` seeding path has only run against a fake; session-overflow strategy (~2,048-byte refusal
+stands); send-spend limiter is process-local memory; the Send SMS hook is not deployed.
 
 **Do not, under any circumstances, in this session:**
 - select or activate an identity provider, send a real OTP, or register a domain with an SMS provider;
@@ -55,13 +69,17 @@ building auth — there is nothing approved to build. Instead pick up a task tha
 or stop and ask.
 
 The provider path is **already approved**. The order for new work is:
-0. **Implement `SessionProvider` against Supabase** and wire it into `App.tsx` behind config. The port
-   and its tests already exist; do not build an OTP issuer or token system. Then decide the
-   session-overflow strategy and move the send-spend limiter to durable storage.
+0. ~~Implement `SessionProvider` against Supabase~~ — **done (S12/S13)**. ~~Mobile "who am I?"~~ —
+   **done (S14)**: `/api/v1/auth/me` + gated fixture directory + access-token-only client. Still
+   flag-off and mock-only. Remaining unblocked work: wire `resolveRequestPrincipal()` into the
+   booking routes (next slice), decide the session-overflow strategy, move the send-spend limiter to
+   durable storage.
 1. **Phase 0** — confirm token lifetimes and who owns DLT registration.
-2. **Phase 1** — introduce a `CredentialVerifier` port returning `Principal | null`; make routes call it.
-   Prove **authorization results are unchanged** for both mechanisms (the existing negative-authz tests
-   are the harness). Map `Supabase user → Principal` from **server-controlled** stores only.
+2. **Phase 1** — the `CredentialVerifier` port exists and `/api/v1/auth/me` proves the pattern; **wire
+   it into the booking routes** so `resolveRequestPrincipal()` (bearer + cookie) is the single entry
+   point. Prove **authorization results are unchanged** for both mechanisms (the existing
+   negative-authz tests are the harness). Map `Supabase user → Principal` from **server-controlled**
+   stores only.
 3. **Phase 2** — web: server-side session store + revocation + session listing. Keep the cookie
    `HttpOnly` (see fact 2) and never authorize from `getSession()` — use `getClaims()`/`getUser()`.
 4. **Phase 3** — native: OTP flow + SecureStore AES-key storage (2,048-byte limit) + single-flight refresh.
