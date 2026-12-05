@@ -84,6 +84,12 @@ Still open: **service coverage matrix and capacity limits (`D-005`)**, city roll
   comparison (with a 5 min TTL that contradicted Supabase's 1 h expiry) was **removed**, as was `mock` as
   a selectable provider mode. OTP routes now **delegate** through `ProviderOtpClient`, whose live body is
   deliberately unwritten (returns `null`). A source-level test fails if custom OTP logic reappears.
+- **Session 11 built the mobile secure-session foundation.** `apps/mobile/src/secure-session.ts` persists
+  **provider-issued** sessions in **`expo-secure-store` only** (`WHEN_UNLOCKED`), with restore / refresh /
+  logout / account-switch, and clears credentials on **every** failure. It does **not** issue OTPs or
+  rotate tokens. Oversized sessions are **refused** (~2,048-byte keychain limit) rather than downgraded;
+  the overflow pattern is not wired. Missing config returns `null` and never reaches demo identities.
+  Setup reference: `docs/PROVIDER_SETUP_SHEET.md` (names only, never values).
 - Allergy handling is deliberately conservative: structured allergens only, deterministic flags, explicit per-flag acknowledgement, and no claim that food is allergen-free. The lexicon needs professional review before production.
 
 ## Persistent context contract

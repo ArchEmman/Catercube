@@ -9,25 +9,24 @@ You are continuing work on **Catercube** (repo `ArchEmman/Catercube`, branch
 `docs/DECISIONS.md` first, then follow the standing playbooks (security-and-privacy, product-and-session
 workflow, architecture, testing).
 
-**State:** Session 10 **reconciled** the D-012 integration with the preferred path. Supabase owns **OTP
-issuance, verification and refresh rotation**; MSG91 is reached only via the **Send SMS Hook**; our server
-verifies a provider-issued credential and maps it to a `Principal`. Session 9's custom OTP generation,
-storage and comparison — plus `mock` as a selectable provider mode — have been **removed**. **`D-012`
-remains OPEN**: no provider credential, no real OTP, no Production auth change. Payments stay sandbox-only.
+**State:** Session 11 built the **mobile secure-session foundation** for the Supabase path
+(`apps/mobile/src/secure-session.ts`, 28 mock-only tests): SecureStore-only persistence, restore /
+refresh / logout / account-switch, fail-closed config. **`D-012` remains OPEN**: no live provider client
+in the app, no credential, no real OTP, no Production auth change. Payments stay sandbox-only.
 
-**Four facts that must not be re-learned:**
-1. **Never mint, store or compare an OTP code.** Supabase does that (60 s resend, 1 h expiry, its own
-   attempt limits). Session 9 did it with a 5-minute TTL and it was wrong. A source-level test now fails
-   if `randomInt`/`pendingCodes`/`OTP_TTL_MS` reappear in the route.
-2. **`mock` is not a product mode.** Setting `CATERCUBE_IDENTITY_PROVIDER=mock` is refused everywhere,
-   even with `CATERCUBE_ALLOW_MOCK_AUTH=true`. Test doubles live only in tests.
-3. **`createProviderOtpClient()` returns `null` by design** even when URL + key are set. Writing the live
-   body is an architecture decision requiring the owner's prerequisites.
-4. **`authorizeAction()` and `session-cookie.ts` must not change.** Tests assert identical authorization
-   results across both credential mechanisms and pin the `HttpOnly` policy.
+**Five facts that must not be re-learned:**
+1. **Never mint, store or compare an OTP code.** Supabase does that. A source-level test fails if
+   `randomInt`/`pendingCodes`/`OTP_TTL_MS` reappear in the OTP route.
+2. **Never move session credentials out of SecureStore.** No AsyncStorage, no plain preferences, no
+   token logging — source guards enforce all three. An oversized session is **refused**, not downgraded.
+3. **Do not build a second token system.** Refresh calls the provider and persists its pair; rotation and
+   reuse detection are Supabase's.
+4. **`mock` is not a product mode** and missing config must never reach demo identities.
+5. **`authorizeAction()` and `session-cookie.ts` must not change.** Tests assert identical authorization
+   results across credential mechanisms and pin the `HttpOnly` policy.
 
-**Known gaps:** send-spend limiter is process-local memory; live provider client unimplemented; mobile has
-no `expo-secure-store` or network layer.
+**Known gaps:** live Supabase client in the app; session-overflow strategy (~2,048-byte refusal stands);
+send-spend limiter is process-local memory; the Send SMS hook is not deployed.
 
 **Do not, under any circumstances, in this session:**
 - select or activate an identity provider, send a real OTP, or register a domain with an SMS provider;
@@ -45,9 +44,9 @@ building auth — there is nothing approved to build. Instead pick up a task tha
 or stop and ask.
 
 The provider path is **already approved**. The order for new work is:
-0. **Implement the live `ProviderOtpClient` body** against a **mocked HTTP layer** (`/auth/v1/otp`,
-   `/auth/v1/verify`). Return the provider session as-is; do not invent a token exchange. Then move the
-   send-spend limiter to durable storage.
+0. **Implement `SessionProvider` against Supabase** and wire it into `App.tsx` behind config. The port
+   and its tests already exist; do not build an OTP issuer or token system. Then decide the
+   session-overflow strategy and move the send-spend limiter to durable storage.
 1. **Phase 0** — confirm token lifetimes and who owns DLT registration.
 2. **Phase 1** — introduce a `CredentialVerifier` port returning `Principal | null`; make routes call it.
    Prove **authorization results are unchanged** for both mechanisms (the existing negative-authz tests

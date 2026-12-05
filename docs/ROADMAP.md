@@ -25,7 +25,10 @@
 - [ ] **Implement the live `ProviderOtpClient` body** (`/auth/v1/otp`, `/auth/v1/verify`) with a mocked HTTP layer. The next safe provider-specific seam; do not invent a token exchange.
 - [ ] **Durable send-throttle storage** — our denial-of-wallet guard is process-local memory (resets on restart, not shared across instances). Required before production.
 - [ ] **Owner prerequisites before any real OTP** — provider account, DLT header/template with text matching the OTP message exactly, legal/terms + DPA. **Agent cannot complete these.**
-- [ ] **Mobile token flow** — `expo-secure-store` (AES-256 key + AsyncStorage ciphertext) and the OTP client; not started.
+- [x] **Mobile secure-session foundation (Session 11)** — `secure-session.ts`: SecureStore-only persistence, restore/refresh/logout/account-switch, fail-closed config, 28 mock-only tests. `expo-secure-store@~58.0.3` installed.
+- [ ] **Mobile live provider client** — wire the real Supabase session into the app (currently the `SessionProvider` port is exercised by fakes only). No OTP issuance or token system of our own.
+- [ ] **Session overflow strategy** — sessions above ~2,048 bytes are currently refused. Decide whether to adopt the AES-key-in-SecureStore + ciphertext-elsewhere pattern (needs review: ciphertext leaves the keychain).
+- [x] **Provider setup sheet** — `docs/PROVIDER_SETUP_SHEET.md`: exact variable names, placement, Send SMS Hook requirements, DLT steps, safe ordering. Names only.
 - [ ] **Production transition** — real flow implemented + tested, sandbox auth disabled for Production, evidence reported, owner explicitly confirms. `D-012` closes only then.
 - [ ] **Production auth implemented** per `D-012` closure criteria: PKCE + refresh rotation with reuse detection, SecureStore AES-key storage, server-side revocation, user store, sign-in rate limiting, session listing. [ ] **Sandbox auth removed for Production** (verifiably, not just env-gated). [ ] **Owner confirms the transition.**
 - [ ] Conduct customer/vendor discovery and document MVP acceptance criteria / success metrics.

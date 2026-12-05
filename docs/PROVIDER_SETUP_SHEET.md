@@ -1,0 +1,114 @@
+# D-012 provider setup sheet — Supabase Auth + MSG91 SMS hook
+
+**Names and instructions only. Never commit, paste or share a value.**
+
+This sheet is derived from the **actual implementation**, not from generic vendor docs: every variable
+below is one the code reads today (verified by grepping the source). Variables that the code does *not*
+read are marked so you do not waste time setting them.
+
+**Status:** `D-012` is **OPEN**. Nothing here has been executed. Completing it makes the real flow
+*possible*; it does not switch anything on.
+
+---
+
+## 1. What the owner must obtain (in order)
+
+| # | Step | Where | Blocking |
+| --- | --- | --- | --- |
+| 1 | Supabase project in **South Asia (Mumbai) `ap-south-1`** | supabase.com dashboard → New project | **Yes** — region is permanent, cannot be changed later |
+| 2 | Publishable (anon) key + project URL | Project Settings → API | **Yes** |
+| 3 | TRAI **DLT Principal Entity** registration | Any operator portal (Jio / Airtel / Vi / BSNL) — the ledger is shared nationally | **Yes** — needs PAN, GSTIN, authorised signatory, ~₹5,900 incl. GST, days-to-weeks |
+| 4 | DLT **header** (6-char sender ID) | Same DLT portal | **Yes** |
+| 5 | DLT **content template** whose text matches the OTP message **exactly** | Same DLT portal; approval 24–48 h | **Yes** — a mismatch blocks at the operator even when the API returns 200 |
+| 6 | MSG91 account, wallet funded, PE/header/template mapped, "Test DLT" passed on one number | msg91.com | **Yes** for real delivery |
+| 7 | Supabase **Send SMS Hook** deployed and pointed at MSG91 | Supabase dashboard → Auth → Hooks (HTTP or Postgres function) | **Yes** |
+| 8 | Legal: Supabase DPA + MSG91 DPA reviewed for **DPDP** | — | **Yes** (owner/legal) |
+
+**Open questions to resolve with the providers (do not assume):**
+- Whether the OTP template belongs under **Transactional (-T)** or **Service Implicit (-S)** — sources
+  conflict, and the wrong category blocks delivery.
+- Whether the ₹5,900 entity fee is strictly one-time.
+- Supabase's OTP message format must be reconciled with the approved template text. **Confirm the exact
+  rendered string before registering the template.**
+
+---
+
+## 2. Server-side variables (admin console / API host)
+
+Set these in the **deployment platform** (Vercel → Project → Settings → Environment Variables) or a local
+`.env` that is never committed. Names only:
+
+| Variable | Required? | What it is | Notes |
+| --- | --- | --- | --- |
+| `CATERCUBE_SUPABASE_URL` | Yes | Project base URL | Public. No trailing slash needed; the code strips it |
+| `CATERCUBE_SUPABASE_PUBLISHABLE_KEY` | Yes | Publishable (anon) key | **Public by design.** Never `service_role` |
+| `CATERCUBE_SUPABASE_OTP_ENABLED` | Yes to go live | Explicit gate for live sending | Must be the exact string `true`. **Absent/false ⇒ endpoints answer 503 and send nothing** |
+| `CATERCUBE_SUPABASE_JWT_ISSUER` | Yes to verify bearer tokens | Issuer, e.g. the project's `/auth/v1` issuer URL | Public |
+| `CATERCUBE_SUPABASE_JWKS` | Yes to verify bearer tokens | **Public** JWKS document (JSON) | Public keys only. The code accepts **EC P-256 / ES256** keys and ignores anything else |
+| `CATERCUBE_SUPABASE_JWT_AUDIENCE` | Optional | Defaults to `authenticated` | Set only if the project uses a different audience |
+| `CATERCUBE_IDENTITY_PROVIDER` | Yes to enable | Selects the provider | Must be `supabase`. **`mock` is refused in every environment** |
+| `CATERCUBE_SMS_SENDER` | Optional | `mock` (default) or `msg91` | `msg91` refuses until prerequisites exist |
+| `CATERCUBE_DLT_TEMPLATE_ID` | Yes for real SMS | DLT template id | Passed to the sender; must match the approved template |
+| `CATERCUBE_ALLOW_MOCK_AUTH` | **Preview only** | Allows the mock sender on a deployed env | **Never set in Production** |
+| `CATERCUBE_ALLOW_SANDBOX_AUTH` | **Preview only** | Allows sandbox sign-in on a deployed env | **Never set in Production** |
+| `CATERCUBE_SESSION_SECRET` | Yes (already used) | HMAC secret for the web cookie, **≥32 chars** | Unrelated to Supabase; the console keeps its own cookie |
+
+**Do not set anywhere:** the Supabase `service_role` key, the JWT signing secret, or any database
+password. Nothing in this codebase reads them, and shipping them would bypass row-level security.
+
+---
+
+## 3. Mobile variables (Expo app)
+
+Expo exposes only `EXPO_PUBLIC_*` to the app bundle. **Anything with this prefix is public** — that is why
+only the publishable key goes here.
+
+| Variable | Required? | What it is |
+| --- | --- | --- |
+| `EXPO_PUBLIC_SUPABASE_URL` | Yes | Project base URL; must start `https://` or config resolution fails closed |
+| `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Yes | Publishable (anon) key |
+
+The mobile app **never** receives a secret. `resolveProviderConfig()` returns `null` if either is missing
+or the URL is not https, and the app then shows sign-in rather than falling back to demo identities.
+
+---
+
+## 4. Supabase Send SMS Hook requirements
+
+The hook is how MSG91 is reached; Supabase does not support MSG91 natively (built-in support is Twilio,
+MessageBird, Vonage, TextLocal only).
+
+| Requirement | Detail |
+| --- | --- |
+| Hook type | HTTP hook (Supabase Edge Function) or Postgres function. HTTP hooks must respond within **5 s**; Postgres hooks **2 s** |
+| Payload | Contains the user and `sms.otp` **which Supabase generated** — we never mint a code |
+| Verification | The hook must verify the Standard Webhooks signature using `SEND_SMS_HOOK_SECRET` (`v1,whsec_…`) |
+| Downstream | Calls MSG91 with **`PE_ID`**, **`DLT_TE_ID`** and the approved **sender/header** on every request |
+| Message text | Must match the DLT-approved template **exactly** — same wording, spacing and variable positions |
+| Failure behaviour | A non-2xx response makes Supabase treat the send as failed. Return an error rather than silently dropping |
+| Secrets | `SEND_SMS_HOOK_SECRET` and the MSG91 auth key live **in the hook's environment only** — never in this repo, never in `EXPO_PUBLIC_*` |
+
+**Validation gate:** use MSG91's "Test DLT" on **one** number before any bulk traffic. Confirm the message
+arrives and the template is accepted. Until that passes, real delivery is unproven.
+
+---
+
+## 5. Order of operations (to avoid a half-live state)
+
+1. Create the project in **Mumbai** and record the URL + publishable key in the deploy platform.
+2. Complete DLT entity → header → template. Confirm the template text against Supabase's OTP wording.
+3. Configure MSG91 and pass "Test DLT" on one number.
+4. Deploy the Send SMS Hook with MSG91 credentials in the hook environment.
+5. Set the server variables **except** `CATERCUBE_SUPABASE_OTP_ENABLED`.
+6. Verify the app reports "provider not configured" ⇒ still 503. This proves fail-closed before live send.
+7. Only then set `CATERCUBE_SUPABASE_OTP_ENABLED=true` in a **Preview** environment and test the real flow.
+8. Production requires: real flow tested, sandbox auth disabled for Production, evidence reported, and
+   the owner's explicit confirmation. **`D-012` closes only then.**
+
+## 6. What is still mock even after all of the above
+
+- `apps/mobile` has **no** running Supabase client — the provider interface is implemented and tested
+  against mocks only.
+- The session payload is held entirely in SecureStore and is **refused if it exceeds ~2,048 bytes**;
+  a ciphertext overflow store (AES key in SecureStore + ciphertext elsewhere) is **not** wired.
+- Refresh rotation and reuse detection have **never run against the real provider**.

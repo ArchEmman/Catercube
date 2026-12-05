@@ -257,3 +257,25 @@ Supabase uses 1 hour. Whichever layer ran last would define the real policy — 
 
 **Recorded gaps (still true):** the send-spend limiter is process-local memory; the live provider client
 is unimplemented; mobile has no secure storage or network layer.
+
+
+## Session 11 — mobile secure session storage
+
+The risk here is a refresh token escaping the keychain, or a dead session lingering. Each row is a tested
+control.
+
+| Threat | Control | Evidence |
+| --- | --- | --- |
+| Refresh token readable by other apps or at rest in plain storage | `expo-secure-store` only, `WHEN_UNLOCKED`, namespaced keychain service | source guard rejects AsyncStorage / localStorage / MMKV / MMKV; positive control asserts the guard reads real code |
+| Token leaked into device logs / crash reports | No `console.*` anywhere in the module | source guard |
+| Oversized session silently downgraded to weak storage | `save()` throws `too_large` above the budget; nothing is written | test asserts zero stored values after refusal |
+| Corrupt or partial keychain entry trusted | Shape validated; on failure the entry is deleted and `null` returned | 2 tests |
+| Stuck session holding a dead token after failed refresh | Every failure path clears credentials (rejected / revoked / offline / empty / unstorable) | 6 tests |
+| Orphaned live refresh token after sign-out | `signOut()` revokes **before** clearing; failed revoke still clears and reports | 3 tests |
+| Account switch inheriting another user's session | Subject compared against the token's own subject and the expected subject; mismatch refused | 3 tests |
+| Missing provider config falling back to demo identities | `resolveProviderConfig()` returns `null`; guard asserts no demo fixture references exist | 2 tests + guard |
+| **Guards themselves failing for the wrong reason** | Comment stripping replaced with line filtering **plus positive controls** | found two real guard bugs this session |
+
+**Recorded gaps (unchanged):** the session payload must fit the keychain (~2,048 bytes); larger sessions
+are refused rather than encrypted-out. The `SessionProvider` port has **only** been exercised by fakes —
+refresh rotation has never run against the real provider.

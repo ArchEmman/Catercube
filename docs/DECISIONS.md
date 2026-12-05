@@ -166,10 +166,28 @@ Append dated decisions. Distinguish owner-confirmed facts from agent recommendat
   network layer yet. The live provider client is unimplemented pending owner prerequisites.
 - **Still required before any real OTP — owner actions, not agent actions:** provider account, TRAI DLT
   header + template (text must match the OTP message **exactly**), and legal/terms + DPA review.
+- **Mobile secure-session foundation built (Session 11), mocks only.** `apps/mobile/src/secure-session.ts`
+  persists **provider-issued** sessions and manages restore / refresh / logout / account switch.
+  - Storage is **`expo-secure-store` only** (`WHEN_UNLOCKED`, namespaced keychain service). No
+    AsyncStorage, no plain preferences, no logging of tokens — enforced by source guards.
+  - **The 2,048-byte keychain limit fails closed:** an oversized session is refused rather than
+    truncated or moved to weaker storage. A ciphertext-overflow store is deliberately **not** wired;
+    that would put ciphertext outside the keychain and needs its own review.
+  - **Refresh rotation stays the provider's.** We call `refresh()` and persist whatever pair it returns;
+    there is no second token system, and no reuse-detection heuristic of ours.
+  - **Every failure clears credentials** — rejected, revoked, offline, empty response, unstorable
+    rotated session, corrupt entry. A session that cannot be refreshed must not linger.
+  - **Logout revokes then clears**, in that order, so a live refresh token is not orphaned on the
+    provider. A failed revoke still clears locally and is reported for retry.
+  - **Fail closed on missing config:** `resolveProviderConfig()` returns `null` for absent values or a
+    non-https URL, and **no code path reaches the demo identities**. A guard test asserts it.
+  - **Mobile env names:** `EXPO_PUBLIC_SUPABASE_URL`, `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY` (public by
+    design). Setup instructions: **`docs/PROVIDER_SETUP_SHEET.md`** (names only, never values).
 - **Consequence until closed:** `apps/mobile` stays on local synthetic fixtures and is **not** presented
-  as connected to the API; sandbox sign-in stays env-gated and fails closed on deployed environments.
-  `productionAuthReady` remains **`false`** — a tested integration with mocks is **not** a production
-  auth flow, and 3 tests fail if it is flipped (verified).
+  as connected to the API — the session foundation exists but no live provider client does. Sandbox auth
+  stays env-gated and fails closed on deployed environments. `productionAuthReady` remains **`false`** —
+  a tested integration with mocks is **not** a production auth flow, and 3 tests fail if it is flipped
+  (verified).
 - **`D-012` closes only when ALL hold:** (1) the chosen approach is implemented and its tests pass
   (expiry, rotation, reuse revocation, disabled account, role change, cross-tenant denial, secure
   storage); (2) **sandbox auth is disabled/removed** for Production verifiably — not merely env-gated;

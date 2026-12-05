@@ -1,5 +1,57 @@
 # CaterCube progress log
 
+## Current snapshot — 2026-12-04 (Session 11 — mobile secure-session foundation)
+
+- **State:** `D-012` **OPEN**. Production auth **unchanged**. No provider credential, no real OTP, no
+  Production change. Payments sandbox-only. HEAD at session start `aad5865`, worktree clean, matches remote.
+
+- **Delivered: `apps/mobile/src/secure-session.ts`** — the mobile secure-session foundation for the
+  Supabase path. It persists provider-issued sessions and manages restore/refresh/logout. It does **not**
+  issue OTPs or mint/rotate tokens: that is the provider's job, and the previous OTP-duplication mistake
+  is not repeated here.
+
+  - **Storage:** `SecureKeyValueStore` port + `createSecureStoreAdapter()` wrapping `expo-secure-store`
+    (`WHEN_UNLOCKED`, namespaced `keychainService`). `expo-secure-store@~58.0.3` installed from the
+    SDK 58 bundled manifest.
+  - **The 2,048-byte trap handled by failing closed:** a session larger than the keychain budget is
+    **refused** (`SessionStorageError: too_large`), never truncated and never moved to a plain store.
+  - **Lifecycle:** `restore()` (active / refresh within skew / expired), `refresh()` (provider rotates,
+    we persist its pair), `signOut()` (**revoke then clear**), `switchAccount()` (subject must match).
+  - **Every failure clears credentials:** rejected, revoked, network error, empty provider response,
+    unstorable rotated session, corrupt entry, missing refresh token.
+  - **`resolveProviderConfig()` fails closed:** missing values or a non-https URL ⇒ `null` ⇒ no session.
+    No path reaches the demo identities.
+
+- **Tests: 28 new mobile tests, mocks only** (in-memory keychain + deterministic fake provider). No
+  native module is imported by the tests and no network call is made.
+
+- **Guards proven by injection, then reverted:**
+  | Injected regression | Result |
+  | --- | --- |
+  | Import AsyncStorage (downgrade storage) | guard failed |
+  | `console.log` the session | guard failed |
+  | Fall back to `DEMO_PRINCIPALS` when config is missing | 2 tests failed |
+
+- **Two guard bugs found in my own tests, worth recording:**
+  1. A `//`-based comment stripper mangled the `https://` inside a URL regex literal and produced
+     phantom matches — replaced with line-based filtering plus a **positive control** assertion so a
+     guard that reads nothing cannot pass.
+  2. `/sessionStorage/i` matched my own `SessionStorageError` class name. Patterns are now
+     word-bounded and case-sensitive.
+  Both were cases of a guard passing/failing for the wrong reason; neither was a product defect.
+
+- **`docs/PROVIDER_SETUP_SHEET.md`** — no-secrets setup sheet derived from the code: the exact variable
+  names each component reads (verified by grepping), where each belongs, the Send SMS Hook requirements,
+  DLT steps, and the ordering that avoids a half-live state. Names and instructions only.
+
+- **Preserved:** `authorizeAction()` and the web `HttpOnly` cookie policy untouched (no diff).
+
+- **Checks:** `npm audit` **0**; `npm run typecheck` **0**; `npm test` **252/252** (core 90, admin 115,
+  mobile **47**); `npm run build` **OK**.
+
+- **Still not built (deliberate):** a real Supabase client in the app; an overflow ciphertext store;
+  any run of refresh rotation against the real provider.
+
 ## Current snapshot — 2026-12-04 (Session 10 — reconciled to the preferred D-012 path)
 
 - **State:** `D-012` **OPEN**. Production auth **unchanged**. No provider credential, no real OTP, no

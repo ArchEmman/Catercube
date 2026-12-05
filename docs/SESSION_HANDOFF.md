@@ -1,6 +1,6 @@
 # CaterCube session handoff
 
-**Updated:** 2026-12-04 (UTC — Implementation Session 10)
+**Updated:** 2026-12-04 (UTC — Implementation Session 11)
 **Current branch:** `arena/93c462e8-catercube` (stay on the active branch named in Arena's system message; commit & push intended changes to `origin <active-branch>` at the end of every session per `AGENTS.md` and `D-010`; do not open/merge a PR unless requested).
 **State:** Monorepo foundation + server-authenticated sandbox vertical slice. Session 3 made the primary client journey reachable end-to-end (client request → vendor → operations → field → supervisor → `CLOSED`, full audit trail). Session 4 added vendor-response tracking with an admin-only escalation queue, and made sandbox sign-in fail closed in production-looking deployments. **Session 5 polished the mobile sandbox identity chooser and fixed a session-hygiene defect.** **Session 6 added the first payment slice: a sandbox-only payment engine (deposit + refund state machine, server-side order/amount/currency binding, idempotent intent creation, duplicate/stale/out-of-order event handling) behind a provider port whose only implementation is a synthetic in-process double, exposed at `GET/POST /api/v1/bookings/[id]/payments`.** **No provider was selected, no credentials exist, no network call is made, and no money can move.** **Session 6b recorded the owner/board product direction as `D-020`** (nationwide India intent, English first, public access; Swiggy as UX inspiration only; intended caterer↔customer contract with one CaterCube checkout; ≥48-hour advance booking; refund if CaterCube fails to deliver a confirmed booking; auditable charge breakdown) and enforced the 48-hour floor in code. **Legal/tax/operational validation, refund amount/timing/exceptions, and coverage/capacity remain unresolved.** **Session 6c amended the payment flow (`D-021`): checkout now precedes capacity review, a paid order is `PENDING REVIEW` and never confirmed, and a customer is refunded if capacity is unavailable or CaterCube cannot fulfil. The sandbox was reviewed against that flow and updated, which surfaced and fixed a real defect where the refund was unreachable while an order was still pending review.** **Session 7 completed the `D-012` production-auth provider assessment (provisional recommendation: Supabase Auth + a DLT-registered Indian SMS provider; runner-up Firebase). `D-012` stays OPEN — nothing selected, activated or deployed; no Production auth change.** India provider/fee/settlement/tax options were researched and recorded for the owner to decide (`docs/PAYMENT_PROVIDER_RESEARCH.md`, `D-019`); `D-005`/`D-006`/`D-007` remain **open**. All work remains synthetic sandbox data: no real users, no approved commercial terms.
 
@@ -21,7 +21,7 @@ screenshot.
 - Run all verification gates from repo root:
   - `npm audit --audit-level=high` (currently `found 0 vulnerabilities`)
   - `npm run typecheck` (currently 0 errors)
-  - `npm test` (currently **215 passing: 90 core + 106 admin + 19 mobile**)
+  - `npm test` (currently **252 passing: 90 core + 115 admin + 47 mobile**)
   - `npm run build`
   - Preview server: `CATERCUBE_SESSION_SECRET='local-preview-sandbox-secret-32bytes-minimum!!' CATERCUBE_ALLOW_SANDBOX_AUTH=true npm run start -w @catercube/admin` (binds `0.0.0.0:3000`). **`CATERCUBE_ALLOW_SANDBOX_AUTH=true` is required for `next start`** — without it (and without `VERCEL_ENV=preview`) sandbox sign-in returns `403 SANDBOX_AUTH_DISABLED`. That refusal is the intended D-012 behaviour, not a bug.
   - Sign in as a client over HTTP: `curl -c /tmp/cj -X POST localhost:3000/api/v1/session -H 'Content-Type: application/json' -d '{"principalId":"demo_client_1"}'`
@@ -44,6 +44,32 @@ after the provider is approved.
 (`VERCEL_ENV === 'preview'`) because they are non-production, but previews are **publicly reachable**.
 Until production auth lands, enable Vercel Deployment Protection on preview URLs so the fixture identity
 chooser is not internet-open. This is a recorded gap, not a defect.
+
+## What Session 11 built — mobile secure-session foundation (mocks only; nothing live)
+
+- **File:** `apps/mobile/src/secure-session.ts` + 28 tests. **SecureStore is the only persistence**
+  (`expo-secure-store@~58.0.3`, `WHEN_UNLOCKED`, namespaced keychain service). No AsyncStorage, no plain
+  preferences, no token logging — each enforced by a source guard with a **positive control** so a guard
+  reading nothing cannot pass.
+- **It does not issue OTPs and does not mint or rotate tokens.** Refresh calls the provider and persists
+  whatever pair it returns. Rotation and reuse detection remain Supabase's.
+- **Fails closed on size:** a session above the keychain budget is **refused**, not truncated or moved to
+  weaker storage. The overflow pattern (AES key in SecureStore + ciphertext elsewhere) is **not wired** —
+  it puts ciphertext outside the keychain and needs its own review.
+- **Every failure clears credentials:** rejected, revoked, offline, empty provider response, unstorable
+  rotated session, corrupt entry.
+- **Logout revokes then clears** (order matters, or a live refresh token is orphaned). Failed revoke still
+  clears and is reported.
+- **Account switch is subject-checked**; a token that cannot be identified is refused.
+- **`resolveProviderConfig()` returns null** on missing values or a non-https URL, and no path reaches the
+  demo identities.
+- **Two of my own test guards were broken and were fixed** — a `//` comment stripper mangled a `https://`
+  regex literal, and `/sessionStorage/i` matched `SessionStorageError`. Both were guards failing for the
+  wrong reason; worth knowing before trusting a source guard.
+- **`docs/PROVIDER_SETUP_SHEET.md`** is the no-secrets setup reference (variable names, placement, hook
+  and DLT requirements, safe ordering). It lists only names — never values.
+
+**Not built:** a live Supabase client in the app; the overflow store; any real run of refresh rotation.
 
 ## What Session 10 corrected — the integration now matches the preferred path (read before building)
 
@@ -258,7 +284,7 @@ Production auth is unchanged.
 - `demo_client_1` has seeded allergies **Peanuts, Tree Nuts**; `demo_client_2` has **Shellfish, Peanuts**. Any request that omits them correctly requires `PREVIOUSLY_DECLARED_ALLERGEN_OMITTED` acknowledgement. Factor that into new tests rather than deleting the assertion.
 - Full loop on a client-created booking was executed over HTTP to `CLOSED` (11 audit events, 5 checkpoints).
 
-## Immediate next actions (Session 10)
+## Immediate next actions (Session 11)
 
 **Ask the owner these first (batched, one message) — they are now the gating questions:**
 - **CA/legal review of the intended contract shape** (`D-020` A3): who is the seller / merchant of
@@ -289,8 +315,11 @@ Production auth is unchanged.
    - **Durable send-throttle storage** — the OTP *send* limiter is our denial-of-wallet guard and is
      currently process-local memory (resets on restart, not multi-instance safe). This is the largest
      correctness gap.
-   - **Mobile token flow**: `expo-secure-store` (AES-256 key there, ciphertext in AsyncStorage) plus the
-     OTP client. Phone OTP needs **no webview/redirect/PKCE**.
+   - **Mobile live client**: implement `SessionProvider` against Supabase and wire it into `App.tsx`.
+     The port and its tests already exist; do not build an OTP issuer or token system. Phone OTP needs
+     **no webview/redirect/PKCE**.
+   - **Decide the session-overflow strategy** — either accept the ~2,048-byte refusal or adopt
+     AES-key-in-SecureStore + ciphertext elsewhere (needs review; ciphertext would leave the keychain).
    - **Wire `resolveRequestPrincipal` into the booking routes** behind a flag, proving the existing
      negative-authz suite passes unchanged with bearer credentials.
    - **Do not** send a real OTP, create provider accounts, or enable Production auth. Those wait on the

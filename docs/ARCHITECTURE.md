@@ -95,6 +95,34 @@ waiting for a typo.
 process memory. They reset on restart and are not shared across instances, which is acceptable for
 development/Preview and unacceptable for production. Durable storage is required before launch.
 
+### Mobile session storage (`apps/mobile/src/secure-session.ts`, Session 11)
+
+The native app holds **provider-issued** sessions. It does not issue OTPs and does not rotate tokens —
+Supabase does both.
+
+```
+sign-in screen --(provider OTP)--> Supabase --session--> SecureSessionManager --> expo-secure-store
+                                                            |  restore / refresh / signOut
+                                                            v
+                                                       SessionProvider (port; fakes in tests)
+```
+
+**Storage rule:** `expo-secure-store` only (`WHEN_UNLOCKED`, namespaced keychain service). No AsyncStorage,
+no plain preferences, no token logging.
+
+**Size rule:** the keychain rejects values around 2,048 bytes, so an oversized session is **refused**
+(`too_large`) rather than truncated or downgraded. The AES-key-in-SecureStore + ciphertext-elsewhere
+pattern is **not** adopted yet: it would place ciphertext outside the keychain and deserves a review of
+its own. Refusing is the safe failure.
+
+**Lifecycle rule:** any refresh failure clears credentials. A session that cannot be refreshed must not
+linger, or the user gets stuck on a screen holding a dead token. Logout **revokes then clears**, so a live
+refresh token is not orphaned on the provider.
+
+**Config rule:** `resolveProviderConfig()` returns `null` for missing values or a non-https URL, and no
+code path reaches the demo identities. Mobile reads only `EXPO_PUBLIC_*`, which are public by design —
+which is why only the publishable key is there.
+
 ### Session cookie policy is now a single testable module
 
 `apps/admin/src/lib/session-cookie.ts` owns the console's cookie options (`httpOnly: true`,
