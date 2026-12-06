@@ -37,9 +37,12 @@ import { SessionStorageError } from './secure-session.ts';
 import {
   fetchWhoAmI,
   fetchBookings,
+  submitBookingAction,
   type ApiClientOptions,
   type WhoAmIResult,
-  type BookingsResult
+  type BookingsResult,
+  type BookingActionOutcome,
+  type BookingActionPayload
 } from './api-client.ts';
 
 export interface SessionShellDeps {
@@ -89,6 +92,15 @@ export interface SessionShell {
    * substitute a token, and `null` means no API is configured for this build.
    */
   fetchBookings(): Promise<BookingsResult | null>;
+  /**
+   * Submit one booking action to `POST /api/v1/bookings/[id]/actions` (Session 17 route).
+   *
+   * Same discipline as the reads: the stored session is read fresh so no caller can substitute a
+   * token, only the access token is sent, and `null` means no API is configured for this build.
+   * The payload comes from the closed client union — there is no way to send a role, actor or
+   * assignment field, and the server remains the only authorization authority.
+   */
+  submitBookingAction(bookingId: string, payload: BookingActionPayload): Promise<BookingActionOutcome | null>;
 }
 
 export function createSessionShell(deps: SessionShellDeps): SessionShell {
@@ -199,6 +211,16 @@ export function createSessionShell(deps: SessionShellDeps): SessionShell {
         return { kind: 'unauthorized', code: 'NO_SESSION' };
       }
       return fetchBookings(session, deps.api);
+    },
+
+    async submitBookingAction(bookingId, payload): Promise<BookingActionOutcome | null> {
+      if (!deps.api) return null;
+
+      const session = await manager.load();
+      if (!session) {
+        return { kind: 'unauthorized', code: 'NO_SESSION' };
+      }
+      return submitBookingAction(session, bookingId, payload, deps.api);
     }
   };
 }

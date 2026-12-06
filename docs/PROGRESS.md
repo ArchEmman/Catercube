@@ -1,5 +1,88 @@
 # CaterCube progress log
 
+## Current snapshot — 2026-12-06 (Session 21 — the mobile write interaction: guided action on the bearer actions route)
+
+- **State:** `D-012` **OPEN**. Production auth **unchanged**. No provider credential, no real OTP,
+  no Production deploy, no live charge. `productionAuthReady` still **`false`**. HEAD at session
+  start `7766fc4` (Session 20), worktree clean, matches remote.
+
+- **Classification: authenticated mobile write interaction** — the first mobile write. The full UI
+  playbook set applied (design-system-and-frontend, responsive-and-accessible-ui,
+  interaction-and-motion, components-and-shadcn-workflow, visual-review-and-anti-slop) plus
+  security-and-privacy and product-and-session-workflow; acceptance checks written into the module
+  headers before implementation. **Not applicable, briefly:** the web/shadcn component workflow
+  (React Native primitives and the existing token module are reused; no shadcn component is
+  introduced), and there is no motion step beyond the existing ActivityIndicator pattern.
+
+- **Delivered: one guided write affordance on the mobile bookings screen, wired to the existing
+  Session-17 bearer route.**
+  - **API client (`submitBookingAction`)** — sends **only** the access token plus
+    `accept`/`content-type`; the refresh token is unreachable from the write path (type + test
+    enforced). The payload union is closed to three existing server commands
+    (`acknowledge_vendor_allergy`, `transition_status` → `VENDOR_ACCEPTED`,
+    `confirm_field_safety_brief`) — no `assign_operations`, no payment command, no cancellation, no
+    identity/tenant/actor/assignment fields. Outcomes are a closed set with **`ambiguous`** distinct
+    from a read failure: a transport drop on a write means the result is unknown.
+  - **Flow logic (`booking-action-flow.ts`)** — guidance derives one candidate action per booking
+    from the **server-resolved role** (`/me`) and the **server-projected** list: vendor
+    un-acked `REQUESTED` → ack; vendor acked `REQUESTED` → record accept; field worker in an active
+    stage → confirm; everything else → no affordance. `writeFlowOutcome()` phrases every banner
+    around the **refetched** server status (success with a failed refresh says the status could not
+    be loaded; denials show the server text verbatim; ambiguous says "may or may not have gone
+    through" and points at the refreshed status); no copy implies confirmation, capacity or
+    delivery.
+  - **Screen (`AssignedBookings`)** — one button per candidate booking with
+    `accessibilityRole="button"`, a booking-naming `accessibilityLabel`, `accessibilityState`
+    (disabled/busy), the 44 px `touchTargetMin`, purpose caption, tone-styled outcome banner with
+    `accessibilityLiveRegion="polite"` (`alert` role for denials), and an in-flight busy row.
+    **Single-flight:** `actionInFlight` disables every write affordance until the outcome AND the
+    post-outcome refetch complete — the acknowledgement has no server-side duplicate guard, so an
+    accidental repeat is impossible from this surface. No auto-retry anywhere.
+  - **App wiring** — write → refetch → banner; `unauthorized` switches to the existing session-ended
+    surface (no cookie/demo fallback); write state resets on sign-out/sign-in; the demo surface and
+    the unassigned screen are untouched (source-guarded).
+  - **Additive client field:** `BookingListItem.vendorAllergyAckedAtIso` carried from the projection's
+    `safetyBrief.vendorAcknowledgedAt` (present → value, absent → null) — used only for guidance;
+    the existing strict-shape tests were updated for it and still prove nothing else is added,
+    defaulted or reordered.
+
+- **Tests (28 new, mocks only):** request hygiene (one POST, closed header set, exact payload,
+  booking id URL-encoded, refresh token nowhere, no retry loop); every outcome kind mapped
+  (200-with/without-usable-booking, 403 Denied/UNASSIGNED, 422, 400, 404, 401, 503/5xx, transport →
+  ambiguous); **invalid bearer → unauthorized after exactly one request** with no cookie/demo
+  fallback; guidance matrix (incl. every non-candidate role/status → no affordance; the payload
+  union cannot express forbidden commands — source guard); flow copy table (refresh-first, no
+  optimistic claims, denials verbatim, ambiguous honesty, retry only where it can change the
+  answer); shell reads the session fresh (spied `load`); single-flight button state; demo/provider
+  separation guards.
+
+- **Render evidence (RN-web DOM, 18 assertions):** exactly one write affordance for the guided
+  vendor state (+ Sign out); none for client/other roles; booking-naming labels; enabled when idle,
+  `aria-disabled` + busy text when in flight; denial as `role="alert"` with the server text
+  verbatim; success copy names the refreshed status; polite live regions; fixture labelling intact.
+  **Requires native-device verification (honest limits):** real TalkBack/VoiceOver behavior, actual
+  touch-target ergonomics on hardware, keyboard focus order, and visual layout on device sizes —
+  the DOM evidence proves structure, roles, labels and states, not pixels or screen readers.
+
+- **Live HTTP evidence (real route, ES256):** the exact mobile loop — GET shows unacked `REQUESTED`
+  → POST ack (200, `vendorAcknowledgedAt` set) → GET refetch shows the ack → guidance would offer
+  accept → POST accept (200, `VENDOR_ACCEPTED`) → GET refetch confirms; a transition on an
+  unrelated booking surfaced the 422 invalid-transition text live. (S17's live matrix already covers
+  401/403/404/no-fallback on this route.)
+
+- **Verification:** audit 0; typecheck clean; `npm test` → **682 passing (90 core + 307 admin +
+  257→285 mobile)**; build OK; RN-web rendercheck 18/18.
+
+- **Remaining gaps (honest list):**
+  - **Cookie-only (no bearer recognition):** `POST /api/v1/bookings/[id]/payments` (charges — the
+    next candidate for a client bearer, with owner sign-off), `/api/v1/sandbox/reset` (admin),
+    `/api/v1/vendors/[id]/verify` (admin), `/api/v1/session`, `/api/v1/auth/otp`.
+  - **Bearer-recognized, access-denied (fail-closed):** `GET /api/v1/escalations` (needs the D-012
+    staff/admin directory prerequisite).
+  - Re-acknowledgement still has no server-side duplicate guard (pinned) — the UI's single-flight
+    and guidance mitigate, but the server-side decision is still open. Native-device verification
+    of the new affordance is outstanding (see render-evidence limits).
+
 ## Current snapshot — 2026-12-06 (Session 20 — escalations investigated: fail-closed, no bearer access)
 
 - **State:** `D-012` **OPEN**. Production auth **unchanged**. No provider credential, no real OTP,

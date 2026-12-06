@@ -486,3 +486,26 @@ elevating staff roles would widen authorization). **Prerequisite for safe bearer
 server-side, production-gated directory that legitimately maps staff/admin subjects to the admin
 principal with owner-approved role assignment (D-012), plus an owner decision on which staff roles
 may read the cross-tenant queue. The route already admits such a mapping with no further change.
+
+## Session 21 — the mobile write interaction (reviewed; fixtures only)
+
+The new surface is **a write affordance on an untrusted device**. The dangerous failures: a write
+forging identity or scope (client-supplied role/actor/assignment), the refresh token leaving the
+device, a refused bearer degrading to a fallback, accidental duplicate writes (the acknowledgement
+still has no server-side duplicate guard), a UI claiming success the server did not grant, and the
+client inventing a transition.
+
+| Threat | Control | Evidence |
+| --- | --- | --- |
+| Client-supplied identity/scope in a write | The payload union is closed to three existing commands with no identity fields — `assign_operations`, payment commands, cancellation and any `toStatus` beyond `VENDOR_ACCEPTED` are inexpressible (source guard) | unit guard over the type union; server re-authorizes anyway (S17 tests) |
+| Refresh token leaves the device | The write path reads the access token through `bearerHeader` only; the refresh token is unreachable from the request | request-hygiene tests assert the header set and scan the whole outgoing message; existing source guard `/.refreshToken/` still passes |
+| Refused bearer falls back to cookies/demo identities | The client has no cookie jar and no demo path; 401 → `unauthorized` after exactly one request | invalid-bearer test: one call, no cookie header, no demo endpoint, no retry |
+| Accidental duplicate acknowledgement | Single-flight: every write affordance disabled while a write or refresh is in flight; no auto-retry anywhere (source guard over the client) | `actionButtonState` table test; retry-loop source guard; **the server-side duplicate guard is still an open decision (D-pinned)** |
+| UI claims success/capacity the server did not grant | Refresh-after-every-outcome; success copy names the refetched status; success-with-failed-refresh is a warning that claims nothing; ambiguous says "may or may not have gone through" | flow-copy table tests; a copy guard asserts no branch claims confirmation/capacity/delivery |
+| Client invents a transition or a booking state | Guidance derives from the server-resolved role (`/me`) and the server-projected list only; every non-candidate role/status offers no affordance | guidance-matrix tests incl. client/supervisor/admin → none; live loop proof |
+| Stale guidance sends a now-invalid action | The server's own denial text is shown verbatim (403 `Denied: …`, 422 invariant text) | mapping tests + live 422 |
+| Accessibility regression on the new control | RN-web DOM assertions: `role="button"`, booking-naming labels, `aria-disabled`/busy, `role="alert"` on denials, polite live regions | 18/18 rendercheck; **TalkBack/VoiceOver and on-device touch ergonomics remain unverified** |
+
+**Known-unverified in this surface:** native device behavior (screen readers, hardware touch
+targets, on-device layout); the server-side duplicate-acknowledgement guard (open decision); the
+demo surface was not modified (source-guarded) and remains a separate branch.

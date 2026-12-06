@@ -18,11 +18,12 @@ synthetic, and **only the access token ever sent** (the refresh token is unreach
 source-guarded). Accessibility is asserted on rendered DOM (`.rendercheck/render-bookings.mjs`).
 **The real-provider flag is `false`**, no Supabase project has ever been contacted, and the directory
 holds fixtures only. **`D-012` remains OPEN**: all three booking routes (list / actions / create+
-preview) and the payments READ now accept bearer credentials; escalations was investigated and kept
-**fail-closed** (admin-only, no legitimate bearer admin mapping — prerequisite recorded), the
-payment POST (charge execution) and the other admin-only routes are still cookie-only, there is no
-mobile create or write UI by design, no live provider traffic, no credential, no real OTP, no
-Production auth change. Payments stay sandbox-only.
+preview) and the payments READ accept bearer credentials, and the mobile app now has its first
+write affordance (S21: one guided action per booking, refresh-first, single-flight); escalations
+was investigated and kept **fail-closed** (admin-only, no legitimate bearer admin mapping —
+prerequisite recorded), the payment POST (charge execution) and the other admin-only routes are
+still cookie-only, there is no mobile create UI by design, no live provider traffic, no credential,
+no real OTP, no Production auth change. Payments stay sandbox-only.
 
 **Six facts that must not be re-learned:**
 1. **Never mint, store or compare an OTP code.** Supabase does that. A source-level test fails if
@@ -51,8 +52,9 @@ Production auth change. Payments stay sandbox-only.
    → 401, store untouched) and mutation checks before shipping.
 
 **Known gaps:** no Supabase project has ever been contacted (flag off); **every booking route and the
-payments read accept bearer credentials, escalations is bearer-recognized but fail-closed (no
-legitimate admin mapping), and the payment POST plus the other admin routes remain cookie-only**
+payments read accept bearer credentials, the mobile write affordance exists but is not yet verified
+on a native device, escalations is bearer-recognized but fail-closed (no legitimate admin mapping),
+and the payment POST plus the other admin routes remain cookie-only**
 (`POST /api/v1/bookings/[id]/payments`, `/api/v1/vendors/[id]/verify`, `/api/v1/sandbox/reset`,
 `/api/v1/session`, `/api/v1/auth/otp`); re-acknowledgement has no duplicate guard (pinned; dedup is
 a semantics change needing a decision); there is no mobile create/write UI by design; the directory is
@@ -84,11 +86,13 @@ The provider path is **already approved**. The order for new work is:
    bookings screen~~ — **done (S16)**. ~~Bearer on the booking-write route~~ — **done (S17)**.
    ~~Bearer on booking create/preview~~ — **done (S18)**. ~~Bearer on the payments read~~ — **done
    (S19)**. ~~Investigate escalations~~ — **done (S20): fail-closed, no bearer access, prerequisite
-   recorded**. Still flag-off and mock-only. Remaining unblocked work: investigate `/api/v1/vendors/[id]/verify` and
-   `/api/v1/sandbox/reset` (also admin-only — expect the same fail-closed outcome), then —
-   deliberately last, with owner sign-off — the payment POST (charge execution), each keeping the
-   never-fall-through rule + mutation checks; booking detail/action UI on mobile; decide the
-   session-overflow strategy; move the send-spend limiter to durable storage.
+   recorded**. ~~Mobile write interaction~~ — **done (S21): one guided affordance on the actions
+   route; native-device verification still outstanding**. Still flag-off and mock-only. Remaining
+   unblocked work: investigate `/api/v1/vendors/[id]/verify` and `/api/v1/sandbox/reset` (also
+   admin-only — expect the same fail-closed outcome), then — deliberately last, with owner sign-off
+   — the payment POST (charge execution), each keeping the never-fall-through rule + mutation
+   checks; native-device pass for the mobile write affordance; decide the session-overflow strategy;
+   move the send-spend limiter to durable storage.
 1. **Phase 0** — confirm token lifetimes and who owns DLT registration.
 2. **Phase 1** — the `CredentialVerifier` port exists and `/api/v1/auth/me` proves the pattern; **wire
    it into the booking routes** so `resolveRequestPrincipal()` (bearer + cookie) is the single entry

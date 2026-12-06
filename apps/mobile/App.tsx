@@ -49,7 +49,16 @@ import {
   AssignedBookings
 } from './src/signin-screens';
 import { createMobileAuthRuntime, type MobileAuthRuntime } from './src/signin-runtime';
-import type { BookingsResult, WhoAmIResult } from './src/api-client';
+import type {
+  BookingActionOutcome,
+  BookingActionPayload,
+  BookingsResult,
+  WhoAmIResult
+} from './src/api-client';
+import {
+  writeFlowOutcome,
+  type OutcomeTone
+} from './src/booking-action-flow';
 import { createSupabaseClientFactory } from './src/supabase-client-factory';
 
 // Mobile app targets Client, Vendor, Field Crew, and Supervisor roles.
@@ -116,6 +125,20 @@ export default function App() {
    */
   const [apiBookings, setApiBookings] = useState<BookingsResult | null>(null);
   const [bookingsLoading, setBookingsLoading] = useState<boolean>(false);
+  /**
+   * Session 21 — the guided write to `POST /api/v1/bookings/[id]/actions`.
+   *
+   * Single-flight: `actionInFlight` disables every write affordance until the outcome AND the
+   * post-outcome refresh have completed — the acknowledgement has no server-side duplicate guard,
+   * so an accidental repeat must be impossible from this surface. There is no auto-retry anywhere.
+   * The banner is set only after the refresh, and is phrased around what the server now says.
+   */
+  const [actionInFlight, setActionInFlight] = useState<boolean>(false);
+  const [actionOutcome, setActionOutcome] = useState<{
+    bookingId: string;
+    tone: OutcomeTone;
+    message: string;
+  } | null>(null);
   const phaseRef = useRef<SessionPhase>(sessionPhase);
   phaseRef.current = sessionPhase;
 
@@ -193,6 +216,62 @@ export default function App() {
     }
   }, [auth.shell]);
 
+  /**
+   * Submit one guided booking action.
+   *
+   * Sequence for EVERY outcome: write → refetch the list from the server → only then set the
+   * banner. Nothing optimistic is ever claimed: a success is phrased around the refreshed status
+   * the server returned, an ambiguous failure says the result is unknown and shows the refreshed
+   * state, and a denial shows the server's own text. `unauthorized` switches the screen to the
+   * existing session-ended surface (the same answer the reads produce) — there is no fallback to
+   * cookies or demo identities anywhere on this path.
+   */
+  const submitAction = useCallback(
+    async (bookingId: string, payload: BookingActionPayload) => {
+      const shell = auth.shell;
+      if (!shell || actionInFlight) return;
+      setActionInFlight(true);
+      setActionOutcome(null);
+      try {
+        const outcome: BookingActionOutcome | null = await shell.submitBookingAction(bookingId, payload);
+        if (!outcome) {
+          setActionOutcome({
+            bookingId,
+            tone: 'error',
+            message: 'The CaterCube API is not configured on this build.'
+          });
+          return;
+        }
+
+        // Refresh state after every outcome — the source of truth for what is (or is not) recorded.
+        let refreshedStatus: string | null = null;
+        let refreshFailed = false;
+        if (outcome.kind === 'unauthorized') {
+          // The credential was refused and nothing was written. Mirror the read path's handling:
+          // the bookings result becomes `unauthorized`, which renders the session-ended surface.
+          setApiBookings({ kind: 'unauthorized', code: outcome.code });
+        } else {
+          try {
+            const refreshed = await shell.fetchBookings();
+            setApiBookings(refreshed);
+            refreshedStatus =
+              refreshed?.kind === 'loaded'
+                ? (refreshed.bookings.find((b) => b.id === bookingId)?.status ?? null)
+                : null;
+            if (refreshed === null || refreshed.kind === 'unavailable') refreshFailed = true;
+          } catch {
+            refreshFailed = true;
+          }
+          const flow = writeFlowOutcome(outcome, refreshedStatus, refreshFailed);
+          setActionOutcome({ bookingId, tone: flow.tone, message: flow.message });
+        }
+      } finally {
+        setActionInFlight(false);
+      }
+    },
+    [actionInFlight, auth.shell]
+  );
+
   const assigned = whoAmI?.kind === 'assigned' ? whoAmI : null;
   useEffect(() => {
     if (!assigned) return;
@@ -215,6 +294,8 @@ export default function App() {
       if (result.signedIn && result.subject) {
         setWhoAmI(null);
         setApiBookings(null);
+        setActionInFlight(false);
+        setActionOutcome(null);
         setSessionPhase({
           kind: 'signed_in',
           subject: result.subject,
@@ -285,6 +366,8 @@ export default function App() {
     setApiBookings(null);
     setBookingsLoading(false);
     setResolving(false);
+    setActionInFlight(false);
+    setActionOutcome(null);
     setGuestCount(60);
   }
 
@@ -369,14 +452,20 @@ export default function App() {
           ) : sessionPhase.kind === 'signed_in' && whoAmI?.kind === 'assigned' ? (
             /*
              * The server assigned this session a principal: show the bookings it returned for that
-             * principal and nothing else. There is no path from here to the demo chooser, and no
-             * write control — writes remain cookie-only web features.
+             * principal and nothing else. There is no path from here to the demo chooser. The one
+             * write affordance (Session 21) goes to the bearer-protected actions route with the
+             * server as the only authority; the demo surface below remains a separate branch.
              */
             <AssignedBookings
               subject={sessionPhase.subject}
               principalName={whoAmI.principal.name}
+              role={whoAmI.principal.role}
               loading={bookingsLoading}
+              refreshing={bookingsLoading || actionInFlight}
               result={apiBookings}
+              actionInFlight={actionInFlight}
+              actionOutcome={actionOutcome}
+              onSubmitAction={(bookingId, payload) => void submitAction(bookingId, payload)}
               onRetry={() => void loadBookings()}
               onSignOut={signOut}
             />

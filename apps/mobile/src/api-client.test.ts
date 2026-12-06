@@ -364,7 +364,8 @@ describe('role-scoped results are the server\'s answer, passed through unchanged
       status: 'REQUESTED',
       guestCount: 120,
       eventDateIso: '2026-12-19T10:00:00.000Z',
-      venueSummary: 'Sushant Lok, Sector 43'
+      venueSummary: 'Sushant Lok, Sector 43',
+      vendorAllergyAckedAtIso: null
     });
     assert.equal(result.fixtureDirectory, true);
   });
@@ -387,7 +388,7 @@ describe('role-scoped results are the server\'s answer, passed through unchanged
     assert.equal(result.bookings.length, 2);
   });
 
-  it('never adds, defaults or reorders a field the server sent', () => {
+  it('never adds, defaults or reorders a field the server sent (the ack timestamp is the one deliberate guidance field)', () => {
     const result = interpretBookings({
       bookings: [
         {
@@ -407,8 +408,11 @@ describe('role-scoped results are the server\'s answer, passed through unchanged
       'guestCount',
       'id',
       'status',
+      'vendorAllergyAckedAtIso',
       'venueSummary'
     ]);
+    assert.equal(result.bookings[0]!.vendorAllergyAckedAtIso, null,
+      'a booking without a safety brief gets null, never a guessed value');
   });
 
   it('drops a malformed item instead of defaulting it into existence', () => {
@@ -536,15 +540,19 @@ describe('the bookings client has no synthesis, no fallback, no token leakage', 
     assert.doesNotMatch(code, /console\./);
   });
 
-  it('every BookingsResult producer is in the closed outcome set', async () => {
+  it('every outcome producer is in one of the two closed outcome sets', async () => {
     const code = await readSource('api-client.ts');
-    // No other `kind:` may appear for BookingsResult beyond the five documented outcomes.
+    // No other `kind:` may appear beyond the documented read outcomes and the Session-21 write
+    // outcomes (BookingActionOutcome): one closed set per route family, nothing open-ended.
     const kinds = [...code.matchAll(/kind:\s*'([a-z_]+)'/g)].map((m) => m[1]);
+    const allowed = new Set([
+      // BookingsResult / WhoAmIResult (reads)
+      'assigned', 'unassigned', 'unauthorized', 'unavailable', 'refused', 'loaded', 'unauthenticated',
+      // BookingActionOutcome (writes)
+      'succeeded', 'forbidden', 'invalidTransition', 'rejected', 'notFound', 'ambiguous'
+    ]);
     for (const k of kinds) {
-      assert.ok(
-        ['assigned', 'unassigned', 'unauthorized', 'unavailable', 'refused', 'loaded', 'unauthenticated'].includes(k!),
-        `unexpected outcome kind: ${k}`
-      );
+      assert.ok(allowed.has(k!), `unexpected outcome kind: ${k}`);
     }
   });
 });

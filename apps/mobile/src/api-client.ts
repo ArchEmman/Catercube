@@ -59,7 +59,7 @@ export interface ApiClientOptions {
 /** Minimal `fetch` shape, so a test double does not need the whole DOM type. */
 export type FetchLike = (
   url: string,
-  init: { method: string; headers: Record<string, string>; signal?: AbortSignal }
+  init: { method: string; headers: Record<string, string>; body?: string; signal?: AbortSignal }
 ) => Promise<{
   ok: boolean;
   status: number;
@@ -264,6 +264,13 @@ export interface BookingListItem {
   guestCount: number;
   eventDateIso: string;
   venueSummary: string;
+  /**
+   * Session 21: present in the server projection (`safetyBrief.vendorAcknowledgedAt`) and used ONLY
+   * to guide which existing action the UI offers next (ack before accept). `null` means the server
+   * did not include it — the client never guesses a value, and the server remains the authority on
+   * whether an action is valid.
+   */
+  vendorAllergyAckedAtIso: string | null;
 }
 
 /** What the server said about this caller's bookings. */
@@ -394,12 +401,16 @@ export function interpretBookings(body: unknown): BookingsResult {
       typeof b.eventDateIso === 'string' && b.eventDateIso &&
       typeof b.venueSummary === 'string'
     ) {
+      const safetyBrief = (b.safetyBrief ?? {}) as Record<string, unknown>;
       bookings.push({
         id: b.id,
         status: b.status,
         guestCount: b.guestCount,
         eventDateIso: b.eventDateIso,
-        venueSummary: b.venueSummary
+        venueSummary: b.venueSummary,
+        vendorAllergyAckedAtIso: typeof safetyBrief.vendorAcknowledgedAt === 'string'
+          ? safetyBrief.vendorAcknowledgedAt
+          : null
       });
     }
   }
@@ -430,6 +441,222 @@ export function bookingsCopy(result: BookingsResult): string {
       );
     case 'unauthorized':
       return 'Your session is no longer valid. Sign in again to continue.';
+    case 'unavailable':
+      return result.message;
+  }
+}
+
+// ================================================================================================
+// Booking actions — POST /api/v1/bookings/[id]/actions (the Session-17 bearer-protected write route)
+// ================================================================================================
+
+/**
+ * The only payloads this client sends. Each mirrors one existing server command (the schema in
+ * `booking-commands.ts`); there is deliberately no way to express `assign_operations`, a payment
+ * command, a role, an actor id, a tenant or an assignment from here — the server resolves all of
+ * those from the bearer token and refuses anything else.
+ */
+export type BookingActionPayload =
+  | { command: 'acknowledge_vendor_allergy' }
+  | { command: 'transition_status'; toStatus: 'VENDOR_ACCEPTED' }
+  | { command: 'confirm_field_safety_brief' };
+
+/** The post-write booking view the server projected for this principal. */
+export interface BookingActionView {
+  id: string;
+  status: string;
+  /** Present when the executed action was (or already was) the vendor allergy acknowledgement. */
+  vendorAllergyAckedAtIso: string | null;
+}
+
+/**
+ * What the server said about one write attempt.
+ *
+ * The set is closed so the UI cannot invent a state. `'ambiguous'` deserves its own kind: a
+ * transport failure on a **write** means the server may or may not have applied the action — that
+ * is a different situation from a read's retryable failure, and the UI must refresh the server
+ * state and show a clear outcome before offering another attempt. The client never auto-retries a
+ * write.
+ */
+export type BookingActionOutcome =
+  /** 200 with the server's projected booking. The caller must still refetch before claiming anything. */
+  | { kind: 'succeeded'; booking: BookingActionView }
+  /** 403 `Denied: …` — the server's role/assignment/lifecycle denial, text verbatim. */
+  | { kind: 'forbidden'; message: string }
+  /** 403 `UNASSIGNED` — the token verified but the subject is unknown, unmapped or suspended. */
+  | { kind: 'unassigned' }
+  /** 422 — the server's transition/safety invariant rejection, text verbatim. */
+  | { kind: 'invalidTransition'; message: string }
+  /** 400 — the server could not understand the command (a client bug, not a retry situation). */
+  | { kind: 'rejected'; message: string }
+  /** 404 — masked: the booking does not exist or is not visible to this caller. */
+  | { kind: 'notFound'; message: string }
+  /** 401 — the credential was refused. No fallback: the app must return to sign-in. */
+  | { kind: 'unauthorized'; code: string }
+  /** The request never got a response. The write MAY have been applied. Refresh before retrying. */
+  | { kind: 'ambiguous'; message: string }
+  /** The deployment answered but could not serve the write, or answered unusably. */
+  | { kind: 'unavailable'; retryable: boolean; code: string; message: string };
+
+/**
+ * Submit one booking action.
+ *
+ * Same discipline as every other call in this file: **only** the access token goes out (`bearerHeader`
+ * reads it from the stored session; the refresh token is unreachable here), there is no cookie and
+ * no demo-identity fallback, and a refused credential is refused — the caller decides what to show.
+ */
+export async function submitBookingAction(
+  session: StoredSession,
+  bookingId: string,
+  payload: BookingActionPayload,
+  options: ApiClientOptions
+): Promise<BookingActionOutcome> {
+  const fetchImpl: FetchLike = options.fetchImpl ?? (fetch as unknown as FetchLike);
+  const controller = typeof AbortController === 'function' ? new AbortController() : null;
+  const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
+  const timer = controller ? setTimeout(() => controller.abort(), timeoutMs) : null;
+
+  let response: Awaited<ReturnType<FetchLike>>;
+  try {
+    response = await fetchImpl(joinUrl(options.baseUrl, `/api/v1/bookings/${encodeURIComponent(bookingId)}/actions`), {
+      method: 'POST',
+      headers: {
+        authorization: bearerHeader(session),
+        accept: 'application/json',
+        'content-type': 'application/json'
+      },
+      body: JSON.stringify(payload),
+      ...(controller ? { signal: controller.signal } : {})
+    });
+  } catch {
+    // No status, nothing verified — but this is a WRITE: the server may have applied it. Ambiguous
+    // is deliberately not retryable-by-the-client; the flow refreshes state and asks the user.
+    return {
+      kind: 'ambiguous',
+      message: 'The network dropped before CaterCube could confirm the result.'
+    };
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+
+  if (response.status === 401) {
+    return { kind: 'unauthorized', code: 'INVALID_TOKEN' };
+  }
+
+  let body: unknown = null;
+  try {
+    body = await response.json();
+  } catch {
+    body = null; // handled per-status below; a bodyless 200 is malformed, a bodyless 4xx uses copy
+  }
+
+  if (response.status === 400) {
+    return { kind: 'rejected', message: errorText(body, 'CaterCube could not process that command.') };
+  }
+  if (response.status === 403) {
+    const record = (typeof body === 'object' && body !== null ? body : {}) as Record<string, unknown>;
+    if (record.code === 'UNASSIGNED') {
+      return { kind: 'unassigned' };
+    }
+    return { kind: 'forbidden', message: errorText(record, 'CaterCube denied that action.') };
+  }
+  if (response.status === 404) {
+    return { kind: 'notFound', message: errorText(body, 'That booking could not be found.') };
+  }
+  if (response.status === 422) {
+    return { kind: 'invalidTransition', message: errorText(body, 'CaterCube could not apply that change.') };
+  }
+  if (response.status === 503) {
+    return {
+      kind: 'unavailable',
+      retryable: true,
+      code: 'AUTH_NOT_CONFIGURED',
+      message: 'Sign-in is not available on this deployment yet. Please try again later.'
+    };
+  }
+  if (!response.ok) {
+    return {
+      kind: 'unavailable',
+      retryable: response.status >= 500,
+      code: `HTTP_${response.status}`,
+      message: 'CaterCube could not answer that request. Please try again.'
+    };
+  }
+
+  return interpretBookingAction(body);
+}
+
+/** The server's `error` text when it sent one; never a synthesized denial reason. */
+function errorText(body: unknown, fallback: string): string {
+  if (typeof body === 'object' && body !== null) {
+    const error = (body as Record<string, unknown>).error;
+    if (typeof error === 'string' && error.trim()) return error;
+  }
+  return fallback;
+}
+
+/**
+ * Interpret a 200 action body. Strict like the readers: a 200 without a booking the client can
+ * render is `unavailable`, never a success — "the server said 200 but sent nothing usable" must
+ * not become "your action is recorded".
+ */
+export function interpretBookingAction(body: unknown): BookingActionOutcome {
+  if (typeof body !== 'object' || body === null) {
+    return unavailableAction();
+  }
+  const record = body as Record<string, unknown>;
+  const booking = record.booking;
+  if (typeof booking !== 'object' || booking === null) {
+    return unavailableAction();
+  }
+  const b = booking as Record<string, unknown>;
+  if (typeof b.id !== 'string' || !b.id || typeof b.status !== 'string' || !b.status) {
+    return unavailableAction();
+  }
+  const safetyBrief = (b.safetyBrief ?? {}) as Record<string, unknown>;
+  return {
+    kind: 'succeeded',
+    booking: {
+      id: b.id,
+      status: b.status,
+      vendorAllergyAckedAtIso: typeof safetyBrief.vendorAcknowledgedAt === 'string'
+        ? safetyBrief.vendorAcknowledgedAt
+        : null
+    }
+  };
+}
+
+function unavailableAction(): BookingActionOutcome {
+  return {
+    kind: 'unavailable',
+    retryable: true,
+    code: 'MALFORMED_RESPONSE',
+    message: 'CaterCube returned an unexpected response. Please try again.'
+  };
+}
+
+/** Copy for one write outcome — the server's own words where it gave any, honest ones where not. */
+export function bookingActionCopy(result: BookingActionOutcome): string {
+  switch (result.kind) {
+    case 'succeeded':
+      return 'The server recorded that action.';
+    case 'forbidden':
+    case 'invalidTransition':
+    case 'rejected':
+    case 'notFound':
+      return result.message;
+    case 'unassigned':
+      return (
+        'Your account is not yet enrolled for any events. CaterCube staff resolve access on the ' +
+        'server; there is nothing to do on this device until that is set up.'
+      );
+    case 'unauthorized':
+      return 'Your session is no longer valid. Sign in again to continue.';
+    case 'ambiguous':
+      return (
+        'The network dropped before CaterCube could confirm the result. The request may or may not ' +
+        'have gone through — check the current status below before trying again.'
+      );
     case 'unavailable':
       return result.message;
   }

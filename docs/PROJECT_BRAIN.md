@@ -142,6 +142,14 @@ Still open: **service coverage matrix and capacity limits (`D-005`)**, city roll
   untouched `booking:read` projection, denials expose no payment data, and no token can elevate to
   admin (the directory maps no admin subject). The payment POST — the only place a charge can be
   initiated — stays cookie-only by deliberate sequencing: reads first, charge execution last.
+- **Session 21 gave the phone its first write.** The mobile bookings screen offers exactly one
+  guided action per booking — derived from the server-resolved role and the server-projected list,
+  never from token claims — and sends it to the Session-17 route with the access token only. The
+  client cannot express an assignment, a payment, or an identity field; after every outcome it
+  refetches and speaks only in terms of the refreshed status; a dropped network on a write is an
+  explicit "may or may not have gone through" state, not a retry loop; and the acknowledgement's
+  missing server-side duplicate guard is mitigated by single-flight UI until a server decision
+  lands.
 - **Session 20 investigated the escalations route and kept it fail-closed.** The queue is admin-only
   cross-tenant aggregation and the directory maps no admin subject, so no bearer access was granted
   — the route now *recognizes* bearers through the shared seam (a failed bearer can never fall back

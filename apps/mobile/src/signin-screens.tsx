@@ -22,8 +22,14 @@ import {
   bookingsCopy,
   whoAmICopy,
   type BookingsResult,
+  type BookingActionPayload,
   type WhoAmIResult
 } from './api-client.ts';
+import {
+  actionButtonState,
+  candidateBookingAction,
+  type OutcomeTone
+} from './booking-action-flow.ts';
 
 /**
  * Sign-in surfaces for the native app.
@@ -398,24 +404,51 @@ function InlineError({ code, text }: { code?: ProviderErrorCode; text?: string }
  * Everything rendered here came from `GET /api/v1/bookings` — the Session-15 bearer-protected read
  * route. The client neither widens nor synthesizes the list: an empty array is the honest empty
  * state, an unassigned caller gets a no-data screen, and fixture-served data is labelled as
- * synthetic. There are no write controls here: writes remain cookie-only web features, so this
- * surface is read-only by construction.
+ * synthetic.
+ *
+ * ## Session 21 — the one guided write affordance
+ *
+ * Each booking card may show **one** action button, derived by `candidateBookingAction()` from the
+ * server-resolved role and the server-projected booking. The button sends the existing server
+ * command to the Session-17 bearer route; the server's `authorizeAction()` and transition
+ * invariants remain the only authority — a stale list can produce a candidate the server denies,
+ * and the server's own text is then shown verbatim. There is no optimistic state change: after any
+ * outcome the app refetches the list and the banner is phrased around what the server now says.
+ * Writes are single-flight (`actionInFlight` disables every write affordance) — the acknowledgement
+ * has no server-side duplicate guard, so an accidental repeat must be impossible here. No
+ * auto-retry: a retry affordance appears only after a refresh, and only for outcomes where a retry
+ * can change the answer.
  */
 export function AssignedBookings({
   subject,
   principalName,
+  role,
   loading,
+  refreshing,
   result,
+  actionInFlight,
+  actionOutcome,
+  onSubmitAction,
   onRetry,
   onSignOut
 }: {
   subject: string;
   /** The server-resolved principal's display name, from the /me answer (never the token). */
   principalName: string;
+  /** The server-resolved role (from the /me answer) — the only input to action guidance. */
+  role: string;
   /** True while the bookings request is in flight. */
   loading: boolean;
+  /** True while a post-action refresh is in flight (every write affordance is disabled). */
+  refreshing: boolean;
   /** What GET /api/v1/bookings said, or null before the first answer. */
   result: BookingsResult | null;
+  /** True while a booking action write is in flight (single-flight: every write affordance disabled). */
+  actionInFlight: boolean;
+  /** The banner for the last write outcome, or null. Set only after the refresh has completed. */
+  actionOutcome: { bookingId: string; tone: OutcomeTone; message: string } | null;
+  /** Submit one guided action. The shell reads the session fresh; no token passes through here. */
+  onSubmitAction: (bookingId: string, payload: BookingActionPayload) => void;
   onRetry: () => void;
   onSignOut: () => void;
 }) {
@@ -453,23 +486,94 @@ export function AssignedBookings({
               </Text>
             </View>
           ) : null}
-          {loaded.bookings.map((booking) => (
-            <View key={booking.id} style={styles.bookingCard} accessibilityLabel={
-              `Booking ${booking.id}, ${booking.guestCount} guests, status ${booking.status}`
-            }>
-              <View style={styles.rowBetween}>
-                <Text style={styles.cardHeading}>
-                  {booking.id} · {booking.guestCount} guests
-                </Text>
-                <View style={styles.pillDark}>
-                  <Text style={styles.pillDarkText}>{booking.status}</Text>
+          {loaded.bookings.map((booking) => {
+            const candidate = candidateBookingAction(role, booking.status, booking.vendorAllergyAckedAtIso);
+            const buttonState = actionButtonState(actionInFlight, refreshing);
+            return (
+              <View key={booking.id} style={styles.bookingCard} accessibilityLabel={
+                `Booking ${booking.id}, ${booking.guestCount} guests, status ${booking.status}`
+              }>
+                <View style={styles.rowBetween}>
+                  <Text style={styles.cardHeading}>
+                    {booking.id} · {booking.guestCount} guests
+                  </Text>
+                  <View style={styles.pillDark}>
+                    <Text style={styles.pillDarkText}>{booking.status}</Text>
+                  </View>
                 </View>
+                <Text style={styles.bodySecondary}>{booking.venueSummary}</Text>
+                <Text style={styles.caption}>Event date: {booking.eventDateIso.slice(0, 10)}</Text>
+                {candidate ? (
+                  <View style={{ gap: 4, marginTop: 6 }}>
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel={`${candidate.label} for booking ${booking.id}`}
+                      accessibilityState={buttonState}
+                      disabled={buttonState.disabled}
+                      onPress={() => onSubmitAction(booking.id, candidate.payload)}
+                      style={({ pressed }) => [
+                        styles.primaryBtn,
+                        buttonState.disabled && styles.primaryBtnDisabled,
+                        pressed && !buttonState.disabled && styles.primaryBtnPressed
+                      ]}
+                    >
+                      {actionInFlight ? (
+                        <View style={styles.busyRow}>
+                          <ActivityIndicator color={tokens.colors.textPrimary} size="small" />
+                          <Text style={styles.primaryBtnTextDisabled}>Recording…</Text>
+                        </View>
+                      ) : (
+                        <Text
+                          style={
+                            buttonState.disabled ? styles.primaryBtnTextDisabled : styles.primaryBtnText
+                          }
+                        >
+                          {candidate.label}
+                        </Text>
+                      )}
+                    </Pressable>
+                    <Text style={styles.caption}>{candidate.purpose}</Text>
+                  </View>
+                ) : null}
               </View>
-              <Text style={styles.bodySecondary}>{booking.venueSummary}</Text>
-              <Text style={styles.caption}>Event date: {booking.eventDateIso.slice(0, 10)}</Text>
-            </View>
-          ))}
+            );
+          })}
           <Text style={styles.caption}>{bookingsCopy(loaded)}</Text>
+        </View>
+      ) : null}
+
+      {actionInFlight ? (
+        <View style={styles.busyRow}>
+          <ActivityIndicator color={tokens.colors.textPrimary} />
+          <Text style={styles.bodySecondary} accessibilityLiveRegion="polite">
+            Recording your action… the list refreshes when the server answers.
+          </Text>
+        </View>
+      ) : null}
+
+      {!actionInFlight && actionOutcome ? (
+        <View
+          accessibilityRole={actionOutcome.tone === 'error' ? 'alert' : 'text'}
+          accessibilityLiveRegion="polite"
+          style={
+            actionOutcome.tone === 'success'
+              ? styles.successBox
+              : actionOutcome.tone === 'warning'
+                ? styles.warnBox
+                : styles.errorBox
+          }
+        >
+          <Text
+            style={
+              actionOutcome.tone === 'success'
+                ? styles.successText
+                : actionOutcome.tone === 'warning'
+                  ? styles.warnText
+                  : styles.errorText
+            }
+          >
+            {actionOutcome.message}
+          </Text>
         </View>
       ) : null}
 
@@ -710,6 +814,34 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontWeight: '600',
     textDecorationLine: 'underline'
+  },
+  successBox: {
+    backgroundColor: tokens.colors.safeBg,
+    borderWidth: 1,
+    borderColor: tokens.colors.safe,
+    borderRadius: tokens.radius.sm,
+    paddingHorizontal: 10,
+    paddingVertical: 8
+  },
+  successText: {
+    color: tokens.colors.safe,
+    fontSize: 13,
+    fontWeight: '600',
+    lineHeight: 18
+  },
+  warnBox: {
+    backgroundColor: tokens.colors.warnBg,
+    borderWidth: 1,
+    borderColor: tokens.colors.warn,
+    borderRadius: tokens.radius.sm,
+    paddingHorizontal: 10,
+    paddingVertical: 8
+  },
+  warnText: {
+    color: tokens.colors.warn,
+    fontSize: 13,
+    fontWeight: '600',
+    lineHeight: 18
   },
   errorBox: {
     backgroundColor: tokens.colors.dangerBg,
