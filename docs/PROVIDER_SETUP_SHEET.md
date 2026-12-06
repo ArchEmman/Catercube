@@ -9,6 +9,26 @@ read are marked so you do not waste time setting them.
 **Status:** `D-012` is **OPEN**. Nothing here has been executed. Completing it makes the real flow
 *possible*; it does not switch anything on.
 
+> **Session 27 update (2026-12-06, owner decision — `D-024`):** **Superseded.** Preview sign-in now
+> uses **Supabase email OTP**, not SMS. The MSG91/DLT steps below are **paused and no longer needed
+> for this direction** (they remain recorded for a possible SMS revert). What the owner needs for a
+> working email-OTP Preview:
+> 1. Supabase project in **Mumbai `ap-south-1`** (unchanged) + publishable key/URL.
+> 2. **Email templates:** the **Magic Link** template must contain **`{{ .Token }}`** so the email
+>    carries a 6-digit code, not a link. Reconcile the exact text with the CaterCube brand.
+> 3. **Built-in sender** (no setup): sends **only to the project team's addresses** at **2
+>    emails/hour**, no SLA — enough to smoke-test sign-in with the owner's own address.
+> 4. **Custom SMTP** (for any real Preview recipient): pick a provider (SES/Resend/Postmark/Brevo/
+>    ZeptoMail), verify the sending domain (DKIM/SPF), then Authentication → Emails → **SMTP
+>    Settings** (host, port, user, password, from) — **credentials live in Supabase only**, never in
+>    this repo or the app. The email rate limit then starts at **30/hour** and is raised under
+>    Authentication → Rate Limits (`rate_limit_email_sent`). The Send Email Hook remains the
+>    alternative for full control (its secrets live in the hook environment, same rule).
+> 5. Set the mobile/server variables exactly as in §2/§3 (the publishable key is still the only
+>    thing the app receives).
+> 6. Codes are 6 digits, expire after 1 h by default, 60 s per-user resend window, 30 req/5 min per
+>    IP on /otp and /verify — the app's resend affordance already reflects this.
+>
 > **Session 26 update (2026-12-06, owner-delegated):** **MSG91 is now the working choice** for the
 > initial Preview SMS provider (`D-022`); Gupshup is deferred. The verification below re-checked the
 > Supabase Send SMS Hook path and India DLT requirements against current vendor docs (Supabase Auth

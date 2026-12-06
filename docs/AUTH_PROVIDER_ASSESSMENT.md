@@ -3,6 +3,18 @@
 **Status:** Assessment complete, **candidate validation complete**. **`D-012` remains OPEN.** No provider
 selected or approved, no account created, no credential issued, no OTP sent, no Production auth changed.
 
+> **Session 27 addendum (2026-12-06, owner decision — `D-024`):** **Preview sign-in migrates from
+> SMS to Supabase email OTP; the MSG91/SMS direction (Session 26's `D-022`) is superseded** and no
+> MSG91/DLT work continues. Supabase Auth remains the sole OTP generator/verifier
+> (`signInWithOtp({ email })` + `verifyOtp({ email, token, type: 'email' })`). Verified current
+> limits/config: **built-in sender = team addresses only, 2 emails/hour, no SLA** (owner smoke tests
+> only); **custom SMTP** (Authentication → Emails → SMTP) removes the recipient restriction and
+> starts at **30 emails/hour** (raisable under Rate Limits); the **Magic Link template needs
+> `{{ .Token }}`** for a 6-digit code; codes expire after 1 h with a 60 s per-user resend window and
+> 30 req/5 min per IP on /otp and /verify. The mobile flow was migrated (mock-only tests; SecureStore,
+> server-side subject→Principal mapping, fail-closed unmapped users and demo-identity separation all
+> preserved). No custom OTP logic; no real email sent; `D-012` OPEN.
+>
 > **Session 26 addendum (2026-12-06, owner-delegated — `D-022`):** **MSG91 adopted as the working
 > initial Preview SMS provider; Gupshup deferred.** Delivery only — Supabase Auth still generates and
 > verifies every OTP via the Send SMS Hook; no custom OTP/token logic. Re-verification against current

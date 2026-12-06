@@ -1,5 +1,48 @@
 # CaterCube progress log
 
+## Current snapshot — 2026-12-06 (Session 27 — mobile sign-in migrated to Supabase email OTP; MSG91 direction superseded)
+
+- **Owner decision executed (`D-024`):** Preview sign-in now uses **Supabase email OTP**; the
+  MSG91/SMS direction (`D-022`) is **superseded** and no MSG91/DLT work continues. Supabase Auth
+  remains the **sole OTP generator and verifier** (`signInWithOtp({ email })`,
+  `verifyOtp({ email, token, type: 'email' })`) — the adapter still only translates; no custom OTP
+  logic was written.
+- **Playbooks applied before editing:** security + product/session + design-system +
+  responsive/accessible + interaction/motion + components (native screen — shadcn inapplicable) +
+  visual-review. Acceptance checks drawn from each (state coverage, accessible names/labels/roles,
+  44px targets, honest busy/error copy, color-independent errors, evidence-kind honesty).
+- **Mobile migration (no server change):** `signin-flow.ts` — email normalisation (trim + lowercase;
+  pragmatic validation; `EMAIL_MAX_LENGTH` 254; the **same normalised address goes to send and
+  verify**, the documented Supabase failure mode), state/event/effect renames (`emailInput`,
+  `pendingEmail`, `email_changed`, `edit_email`, `invalid_email`), copy moved to email wording;
+  `supabase-session-provider.ts` — `SupabaseAuthLike` reshaped to the email SDK calls, error text
+  never surfaced; `signin-screens.tsx` — `EmailEntry` (email keyboard, `textContentType=emailAddress`,
+  `autoComplete=email`, `autoCapitalize=none`, no country prefix), code entry unchanged except
+  channel copy; `session-shell.ts` + `App.tsx` wiring; `.rendercheck/render-signin.mjs` re-rendered.
+- **Preserved invariants (all re-pinned by tests):** SecureStore remains the only session store;
+  refresh/rotation entirely Supabase's; server-side subject→Principal mapping untouched (the app
+  never self-assigns); fail-closed unmapped users (`unassigned` → pending-role); demo identities stay
+  a separate sandbox-only surface (precedence pinned).
+- **Mock-only tests (mandated set):** new `email-signin-flow.test.ts` (16, registered) walks request,
+  verification, resend (incl. rate-limited), errors (invalid/expired/network/storage — no session
+  ever stored), session restore (resume + revoked-clears + neutral signed-out), and unmapped users
+  (pending-role path, bearer-only credential, unavailable-retryable, unauthorized). Existing suites
+  updated to email semantics: signin-flow (34), supabase-session-provider (47), session-shell (17),
+  wiring guards (20 — including a new email-input attribute guard that fails if any phone keyboard
+  or `+91` prefix survives).
+- **Supabase email delivery for Preview (verified Dec 2026 docs, reported to owner):** built-in
+  sender = **team addresses only, 2 emails/hour, no SLA** (smoke tests only); **custom SMTP**
+  (Authentication → Emails → SMTP; credentials in Supabase only) removes the recipient restriction
+  and starts at **30/hour**, raisable via Rate Limits; the **Magic Link template must contain
+  `{{ .Token }}`** for a 6-digit code; codes 6 digits, 1 h default expiry, 60 s per-user resend,
+  30 req/5 min per IP on /otp + /verify. Exact owner steps recorded in the setup sheet addendum.
+- **Render evidence:** 14 sign-in states re-rendered via react-native-web SSR (structure, accessible
+  names, state differences; **not** native layout/gestures/dynamic type — no emulator here, stated).
+  Contrast unchanged (tokens untouched; `signin-contrast.test.ts` computes on actual tokens).
+- **Verification:** audit 0; typecheck 0; `npm test` → **795 passing (90 core + 403 admin + 302
+  mobile)**; build OK. No real email sent; nothing deployed; `D-012` OPEN; `productionAuthReady`
+  false; no MSG91/DLT work done.
+
 ## Current snapshot — 2026-12-06 (Session 26 — MSG91 verified as working Preview SMS choice; staff/admin policy default recorded)
 
 - **Owner delegation executed as a verification-and-recording session (no code change):** MSG91

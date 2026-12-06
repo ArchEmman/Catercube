@@ -20,7 +20,7 @@
  *
  * A missing configuration or a provider failure must land the user on a screen that says so. It must
  * **never** quietly offer a demo identity instead: that would be a silent authority downgrade, and a
- * user who typed their phone number would be handed someone else's event instead of being told the
+ * user who typed their email address would be handed someone else's event instead of being told the
  * truth. `resolveSignInMode()` and the `auth_unavailable` state exist for that reason, and tests pin
  * it.
  *
@@ -32,48 +32,53 @@ import type { SessionProvider, SessionState, StoredSession } from './secure-sess
 import type { OtpSignInProvider, OtpVerifyResult } from './supabase-session-provider';
 
 // -------------------------------------------------------------------------------------------------
-// Phone input
+// Email input
 // -------------------------------------------------------------------------------------------------
 
 /**
- * Normalise an Indian mobile number to E.164 (`+91XXXXXXXXXX`), or `null` when it is not one.
+ * Normalise an email address for sign-in: trimmed and lowercased, or `null` when it is not a
+ * plausible address.
  *
- * Mirrors the server's `normalizeIndianPhone()` **character for character in behaviour** — strict on
- * purpose, because a lenient parser is how OTP traffic reaches the wrong number or a premium range.
- * The server still re-normalises and validates independently; this copy exists so the UI can disable
- * the send button and explain the expected format without a round trip. It is not a security control.
+ * Supabase Auth treats the email as the OTP user identity, so **the same normalised string must be
+ * passed to both `signInWithOtp` and `verifyOtp`** — differing casing or whitespace is the classic
+ * "the code never works" failure. This is deliberately a pragmatic validation (one `@`, a dot-bearing
+ * domain, no spaces, bounded length), not a full RFC 5322 parser: its job is to disable the send
+ * button on obvious junk and to normalise consistently, while the provider remains the authority on
+ * whether the address can receive a code. It is not a security control.
  */
-export function normalizeIndianMobile(raw: string): string | null {
-  const digits = raw.replace(/[\s()-]/g, '');
-  let national: string;
-  if (/^\+91[6-9]\d{9}$/.test(digits)) national = digits.slice(3);
-  else if (/^91[6-9]\d{9}$/.test(digits)) national = digits.slice(2);
-  else if (/^0[6-9]\d{9}$/.test(digits)) national = digits.slice(1);
-  else if (/^[6-9]\d{9}$/.test(digits)) national = digits;
-  else return null;
-  return `+91${national}`;
+export const EMAIL_MAX_LENGTH = 254;
+
+export function normalizeEmail(raw: string): string | null {
+  const trimmed = raw.trim().toLowerCase();
+  if (trimmed.length === 0 || trimmed.length > EMAIL_MAX_LENGTH) return null;
+  if (/\s/.test(trimmed)) return null;
+  const at = trimmed.indexOf('@');
+  if (at <= 0 || at === trimmed.length - 1 || trimmed.indexOf('@', at + 1) !== -1) return null;
+  const domain = trimmed.slice(at + 1);
+  if (!domain.includes('.') || domain.startsWith('.') || domain.endsWith('.') || domain.includes('..')) {
+    return null;
+  }
+  return trimmed;
 }
 
-/** Display form for a stored number: `+91 98765 43210`. Non-E.164 input is returned unchanged. */
-export function formatIndianMobile(e164: string): string {
-  const match = /^\+91([6-9]\d{4})(\d{5})$/.exec(e164);
-  if (!match) return e164;
-  return `+91 ${match[1]} ${match[2]}`;
+/** Display form for a normalised address: it already is one. Unknown input is returned unchanged. */
+export function formatEmail(normalised: string): string {
+  return normalised;
 }
 
-/** The OTP is a fixed-length provider-managed code; we only gate length, never guess the value. */
+/** The OTP is a fixed-length provider-managed code (Supabase email codes are 6 digits); we only gate length, never guess the value. */
 export const OTP_LENGTH = 6;
 
-/** Digits only, capped at the code length so a paste of a whole SMS cannot overflow the field. */
+/** Digits only, capped at the code length so a paste of a whole email cannot overflow the field. */
 export function sanitizeOtpInput(raw: string): string {
   return raw.replace(/\D/g, '').slice(0, OTP_LENGTH);
 }
 
-/** Preserves the last two digits so a user can recognise the number without exposing it on screen. */
-export function maskPhone(e164: string): string {
-  const digits = e164.replace(/\D/g, '');
-  if (digits.length < 4) return '••••';
-  return `••••••${digits.slice(-2)}`;
+/** Preserves the first character and the domain so the user can recognise the address on screen. */
+export function maskEmail(normalised: string): string {
+  const at = normalised.indexOf('@');
+  if (at <= 0) return '••••';
+  return `${normalised[0]!}••••${normalised.slice(at)}`;
 }
 
 // -------------------------------------------------------------------------------------------------
@@ -115,12 +120,12 @@ export function resolveSignInMode(env: SignInEnvironment): ProviderAvailability 
 // State
 // -------------------------------------------------------------------------------------------------
 
-export type SignInStep = 'phone' | 'code';
+export type SignInStep = 'email' | 'code';
 
 /** Copy for a failed provider call. Never contains provider text — see the adapter. */
 export type ProviderErrorCode =
   | 'rate_limited'
-  | 'invalid_phone'
+  | 'invalid_email'
   | 'network_error'
   | 'provider_rejected'
   | 'invalid_code'
@@ -129,29 +134,29 @@ export type ProviderErrorCode =
 export interface SignInState {
   step: SignInStep;
   /** Raw text field value, not yet normalised — the user is mid-typing. */
-  phoneInput: string;
+  emailInput: string;
   /** The E.164 number the code was actually sent to. Never re-derived from the field. */
-  pendingPhone: string | null;
+  pendingEmail: string | null;
   codeInput: string;
   /** True while a provider call is in flight; every button is disabled. */
   busy: boolean;
   /** Set when the SDK has accepted the sign-in but SecureStore refused the session. */
   storageFailure: 'too_large' | 'unavailable' | null;
   error: ProviderErrorCode | null;
-  /** Attempts made against the current pending phone, for the resend affordance. */
-  sendsForPendingPhone: number;
+  /** Attempts made against the current pending address, for the resend affordance. */
+  sendsForPendingEmail: number;
 }
 
 export function initialSignInState(): SignInState {
   return {
-    step: 'phone',
-    phoneInput: '',
-    pendingPhone: null,
+    step: 'email',
+    emailInput: '',
+    pendingEmail: null,
     codeInput: '',
     busy: false,
     storageFailure: null,
     error: null,
-    sendsForPendingPhone: 0
+    sendsForPendingEmail: 0
   };
 }
 
@@ -164,12 +169,12 @@ export function providerErrorCopy(code: ProviderErrorCode): string {
     case 'rate_limited':
       // Matches the documented provider limits without quoting them as a promise.
       return 'Too many attempts. Wait a minute before trying again.';
-    case 'invalid_phone':
-      return 'That number was not accepted. Check it is a 10-digit Indian mobile number.';
+    case 'invalid_email':
+      return 'That email address was not accepted. Check it and try again.';
     case 'network_error':
       return 'Could not reach the sign-in service. Check your connection and try again.';
     case 'invalid_code':
-      return 'That code is not correct. Check the SMS and try again.';
+      return 'That code is not correct. Check your email and try again.';
     case 'expired_code':
       return 'That code has expired. Send a new one.';
     case 'provider_rejected':
@@ -188,7 +193,7 @@ export function storageFailureCopy(kind: 'too_large' | 'unavailable'): string {
 // -------------------------------------------------------------------------------------------------
 
 export type SignInEvent =
-  | { type: 'phone_changed'; value: string }
+  | { type: 'email_changed'; value: string }
   | { type: 'code_changed'; value: string }
   | { type: 'send_requested' }
   | { type: 'send_succeeded' }
@@ -197,41 +202,41 @@ export type SignInEvent =
   | { type: 'verify_succeeded' }
   | { type: 'verify_failed'; reason: 'invalid_code' | 'expired_code' | 'rate_limited' | 'network_error' | 'provider_rejected' }
   | { type: 'storage_failed'; kind: 'too_large' | 'unavailable' }
-  | { type: 'edit_phone' }
+  | { type: 'edit_email' }
   | { type: 'reset' };
 
 /** Result of the reducer: the next screen state plus any provider work to run. */
 export interface SignInTransition {
   state: SignInState;
-  effect: { kind: 'send_otp'; phone: string } | { kind: 'verify_otp'; phone: string; code: string } | null;
+  effect: { kind: 'send_otp'; email: string } | { kind: 'verify_otp'; email: string; code: string } | null;
 }
 
 /**
  * Pure transition function.
  *
  * Every guard is here rather than in the JSX so it can be tested: double taps cannot fire two sends,
- * a code cannot be submitted without a pending phone, and editing the number always discards the
- * code — a code issued for one number must never be submitted with another.
+ * a code cannot be submitted without a pending address, and editing the address always discards the
+ * code — a code issued for one address must never be submitted with another.
  */
 export function reduceSignIn(state: SignInState, event: SignInEvent): SignInTransition {
   const idle = (next: SignInState): SignInTransition => ({ state: next, effect: null });
 
   switch (event.type) {
-    case 'phone_changed':
-      return idle({ ...state, phoneInput: event.value, error: null });
+    case 'email_changed':
+      return idle({ ...state, emailInput: event.value, error: null });
 
     case 'code_changed':
       return idle({ ...state, codeInput: sanitizeOtpInput(event.value), error: null });
 
     case 'send_requested': {
       if (state.busy) return idle(state);
-      const phone = normalizeIndianMobile(state.phoneInput);
-      if (!phone) {
-        return idle({ ...state, error: 'invalid_phone' });
+      const email = normalizeEmail(state.emailInput);
+      if (!email) {
+        return idle({ ...state, error: 'invalid_email' });
       }
       return {
-        state: { ...state, busy: true, error: null, pendingPhone: phone },
-        effect: { kind: 'send_otp', phone }
+        state: { ...state, busy: true, error: null, pendingEmail: email },
+        effect: { kind: 'send_otp', email }
       };
     }
 
@@ -243,23 +248,23 @@ export function reduceSignIn(state: SignInState, event: SignInEvent): SignInTran
         codeInput: '',
         error: null,
         // Counted only on success, so the resend hint reflects real sends rather than taps.
-        sendsForPendingPhone: state.sendsForPendingPhone + 1
+        sendsForPendingEmail: state.sendsForPendingEmail + 1
       });
 
     case 'send_failed':
-      // Rare but correct: a rejected send returns to the phone step rather than showing a code box
+      // Rare but correct: a rejected send returns to the email step rather than showing a code box
       // for a code that was never delivered.
-      return idle({ ...state, busy: false, step: 'phone', error: event.reason });
+      return idle({ ...state, busy: false, step: 'email', error: event.reason });
 
     case 'verify_requested': {
       if (state.busy) return idle(state);
-      if (!state.pendingPhone) return idle({ ...state, error: 'provider_rejected' });
+      if (!state.pendingEmail) return idle({ ...state, error: 'provider_rejected' });
       if (state.codeInput.length !== OTP_LENGTH) {
         return idle({ ...state, error: 'invalid_code' });
       }
       return {
         state: { ...state, busy: true, error: null },
-        effect: { kind: 'verify_otp', phone: state.pendingPhone, code: state.codeInput }
+        effect: { kind: 'verify_otp', email: state.pendingEmail, code: state.codeInput }
       };
     }
 
@@ -270,25 +275,25 @@ export function reduceSignIn(state: SignInState, event: SignInEvent): SignInTran
 
     case 'verify_failed': {
       if (event.reason === 'expired_code') {
-        // Keep the number, clear the code: the user needs a new SMS, not to retype the number.
+        // Keep the address, clear the code: the user needs a new email, not to retype the address.
         return idle({ ...state, busy: false, codeInput: '', error: event.reason });
       }
       return idle({ ...state, busy: false, error: event.reason });
     }
 
     case 'storage_failed':
-      // Credentials could not be stored, so no session exists. Return to the phone step rather than
+      // Credentials could not be stored, so no session exists. Return to the email step rather than
       // leaving a code box that appears to have worked.
-      return idle({ ...state, busy: false, step: 'phone', storageFailure: event.kind, error: null });
+      return idle({ ...state, busy: false, step: 'email', storageFailure: event.kind, error: null });
 
-    case 'edit_phone':
-      // A code issued for one number must never be submitted with another.
+    case 'edit_email':
+      // A code issued for one address must never be submitted with another.
       return idle({
         ...state,
-        step: 'phone',
-        pendingPhone: null,
+        step: 'email',
+        pendingEmail: null,
         codeInput: '',
-        sendsForPendingPhone: 0,
+        sendsForPendingEmail: 0,
         error: null
       });
 
@@ -305,8 +310,8 @@ export function signInView(state: SignInState): {
   sendLabel: string;
   willResend: boolean;
 } {
-  const normalised = normalizeIndianMobile(state.phoneInput);
-  const onCodeStep = state.step === 'code' && state.pendingPhone !== null;
+  const normalised = normalizeEmail(state.emailInput);
+  const onCodeStep = state.step === 'code' && state.pendingEmail !== null;
   return {
     // Sending needs a valid number and an idle screen; this is what stops double-sends at the source.
     canSend: !state.busy && normalised !== null,
@@ -314,7 +319,7 @@ export function signInView(state: SignInState): {
     canResend: !state.busy && onCodeStep,
     sendLabel: onCodeStep ? 'Send a new code' : 'Send code',
     // The first send is the primary action; afterwards the primary action is "verify".
-    willResend: onCodeStep && state.sendsForPendingPhone > 0
+    willResend: onCodeStep && state.sendsForPendingEmail > 0
   };
 }
 

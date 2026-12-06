@@ -2,10 +2,10 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   OTP_LENGTH,
-  formatIndianMobile,
+  formatEmail,
   initialSignInState,
-  maskPhone,
-  normalizeIndianMobile,
+  maskEmail,
+  normalizeEmail,
   phaseFromRestore,
   providerErrorCopy,
   reduceSignIn,
@@ -25,56 +25,61 @@ function run(state: SignInState, events: readonly SignInEvent[]): SignInState {
   return events.reduce((acc, event) => reduceSignIn(acc, event).state, state);
 }
 
-const VALID = '9876543210';
+const VALID = 'host@example.com';
 
-function atCodeStep(phone = VALID): SignInState {
+function atCodeStep(email = VALID): SignInState {
   return run(initialSignInState(), [
-    { type: 'phone_changed', value: phone },
+    { type: 'email_changed', value: email },
     { type: 'send_requested' },
     { type: 'send_succeeded' }
   ]);
 }
 
 // -------------------------------------------------------------------------------------------------
-// Phone normalisation — must match the server's behaviour
+// Email normalisation — the address IS the OTP user identity, so it must be consistent
 // -------------------------------------------------------------------------------------------------
 
-describe('phone normalisation', () => {
-  it('accepts the four practical Indian formats', () => {
-    for (const input of ['9876543210', '+919876543210', '919876543210', '09876543210']) {
-      assert.equal(normalizeIndianMobile(input), '+919876543210', `failed for ${input}`);
+describe('email normalisation', () => {
+  it('trims surrounding whitespace and lowercases the address', () => {
+    assert.equal(normalizeEmail('  Host@Example.COM  '), 'host@example.com');
+    assert.equal(normalizeEmail('HOST@EXAMPLE.COM'), 'host@example.com');
+  });
+
+  it('accepts the practical address shapes', () => {
+    for (const input of ['host@example.com', 'first.last@sub.domain.co.in', 'a@b.io']) {
+      assert.equal(normalizeEmail(input), input.toLowerCase(), `failed for ${input}`);
     }
   });
 
-  it('tolerates spaces, dashes and parentheses', () => {
-    assert.equal(normalizeIndianMobile('+91 98765-43210'), '+919876543210');
-    assert.equal(normalizeIndianMobile('(98765) 43210'), '+919876543210');
-  });
-
-  it('rejects numbers that are not Indian mobiles', () => {
+  it('rejects addresses that are not plausible emails', () => {
     for (const input of [
       '',
-      '12345',
-      '5876543210', // does not start 6-9
-      '987654321', // 9 digits
-      '98765432101', // 11 digits
-      '+15551234567', // wrong country
-      '98765abc10',
-      '+91 58765 43210'
+      '   ',
+      'host', // no @
+      '@example.com', // no local part
+      'host@', // no domain
+      'host@domain', // no dot in the domain
+      'host@@example.com', // two @
+      'host @example.com', // interior space
+      'host@exam ple.com', // space in the domain
+      'host@.example.com', // domain starts with a dot
+      'host@example.com.', // domain ends with a dot
+      'host@exa..mple.com', // double dot in the domain
+      `${'a'.repeat(255)}@example.com` // over the RFC length bound
     ]) {
-      assert.equal(normalizeIndianMobile(input), null, `should reject ${input}`);
+      assert.equal(normalizeEmail(input), null, `should reject ${input}`);
     }
   });
 
-  it('is strict about the leading digit because OTP traffic must not reach premium ranges', () => {
-    assert.equal(normalizeIndianMobile('5876543210'), null);
-    assert.equal(normalizeIndianMobile('6876543210'), '+916876543210');
+  it('normalises identically across calls — signInWithOtp and verifyOtp must see the same string', () => {
+    assert.equal(normalizeEmail(' Host@Example.com '), normalizeEmail('host@example.com'));
   });
 
-  it('formats and masks a valid number', () => {
-    assert.equal(formatIndianMobile('+919876543210'), '+91 98765 43210');
-    assert.equal(formatIndianMobile('nonsense'), 'nonsense');
-    assert.equal(maskPhone('+919876543210'), '••••••10');
+  it('formats the normalised address unchanged and masks the local part', () => {
+    assert.equal(formatEmail('host@example.com'), 'host@example.com');
+    assert.equal(formatEmail('nonsense'), 'nonsense');
+    assert.equal(maskEmail('host@example.com'), 'h••••@example.com');
+    assert.equal(maskEmail('nonsense'), '••••');
   });
 });
 
@@ -85,9 +90,9 @@ describe('OTP field sanitising', () => {
     assert.equal(sanitizeOtpInput('  1 2 3  '), '123');
   });
 
-  it('cannot be overflowed by pasting a whole SMS', () => {
+  it('cannot be overflowed by pasting a whole email', () => {
     assert.equal(
-      sanitizeOtpInput('Your CaterCube code is 482913').length,
+      sanitizeOtpInput('Your CaterCube code is 482913. It expires in an hour.').length,
       OTP_LENGTH,
       'a pasted message must not exceed the field'
     );
@@ -99,55 +104,56 @@ describe('OTP field sanitising', () => {
 // -------------------------------------------------------------------------------------------------
 
 describe('requesting a code', () => {
-  it('normalises the number before asking the provider for a code', () => {
-    const state = run(initialSignInState(), [{ type: 'phone_changed', value: '9876543210' }]);
+  it('normalises the address before asking the provider for a code', () => {
+    const state = run(initialSignInState(), [{ type: 'email_changed', value: ' Host@Example.com ' }]);
     const { state: next, effect } = reduceSignIn(state, { type: 'send_requested' });
 
-    // The effect carries E.164, not the raw field: the provider must never see a half-typed number.
-    assert.deepEqual(effect, { kind: 'send_otp', phone: '+919876543210' });
+    // The effect carries the normalised address, not the raw field: the provider must never see a
+    // half-typed value, and verify must later see exactly the same string.
+    assert.deepEqual(effect, { kind: 'send_otp', email: 'host@example.com' });
     assert.equal(next.busy, true);
-    assert.equal(next.pendingPhone, '+919876543210');
+    assert.equal(next.pendingEmail, 'host@example.com');
   });
 
-  it('refuses to send for an invalid number and issues no provider work', () => {
-    const state = run(initialSignInState(), [{ type: 'phone_changed', value: '12345' }]);
+  it('refuses to send for an invalid address and issues no provider work', () => {
+    const state = run(initialSignInState(), [{ type: 'email_changed', value: '12345' }]);
     const { state: next, effect } = reduceSignIn(state, { type: 'send_requested' });
 
-    assert.equal(effect, null, 'no provider call for an obviously invalid number');
-    assert.equal(next.error, 'invalid_phone');
+    assert.equal(effect, null, 'no provider call for an obviously invalid address');
+    assert.equal(next.error, 'invalid_email');
     assert.equal(next.busy, false);
   });
 
   it('cannot send twice in flight (double-tap protection)', () => {
-    const state = run(initialSignInState(), [{ type: 'phone_changed', value: VALID }]);
+    const state = run(initialSignInState(), [{ type: 'email_changed', value: VALID }]);
     const first = reduceSignIn(state, { type: 'send_requested' });
     const second = reduceSignIn(first.state, { type: 'send_requested' });
 
     assert.ok(first.effect, 'the first tap sends');
-    assert.equal(second.effect, null, 'the second tap must not send a second SMS');
+    assert.equal(second.effect, null, 'the second tap must not send a second email');
   });
 
-  it('a failed send returns to the phone step, not to a code box', () => {
+  it('a failed send returns to the email step, not to a code box', () => {
     const state = run(initialSignInState(), [
-      { type: 'phone_changed', value: VALID },
+      { type: 'email_changed', value: VALID },
       { type: 'send_requested' },
       { type: 'send_failed', reason: 'network_error' }
     ]);
-    assert.equal(state.step, 'phone');
+    assert.equal(state.step, 'email');
     assert.equal(state.error, 'network_error');
     assert.equal(state.busy, false);
   });
 
   it('counts a send only when it succeeds, for the resend hint', () => {
     const failed = run(initialSignInState(), [
-      { type: 'phone_changed', value: VALID },
+      { type: 'email_changed', value: VALID },
       { type: 'send_requested' },
       { type: 'send_failed', reason: 'rate_limited' }
     ]);
-    assert.equal(failed.sendsForPendingPhone, 0);
+    assert.equal(failed.sendsForPendingEmail, 0);
 
     const succeeded = atCodeStep();
-    assert.equal(succeeded.sendsForPendingPhone, 1);
+    assert.equal(succeeded.sendsForPendingEmail, 1);
   });
 });
 
@@ -162,16 +168,16 @@ describe('verifying a code', () => {
     assert.equal(state.codeInput, '');
   });
 
-  it('submits the pending number, never a re-read of the text field', () => {
+  it('submits the pending address, never a re-read of the text field', () => {
     let state = atCodeStep();
-    // The user edits the visible field after the SMS was sent. Without this rule a code issued for
-    // one number could be submitted against another.
-    state = { ...state, phoneInput: '9000000000', codeInput: '123456' };
+    // The user edits the visible field after the email was sent. Without this rule a code issued for
+    // one address could be submitted against another.
+    state = { ...state, emailInput: '9000000000', codeInput: '123456' };
     const { effect } = reduceSignIn(state, { type: 'verify_requested' });
 
     assert.deepEqual(effect, {
       kind: 'verify_otp',
-      phone: '+919876543210',
+      email: VALID,
       code: '123456'
     });
   });
@@ -185,7 +191,7 @@ describe('verifying a code', () => {
     assert.equal(next.busy, false);
   });
 
-  it('cannot verify without a pending phone', () => {
+  it('cannot verify without a pending address', () => {
     const state = { ...initialSignInState(), codeInput: '123456' };
     const { effect, state: next } = reduceSignIn(state, { type: 'verify_requested' });
 
@@ -201,7 +207,7 @@ describe('verifying a code', () => {
     assert.equal(second.effect, null);
   });
 
-  it('keeps the number but clears the code when it has expired', () => {
+  it('keeps the address but clears the code when it has expired', () => {
     const state = run({ ...atCodeStep(), codeInput: '123456' }, [
       { type: 'verify_requested' },
       { type: 'verify_failed', reason: 'expired_code' }
@@ -209,7 +215,7 @@ describe('verifying a code', () => {
 
     assert.equal(state.error, 'expired_code');
     assert.equal(state.codeInput, '', 'the dead code must not stay in the field');
-    assert.equal(state.pendingPhone, '+919876543210', 'the user should not retype the number');
+    assert.equal(state.pendingEmail, VALID, 'the user should not retype the address');
     assert.equal(state.step, 'code');
   });
 
@@ -224,29 +230,29 @@ describe('verifying a code', () => {
 });
 
 // -------------------------------------------------------------------------------------------------
-// Editing the number
+// Editing the address
 // -------------------------------------------------------------------------------------------------
 
-describe('editing the number', () => {
-  it('discards the pending phone, the code and the send count', () => {
-    const state = run(atCodeStep(), [{ type: 'edit_phone' }]);
-    assert.equal(state.step, 'phone');
-    assert.equal(state.pendingPhone, null);
+describe('editing the address', () => {
+  it('discards the pending address, the code and the send count', () => {
+    const state = run(atCodeStep(), [{ type: 'edit_email' }]);
+    assert.equal(state.step, 'email');
+    assert.equal(state.pendingEmail, null);
     assert.equal(state.codeInput, '');
-    assert.equal(state.sendsForPendingPhone, 0);
+    assert.equal(state.sendsForPendingEmail, 0);
     assert.equal(state.error, null);
   });
 
-  it('a code issued for one number cannot be submitted after editing', () => {
+  it('a code issued for one address cannot be submitted after editing', () => {
     const edited = run(atCodeStep(), [
-      { type: 'edit_phone' },
-      { type: 'phone_changed', value: '9000000000' }
+      { type: 'edit_email' },
+      { type: 'email_changed', value: '9000000000' }
     ]);
     const { effect, state } = reduceSignIn(
       { ...edited, codeInput: '123456' },
       { type: 'verify_requested' }
     );
-    // No pending phone, so the reducer refuses — the old code cannot ride along with the new number.
+    // No pending address, so the reducer refuses — the old code cannot ride along with the new address.
     assert.equal(effect, null);
     assert.equal(state.error, 'provider_rejected');
   });
@@ -257,14 +263,14 @@ describe('editing the number', () => {
 // -------------------------------------------------------------------------------------------------
 
 describe('a session that cannot be stored is not a session', () => {
-  it('returns to the phone step and says the session was not saved', () => {
+  it('returns to the email step and says the session was not saved', () => {
     const state = run(atCodeStep(), [
       { type: 'code_changed', value: '123456' },
       { type: 'verify_requested' },
       { type: 'storage_failed', kind: 'too_large' }
     ]);
 
-    assert.equal(state.step, 'phone');
+    assert.equal(state.step, 'email');
     assert.equal(state.storageFailure, 'too_large');
     assert.equal(state.error, null, 'not a provider error — it is a device limitation');
     assert.equal(state.busy, false);
@@ -285,14 +291,14 @@ describe('a session that cannot be stored is not a session', () => {
 // -------------------------------------------------------------------------------------------------
 
 describe('derived button state', () => {
-  it('enables send only for a valid, idle number', () => {
+  it('enables send only for a valid, idle address', () => {
     const empty = signInView(initialSignInState());
     assert.equal(empty.canSend, false);
 
-    const valid = signInView({ ...initialSignInState(), phoneInput: VALID });
+    const valid = signInView({ ...initialSignInState(), emailInput: VALID });
     assert.equal(valid.canSend, true);
 
-    const busy = signInView({ ...initialSignInState(), phoneInput: VALID, busy: true });
+    const busy = signInView({ ...initialSignInState(), emailInput: VALID, busy: true });
     assert.equal(busy.canSend, false, 'a busy screen must not send again');
   });
 
@@ -305,9 +311,9 @@ describe('derived button state', () => {
   });
 
   it('switches the send label to a resend once a code has been requested', () => {
-    const phone = signInView({ ...initialSignInState(), phoneInput: VALID });
-    assert.equal(phone.sendLabel, 'Send code');
-    assert.equal(phone.willResend, false);
+    const email = signInView({ ...initialSignInState(), emailInput: VALID });
+    assert.equal(email.sendLabel, 'Send code');
+    assert.equal(email.willResend, false);
 
     const code = signInView(atCodeStep());
     assert.equal(code.sendLabel, 'Send a new code');
@@ -320,10 +326,10 @@ describe('derived button state', () => {
 // -------------------------------------------------------------------------------------------------
 
 describe('error copy', () => {
-  it('never contains provider text, a phone number or a code', () => {
+  it('never contains provider text, an email address or a code', () => {
     for (const code of [
       'rate_limited',
-      'invalid_phone',
+      'invalid_email',
       'network_error',
       'provider_rejected',
       'invalid_code',
@@ -338,7 +344,7 @@ describe('error copy', () => {
 
   it('gives each failure its own actionable message', () => {
     const all = new Set(
-      (['rate_limited', 'invalid_phone', 'network_error', 'invalid_code', 'expired_code'] as const).map(
+      (['rate_limited', 'invalid_email', 'network_error', 'invalid_code', 'expired_code'] as const).map(
         providerErrorCopy
       )
     );

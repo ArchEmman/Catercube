@@ -644,3 +644,22 @@ deployed.
 
 `D-012` remains OPEN. The prerequisites list in the handoff is unchanged apart from the now-explicit
 PE–TM binding step and the resolved template category.
+
+## Session 27 — Preview sign-in migrated to Supabase email OTP (`D-024`); MSG91/SMS superseded
+
+Owner decision, executed as a mobile-only migration. Supabase Auth remains the **sole OTP generator
+and verifier** — the adapter translates only, so the "second, weaker OTP implementation" defect class
+stays structurally impossible. No MSG91/DLT work continues; the recorded SMS findings remain for a
+possible revert.
+
+| Property after migration | Control | Evidence |
+| --- | --- | --- |
+| OTP generation/verification stays provider-only | `signInWithOtp({ email })` + `verifyOtp({ email, token, type: 'email' })`; no code minted, stored or compared app-side | mock-only suite: the request call carries exactly the normalised email and no code-like value; verification passes the typed code to the provider |
+| The address is the OTP user identity | `normalizeEmail()` (trim + lowercase) applied before BOTH send and verify — differing casing is the classic "code never works" failure | unit tests assert identical normalisation across calls; adapter test pins `verifyOtp` receiving the pending address |
+| SecureStore remains the only session store | `SecureSessionManager` untouched; half-sessions refused; storage failure reported honestly, nothing saved | email-flow suite: resume/revoked-clears/neutral signed-out; provider half-session → `provider_rejected`, store empty |
+| Fail-closed unmapped users | The app asks `/api/v1/auth/me` and never self-assigns; `unassigned` → pending-role | email-flow suite: unassigned/bearer-only/unavailable-retryable/unauthorized paths |
+| Demo identities stay sandbox-only | `resolveSignInMode` precedence unchanged; a provider build cannot degrade into the chooser | precedence tests retained (signin-flow.test.ts) |
+| Deliverability/abuse reality for Preview | Built-in sender = team addresses only, 2 emails/hour, no SLA; custom SMTP (credentials in Supabase only) + `rate_limit_email_sent` + `{{ .Token }}` template required for real recipients; 6-digit code, 1 h expiry, 60 s per-user resend, 30 req/5 min per IP on /otp + /verify | verified from current Supabase docs (rate limits Oct 26 2026; auth-smtp Nov 18 2026); owner steps in the setup sheet |
+| No phone-era remnants | The email input guard fails the suite if any phone keyboard or `+91` prefix survives | signin-wiring-guards.test.ts (20) |
+
+`D-012` OPEN; `productionAuthReady` false; no real email sent; nothing deployed.

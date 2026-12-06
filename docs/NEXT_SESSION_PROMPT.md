@@ -29,10 +29,12 @@ Payments stay sandbox-only. **Session 25 audited this whole contract (mock-only,
 found zero authorization defects** — the route inventory is machine-checked by
 `src/lib/auth-contract-audit.test.ts` (route set must equal the classified inventory), and the
 handoff carries the full route matrix with live evidence. **Session 26 locked the SMS delivery
-choice (`D-022`: MSG91 working, Gupshup deferred, delivery-only via Supabase's Send SMS Hook, no
-custom OTP logic, secrets only in the Supabase hook environment) and the staff/admin working
-default (`D-023`: least privilege, no admin bearer identities, owner-designated server-assigned
-admin roles, staff never cross-tenant admin).**
+choice (`D-022`) and the staff/admin working default (`D-023`: least privilege, no admin bearer
+identities, owner-designated server-assigned admin roles, staff never cross-tenant admin).
+`D-022` was then superseded by the owner (Session 27, `D-024`): Preview sign-in now uses
+Supabase email OTP — the mobile flow is migrated and mock-only tested; the Supabase email setup
+(built-in sender is team-only at 2/h; custom SMTP + `{{ .Token }}` template for real recipients)
+is recorded in the setup sheet.**
 
 **Six facts that must not be re-learned:**
 1. **Never mint, store or compare an OTP code.** Supabase does that. A source-level test fails if
@@ -64,8 +66,10 @@ admin roles, staff never cross-tenant admin).**
 payment routes accept bearer credentials, the mobile write affordance exists but is not yet verified
 on a native device, all three admin capabilities (escalations, vendor verify, sandbox reset) are
 bearer-recognized but fail-closed (no legitimate admin mapping — `D-023` makes that the recorded
-working default), and no real SMS provider is configured (`D-022` chose MSG91 for the owner's
-account setup; nothing is wired)**; the S25 audit also recorded one
+working default), the mobile sign-in flow now does **Supabase email OTP (`D-024` — superseding the
+MSG91/SMS choice, which is paused with findings recorded for a revert)** but has never run against
+a real provider (the Supabase project + email setup are the owner's account-side steps), and no
+custom OTP logic exists anywhere**; the S25 audit also recorded one
 hygiene observation (dead unused credential imports in the bookings GET/POST route — no call sites,
 no security impact, clean up in the next slice touching that file)
 (`POST /api/v1/bookings/[id]/payments`, `/api/v1/vendors/[id]/verify`, `/api/v1/sandbox/reset`,

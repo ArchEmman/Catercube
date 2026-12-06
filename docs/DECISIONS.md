@@ -968,3 +968,39 @@ redacted from customer views (`authz.ts`) — it is not a payout instruction.
 - **Consequence:** no code change in this session (the default is already the implemented behaviour);
   `D-012` stays OPEN with the directory prerequisite; the S25 audit's route matrix remains the
   reference for which routes this affects.
+
+### D-024 — Preview sign-in migrates from SMS to Supabase email OTP; the MSG91/SMS direction is superseded (2026-12-06, owner decision)
+
+- **Decision:** The owner changed the Preview auth direction. **Supabase email OTP replaces SMS** for
+  the mobile sign-in flow: the phone-entry screen is now an **email code-entry flow**, and **Supabase
+  Auth remains the sole OTP generator and verifier** (`signInWithOtp({ email })` +
+  `verifyOtp({ email, token, type: 'email' })`). **`D-022` (MSG91 working choice) is superseded for
+  this Preview direction**: no MSG91/DLT work continues — no account, no DLT registration, no hook
+  implementation. The recorded MSG91 findings remain history (and remain *the* SMS path if the owner
+  ever reverts), and the server's SMS-shaped seams (`/api/v1/auth/otp` 503 seam, `Msg91SmsSender`
+  refusal) are **unchanged code** that nothing depends on for this flow — the mobile app talks to
+  Supabase directly, as it always has.
+- **What was migrated (mobile only; no server change):** `signin-flow.ts` state machine
+  (email normalisation — trim/lowercase, pragmatic validation, `EMAIL_MAX_LENGTH` 254 — the address
+  is the OTP user identity, so **the same normalised string goes to send and verify**), the adapter
+  (`SupabaseAuthLike` now `signInWithOtp({ email })` / `verifyOtp({ email, token, type: 'email' })`),
+  the screens (`EmailEntry` with email keyboard/content-type/autofill and `autoCapitalize: none`;
+  code entry unchanged except channel copy), `App.tsx` wiring, and the render-evidence script.
+- **Preserved (verified by the retained/new tests):** **SecureStore is still the only session store**
+  (SecureSessionManager untouched; refresh/rotation still entirely Supabase's); the **server-side
+  subject→Principal mapping** is untouched (the app still asks `/api/v1/auth/me` and never
+  self-assigns); **fail-closed unknown users** (unassigned → pending-role screen, pinned by test);
+  **demo identities remain a separate sandbox-only surface** (the precedence in `resolveSignInMode`
+  is pinned; a provider build can never degrade into the demo chooser).
+- **Supabase email-delivery reality for Preview (verified Dec 2026 docs):** the **built-in sender**
+  delivers **only to the project's team addresses**, is capped at **2 emails/hour** (changeable
+  without notice, no SLA) and is explicitly non-production — sufficient only for owner-side smoke
+  tests. **Custom SMTP is required for any real Preview recipient**: owner configures
+  Authentication → Emails → SMTP (host/port/user/password/from — credentials live in Supabase only),
+  after which the email limit starts at **30/hour** and is raisable (Authentication → Rate Limits,
+  `rate_limit_email_sent`); the **Magic Link template must contain `{{ .Token }}`** to deliver a
+  6-digit code instead of a link; codes are **6 digits, 1-hour default expiry, 60 s per-user resend
+  window**, /otp and /verify at **30 req/5 min per IP**. The email limit is **project-wide**, so the
+  app's own throttle copy is honest.
+- **No custom OTP logic:** the adapter still only translates; it never generates, stores or compares
+  a code. No real email was sent; nothing deployed; **`D-012` OPEN**; `productionAuthReady` false.

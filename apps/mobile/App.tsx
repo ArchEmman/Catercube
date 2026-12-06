@@ -42,7 +42,7 @@ import {
 import {
   AuthUnavailable,
   CodeEntry,
-  PhoneEntry,
+  EmailEntry,
   RestoringSession,
   SessionEndedNotice,
   SignedInPendingRole,
@@ -480,11 +480,11 @@ export default function App() {
           ) : (
             <>
               {sessionPhase.notice ? <SessionEndedNotice notice={sessionPhase.notice} /> : null}
-              {signIn.step === 'phone' ? (
-                <PhoneEntry
+              {signIn.step === 'email' ? (
+                <EmailEntry
                   state={signIn}
-                  onPhoneChange={(value) => {
-                    setSignIn((prev) => ({ ...prev, phoneInput: value, error: null }));
+                  onEmailChange={(value) => {
+                    setSignIn((prev) => ({ ...prev, emailInput: value, error: null }));
                   }}
                   onSend={() => void handleSignIn(signIn, { type: 'send_requested' })}
                 />
@@ -500,7 +500,7 @@ export default function App() {
                   }}
                   onVerify={() => void handleSignIn(signIn, { type: 'verify_requested' })}
                   onResend={() => void handleSignIn(signIn, { type: 'send_requested' })}
-                  onEditPhone={() => setSignIn((prev) => ({ ...prev, step: 'phone', pendingPhone: null, codeInput: '', sendsForPendingPhone: 0, error: null }))}
+                  onEditEmail={() => setSignIn((prev) => ({ ...prev, step: 'email', pendingEmail: null, codeInput: '', sendsForPendingEmail: 0, error: null }))}
                 />
               )}
             </>

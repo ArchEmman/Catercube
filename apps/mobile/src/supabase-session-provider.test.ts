@@ -47,12 +47,12 @@ class FakeSupabaseAuth implements SupabaseAuthLike {
     error: null
   });
 
-  async signInWithOtp(credentials: { phone: string }) {
-    this.calls.push(`signInWithOtp:${credentials.phone}`);
+  async signInWithOtp(credentials: { email: string }) {
+    this.calls.push(`signInWithOtp:${credentials.email}`);
     return this.signInWithOtpImpl();
   }
-  async verifyOtp(params: { phone: string; token: string; type: 'sms' }) {
-    this.calls.push(`verifyOtp:${params.phone}:${params.token}:${params.type}`);
+  async verifyOtp(params: { email: string; token: string; type: 'email' }) {
+    this.calls.push(`verifyOtp:${params.email}:${params.token}:${params.type}`);
     return this.verifyOtpImpl();
   }
   async refreshSession() {
@@ -115,40 +115,40 @@ const CONFIG_ENV = {
 // -------------------------------------------------------------------------------------------------
 
 describe('D-012 Supabase adapter: OTP request delegates to the SDK', () => {
-  it('calls signInWithOtp with the phone only, and reports success', async () => {
+  it('calls signInWithOtp with the email only, and reports success', async () => {
     const auth = new FakeSupabaseAuth();
     const provider = new SupabaseSessionProvider(auth);
 
-    const result = await provider.requestOtp('+919876543210');
+    const result = await provider.requestOtp('host@example.com');
     assert.deepEqual(result, { ok: true });
-    assert.deepEqual(auth.calls, ['signInWithOtp:+919876543210']);
+    assert.deepEqual(auth.calls, ['signInWithOtp:host@example.com']);
   });
 
   it('never returns or observes a generated code', async () => {
     // The fake returns no session and no code, matching the real AuthOtpResponse shape.
     const auth = new FakeSupabaseAuth();
     const provider = new SupabaseSessionProvider(auth);
-    const result = await provider.requestOtp('+919876543210');
+    const result = await provider.requestOtp('host@example.com');
     assert.equal(JSON.stringify(result).includes('code'), false);
   });
 
   it('maps a rate-limit error to rate_limited', async () => {
     const auth = new FakeSupabaseAuth();
     auth.signInWithOtpImpl = async () => ({ data: { user: null, session: null }, error: { status: 429 } });
-    assert.deepEqual(await new SupabaseSessionProvider(auth).requestOtp('+919876543210'), {
+    assert.deepEqual(await new SupabaseSessionProvider(auth).requestOtp('host@example.com'), {
       ok: false,
       reason: 'rate_limited'
     });
   });
 
-  it('maps a 4xx to invalid_phone without leaking provider text', async () => {
+  it('maps a 4xx to invalid_email without leaking provider text', async () => {
     const auth = new FakeSupabaseAuth();
     auth.signInWithOtpImpl = async () => ({
       data: { user: null, session: null },
-      error: { status: 400, message: 'Phone number +919876543210 is not a valid number for this project' }
+      error: { status: 400, message: 'Email address is not valid' }
     });
-    const result = await new SupabaseSessionProvider(auth).requestOtp('+919876543210');
-    assert.deepEqual(result, { ok: false, reason: 'invalid_phone' });
+    const result = await new SupabaseSessionProvider(auth).requestOtp('host@example.com');
+    assert.deepEqual(result, { ok: false, reason: 'invalid_email' });
     // The provider's message names the number; it must not reach the UI.
     assert.equal(JSON.stringify(result).includes('9876543210'), false);
   });
@@ -159,7 +159,7 @@ describe('D-012 Supabase adapter: OTP request delegates to the SDK', () => {
       data: { user: null, session: null },
       error: { message: 'Failed to fetch' }
     });
-    assert.deepEqual(await new SupabaseSessionProvider(auth).requestOtp('+919876543210'), {
+    assert.deepEqual(await new SupabaseSessionProvider(auth).requestOtp('host@example.com'), {
       ok: false,
       reason: 'network_error'
     });
@@ -170,7 +170,7 @@ describe('D-012 Supabase adapter: OTP request delegates to the SDK', () => {
     auth.signInWithOtpImpl = async () => {
       throw new Error('boom');
     };
-    assert.deepEqual(await new SupabaseSessionProvider(auth).requestOtp('+919876543210'), {
+    assert.deepEqual(await new SupabaseSessionProvider(auth).requestOtp('host@example.com'), {
       ok: false,
       reason: 'network_error'
     });
@@ -182,7 +182,7 @@ describe('D-012 Supabase adapter: OTP request delegates to the SDK', () => {
       data: { user: null, session: null },
       error: { status: 503, message: 'upstream unavailable' }
     });
-    assert.deepEqual(await new SupabaseSessionProvider(auth).requestOtp('+919876543210'), {
+    assert.deepEqual(await new SupabaseSessionProvider(auth).requestOtp('host@example.com'), {
       ok: false,
       reason: 'provider_rejected'
     });
@@ -194,19 +194,19 @@ describe('D-012 Supabase adapter: OTP request delegates to the SDK', () => {
 // -------------------------------------------------------------------------------------------------
 
 describe('D-012 Supabase adapter: OTP verification delegates to the SDK', () => {
-  it('passes phone, token and type sms, then returns the provider session', async () => {
+  it('passes email, token and type email, then returns the provider session', async () => {
     const auth = new FakeSupabaseAuth();
     auth.verifyOtpImpl = async () => ({
       data: { user: { id: 'user-1' }, session: session() },
       error: null
     });
 
-    const result = await new SupabaseSessionProvider(auth).verifyOtp('+919876543210', '424242');
+    const result = await new SupabaseSessionProvider(auth).verifyOtp('host@example.com', '424242');
     assert.equal(result.ok, true);
     assert.equal(result.ok && result.session.accessToken, 'sb-access-1');
     assert.equal(result.ok && result.session.refreshToken, 'sb-refresh-1');
     assert.equal(result.ok && result.session.subject, 'user-1');
-    assert.deepEqual(auth.calls, ['verifyOtp:+919876543210:424242:sms']);
+    assert.deepEqual(auth.calls, ['verifyOtp:host@example.com:424242:email']);
   });
 
   it('maps a wrong code to invalid_code', async () => {
@@ -215,7 +215,7 @@ describe('D-012 Supabase adapter: OTP verification delegates to the SDK', () => 
       data: { user: null, session: null },
       error: { status: 401, message: 'Invalid token' }
     });
-    assert.deepEqual(await new SupabaseSessionProvider(auth).verifyOtp('+919876543210', '000000'), {
+    assert.deepEqual(await new SupabaseSessionProvider(auth).verifyOtp('host@example.com', '000000'), {
       ok: false,
       reason: 'invalid_code'
     });
@@ -227,7 +227,7 @@ describe('D-012 Supabase adapter: OTP verification delegates to the SDK', () => 
       data: { user: null, session: null },
       error: { status: 403, message: 'Token has expired' }
     });
-    assert.deepEqual(await new SupabaseSessionProvider(auth).verifyOtp('+919876543210', '111111'), {
+    assert.deepEqual(await new SupabaseSessionProvider(auth).verifyOtp('host@example.com', '111111'), {
       ok: false,
       reason: 'expired_code'
     });
@@ -239,7 +239,7 @@ describe('D-012 Supabase adapter: OTP verification delegates to the SDK', () => 
       data: { user: null, session: null },
       error: { status: 429, message: 'too many requests' }
     });
-    assert.deepEqual(await new SupabaseSessionProvider(auth).verifyOtp('+919876543210', '222222'), {
+    assert.deepEqual(await new SupabaseSessionProvider(auth).verifyOtp('host@example.com', '222222'), {
       ok: false,
       reason: 'rate_limited'
     });
@@ -249,7 +249,7 @@ describe('D-012 Supabase adapter: OTP verification delegates to the SDK', () => 
     // The SDK can return user without session on some paths; persisting that would be a dead credential.
     const auth = new FakeSupabaseAuth();
     auth.verifyOtpImpl = async () => ({ data: { user: { id: 'user-1' }, session: null }, error: null });
-    assert.deepEqual(await new SupabaseSessionProvider(auth).verifyOtp('+919876543210', '424242'), {
+    assert.deepEqual(await new SupabaseSessionProvider(auth).verifyOtp('host@example.com', '424242'), {
       ok: false,
       reason: 'provider_rejected'
     });
@@ -261,7 +261,7 @@ describe('D-012 Supabase adapter: OTP verification delegates to the SDK', () => 
       data: { user: { id: 'user-1' }, session: session({ refresh_token: '' }) },
       error: null
     });
-    assert.deepEqual(await new SupabaseSessionProvider(auth).verifyOtp('+919876543210', '424242'), {
+    assert.deepEqual(await new SupabaseSessionProvider(auth).verifyOtp('host@example.com', '424242'), {
       ok: false,
       reason: 'provider_rejected'
     });
@@ -273,7 +273,7 @@ describe('D-012 Supabase adapter: OTP verification delegates to the SDK', () => 
       data: { user: null, session: session({ user: null }) },
       error: null
     });
-    assert.deepEqual(await new SupabaseSessionProvider(auth).verifyOtp('+919876543210', '424242'), {
+    assert.deepEqual(await new SupabaseSessionProvider(auth).verifyOtp('host@example.com', '424242'), {
       ok: false,
       reason: 'provider_rejected'
     });
@@ -285,7 +285,7 @@ describe('D-012 Supabase adapter: OTP verification delegates to the SDK', () => 
       data: { user: { id: 'user-1' }, session: session({ expires_in: 0 }) },
       error: null
     });
-    const result = await new SupabaseSessionProvider(auth).verifyOtp('+919876543210', '424242');
+    const result = await new SupabaseSessionProvider(auth).verifyOtp('host@example.com', '424242');
     assert.equal(result.ok && result.session.expiresInSeconds, 3600);
   });
 });
@@ -469,7 +469,7 @@ describe('D-012 Supabase adapter drives the secure session manager end-to-end', 
       error: null
     });
 
-    const verified = await provider.verifyOtp('+919876543210', '424242');
+    const verified = await provider.verifyOtp('host@example.com', '424242');
     assert.equal(verified.ok, true);
     if (!verified.ok) return;
 

@@ -10,7 +10,7 @@ import {
 import { tokens } from './tokens.ts';
 import {
   OTP_LENGTH,
-  formatIndianMobile,
+  formatEmail,
   providerErrorCopy,
   signInView,
   storageFailureCopy,
@@ -46,50 +46,45 @@ import {
  *   - every control meets the 44x44 minimum (`tokens.touchTargetMin`).
  */
 
-export function PhoneEntry({
+export function EmailEntry({
   state,
-  onPhoneChange,
+  onEmailChange,
   onSend
 }: {
   state: SignInState;
-  onPhoneChange: (value: string) => void;
+  onEmailChange: (value: string) => void;
   onSend: () => void;
 }) {
   const view = signInView(state);
   return (
     <View style={styles.card}>
       <Text style={styles.sectionTitle} accessibilityRole="header">
-        Sign in with your mobile number
+        Sign in with your email address
       </Text>
       <Text style={styles.bodySecondary}>
-        We send a one-time code by SMS. There is no password to remember.
+        We send a one-time code by email. There is no password to remember.
       </Text>
 
       <View style={styles.fieldGroup}>
-        <Text style={styles.fieldLabel}>Mobile number</Text>
-        <View style={styles.phoneRow}>
-          {/* Country prefix is text, not an input: the pilot is India-only, so a picker would be
-              a control that looks interactive and cannot do anything. */}
-          <Text style={styles.prefix} accessibilityElementsHidden importantForAccessibility="no">
-            +91
-          </Text>
-          <TextInput
-            value={state.phoneInput}
-            onChangeText={onPhoneChange}
-            style={styles.input}
-            keyboardType="phone-pad"
-            textContentType="telephoneNumber"
-            autoComplete="tel"
-            autoCorrect={false}
-            maxLength={15}
-            editable={!state.busy}
-            accessibilityLabel="Mobile number, 10 digits"
-            accessibilityHint="Enter the 10-digit Indian mobile number that should receive the code"
-            returnKeyType="send"
-            onSubmitEditing={onSend}
-          />
-        </View>
-        <Text style={styles.hint}>10 digits, starting with 6, 7, 8 or 9.</Text>
+        <Text style={styles.fieldLabel}>Email address</Text>
+        <TextInput
+          value={state.emailInput}
+          onChangeText={onEmailChange}
+          style={styles.input}
+          keyboardType="email-address"
+          textContentType="emailAddress"
+          autoComplete="email"
+          autoCorrect={false}
+          autoCapitalize="none"
+          inputMode="email"
+          maxLength={254}
+          editable={!state.busy}
+          accessibilityLabel="Email address"
+          accessibilityHint="Enter the email address that should receive the code"
+          returnKeyType="send"
+          onSubmitEditing={onSend}
+        />
+        <Text style={styles.hint}>The address a one-time code will be sent to, e.g. name@company.com.</Text>
       </View>
 
       {state.error ? <InlineError code={state.error} /> : null}
@@ -98,7 +93,7 @@ export function PhoneEntry({
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={view.sendLabel}
-        accessibilityHint="Sends a one-time code to the number entered above"
+        accessibilityHint="Sends a one-time code to the address entered above"
         accessibilityState={{ disabled: !view.canSend, busy: state.busy }}
         disabled={!view.canSend}
         onPress={onSend}
@@ -128,17 +123,17 @@ export function CodeEntry({
   onCodeChange,
   onVerify,
   onResend,
-  onEditPhone
+  onEditEmail
 }: {
   state: SignInState;
   onCodeChange: (value: string) => void;
   onVerify: () => void;
   onResend: () => void;
-  onEditPhone: () => void;
+  onEditEmail: () => void;
 }) {
   const view = signInView(state);
-  const pending = state.pendingPhone ?? '';
-  const resendCount = state.sendsForPendingPhone;
+  const pending = state.pendingEmail ?? '';
+  const resendCount = state.sendsForPendingEmail;
 
   return (
     <View style={styles.card}>
@@ -146,7 +141,7 @@ export function CodeEntry({
         Enter the 6-digit code
       </Text>
       <Text style={styles.bodySecondary}>
-        Sent to {formatIndianMobile(pending)}. It expires shortly, so enter it as soon as it arrives.
+        Sent to {formatEmail(pending)}. It expires shortly, so enter it as soon as it arrives.
       </Text>
 
       <View style={styles.fieldGroup}>
@@ -157,14 +152,15 @@ export function CodeEntry({
           style={[styles.input, styles.codeInput]}
           keyboardType="number-pad"
           textContentType="oneTimeCode"
-          autoComplete="sms-otp"
+          autoComplete="one-time-code"
           maxLength={OTP_LENGTH}
           editable={!state.busy}
-          accessibilityLabel="6-digit code from the SMS"
-          accessibilityHint="Enter the code that was sent to your mobile number"
+          accessibilityLabel="6-digit code from your email"
+          accessibilityHint="Enter the code that was sent to your email address"
           returnKeyType="done"
           onSubmitEditing={onVerify}
-          // Android's SMS retriever can fill this automatically; both attributes are inert on iOS.
+          // A one-time-code keyboard hint helps password managers fill OTPs; there is no SMS
+          // retriever path any more — the code arrives by email.
         />
         <Text style={styles.hint} accessibilityLiveRegion="polite">
           {state.codeInput.length} of {OTP_LENGTH} digits
@@ -201,7 +197,7 @@ export function CodeEntry({
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={resendCount > 1 ? 'Send another code' : 'Send a new code'}
-          accessibilityHint={`Requests a fresh SMS to ${formatIndianMobile(pending)}`}
+          accessibilityHint={`Requests a fresh email to ${formatEmail(pending)}`}
           accessibilityState={{ disabled: !view.canResend, busy: state.busy }}
           disabled={!view.canResend}
           onPress={onResend}
@@ -215,21 +211,21 @@ export function CodeEntry({
         </Pressable>
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel="Use a different number"
-          accessibilityHint="Discards the current code and returns to the number entry screen"
+          accessibilityLabel="Use a different email"
+          accessibilityHint="Discards the current code and returns to the email entry screen"
           accessibilityState={{ disabled: state.busy }}
           disabled={state.busy}
-          onPress={onEditPhone}
+          onPress={onEditEmail}
           style={({ pressed }) => [styles.linkBtn, pressed && styles.linkBtnPressed]}
         >
-          <Text style={styles.linkBtnText}>Use a different number</Text>
+          <Text style={styles.linkBtnText}>Use a different email</Text>
         </Pressable>
       </View>
 
       {/* Honest about the provider's throttle instead of letting the user discover it as an error. */}
       {resendCount > 0 ? (
         <Text style={styles.caption}>
-          Each code request counts against the provider&apos;s per-number limit, so wait for the SMS
+          Each code request counts against the provider&apos;s rate limits, so wait for the email
           rather than tapping again.
         </Text>
       ) : null}
@@ -696,24 +692,6 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: '700',
     color: tokens.colors.textPrimary
-  },
-  phoneRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    borderWidth: 1,
-    borderColor: tokens.colors.border,
-    borderRadius: tokens.radius.md,
-    backgroundColor: tokens.colors.subtle,
-    paddingHorizontal: 10
-  },
-  prefix: {
-    fontSize: 15,
-    fontWeight: '700',
-    color: tokens.colors.textSecondary,
-    paddingRight: 8,
-    // A hairline divider reads as "this is part of the field", without implying it is editable.
-    borderRightWidth: StyleSheet.hairlineWidth,
-    borderRightColor: tokens.colors.border
   },
   input: {
     flex: 1,

@@ -14,7 +14,7 @@ import { writeFileSync, mkdirSync } from 'node:fs';
 import { register } from 'node:module';
 register('./rn-alias.mjs', import.meta.url);
 
-const { PhoneEntry, CodeEntry, AuthUnavailable, RestoringSession, SessionEndedNotice, SignedInPendingRole } =
+const { EmailEntry, CodeEntry, AuthUnavailable, RestoringSession, SessionEndedNotice, SignedInPendingRole } =
   await import('../apps/mobile/src/signin-screens.tsx');
 const { initialSignInState, initialSessionPhase } = await import('../apps/mobile/src/signin-flow.ts');
 
@@ -35,39 +35,39 @@ function page(title, body) {
 }
 
 const states = [
-  ['01-phone-empty', 'Phone entry · empty', PhoneEntry, { state: initialSignInState(), onPhoneChange() {}, onSend() {} }],
-  ['02-phone-valid', 'Phone entry · valid number', PhoneEntry, {
-    state: { ...initialSignInState(), phoneInput: '98765 43210' }, onPhoneChange() {}, onSend() {}
+  ['01-email-empty', 'Email entry · empty', EmailEntry, { state: initialSignInState(), onEmailChange() {}, onSend() {} }],
+  ['02-email-valid', 'Email entry · valid address', EmailEntry, {
+    state: { ...initialSignInState(), emailInput: 'host@example.com' }, onEmailChange() {}, onSend() {}
   }],
-  ['03-phone-error', 'Phone entry · rate limited', PhoneEntry, {
-    state: { ...initialSignInState(), phoneInput: '9876543210', error: 'rate_limited' }, onPhoneChange() {}, onSend() {}
+  ['03-email-error', 'Email entry · rate limited', EmailEntry, {
+    state: { ...initialSignInState(), emailInput: 'host@example.com', error: 'rate_limited' }, onEmailChange() {}, onSend() {}
   }],
-  ['04-phone-busy', 'Phone entry · sending', PhoneEntry, {
-    state: { ...initialSignInState(), phoneInput: '9876543210', busy: true }, onPhoneChange() {}, onSend() {}
+  ['04-email-busy', 'Email entry · sending', EmailEntry, {
+    state: { ...initialSignInState(), emailInput: 'host@example.com', busy: true }, onEmailChange() {}, onSend() {}
   }],
   ['05-code-empty', 'Code entry · empty', CodeEntry, {
-    state: { step: 'code', phoneInput: '9876543210', pendingPhone: '+919876543210', codeInput: '', busy: false,
-             storageFailure: null, error: null, sendsForPendingPhone: 1 },
-    onCodeChange() {}, onVerify() {}, onResend() {}, onEditPhone() {}
+    state: { step: 'code', emailInput: 'host@example.com', pendingEmail: 'host@example.com', codeInput: '', busy: false,
+             storageFailure: null, error: null, sendsForPendingEmail: 1 },
+    onCodeChange() {}, onVerify() {}, onResend() {}, onEditEmail() {}
   }],
   ['06-code-partial', 'Code entry · partial', CodeEntry, {
-    state: { step: 'code', phoneInput: '9876543210', pendingPhone: '+919876543210', codeInput: '482', busy: false,
-             storageFailure: null, error: null, sendsForPendingPhone: 1 },
-    onCodeChange() {}, onVerify() {}, onResend() {}, onEditPhone() {}
+    state: { step: 'code', emailInput: 'host@example.com', pendingEmail: 'host@example.com', codeInput: '482', busy: false,
+             storageFailure: null, error: null, sendsForPendingEmail: 1 },
+    onCodeChange() {}, onVerify() {}, onResend() {}, onEditEmail() {}
   }],
   ['07-code-invalid', 'Code entry · wrong code', CodeEntry, {
-    state: { step: 'code', phoneInput: '9876543210', pendingPhone: '+919876543210', codeInput: '111111', busy: false,
-             storageFailure: null, error: 'invalid_code', sendsForPendingPhone: 1 },
-    onCodeChange() {}, onVerify() {}, onResend() {}, onEditPhone() {}
+    state: { step: 'code', emailInput: 'host@example.com', pendingEmail: 'host@example.com', codeInput: '111111', busy: false,
+             storageFailure: null, error: 'invalid_code', sendsForPendingEmail: 1 },
+    onCodeChange() {}, onVerify() {}, onResend() {}, onEditEmail() {}
   }],
   ['08-code-expired', 'Code entry · expired code', CodeEntry, {
-    state: { step: 'code', phoneInput: '9876543210', pendingPhone: '+919876543210', codeInput: '', busy: false,
-             storageFailure: null, error: 'expired_code', sendsForPendingPhone: 1 },
-    onCodeChange() {}, onVerify() {}, onResend() {}, onEditPhone() {}
+    state: { step: 'code', emailInput: 'host@example.com', pendingEmail: 'host@example.com', codeInput: '', busy: false,
+             storageFailure: null, error: 'expired_code', sendsForPendingEmail: 1 },
+    onCodeChange() {}, onVerify() {}, onResend() {}, onEditEmail() {}
   }],
-  ['09-storage-failure', 'Phone entry · session not stored', PhoneEntry, {
-    state: { ...initialSignInState(), phoneInput: '9876543210', storageFailure: 'too_large' },
-    onPhoneChange() {}, onSend() {}
+  ['09-storage-failure', 'Email entry · session not stored', EmailEntry, {
+    state: { ...initialSignInState(), emailInput: 'host@example.com', storageFailure: 'too_large' },
+    onEmailChange() {}, onSend() {}
   }],
   ['10-auth-unavailable', 'Sign-in not configured', AuthUnavailable, {}],
   ['11-restoring', 'Restoring session', RestoringSession, {}],
@@ -85,7 +85,7 @@ for (const [id, title, Component, props] of states) {
   manifest.push({ id, title, bytes: html.length });
 }
 
-writeFileSync(new URL('index.html', out), page('CaterCube · D-012 render evidence',
+writeFileSync(new URL('index.html', out), page('CaterCube · D-012 render evidence (email OTP sign-in)',
   `<ul style="font:14px/1.7 system-ui;color:#141413;padding-left:18px">${manifest
     .map((m) => `<li><a href="./${m.id}.html">${m.title}</a></li>`).join('')}</ul>
    <p style="font:12px/1.6 system-ui;color:#92400e">Rendered with react-native-web + react-dom/server.

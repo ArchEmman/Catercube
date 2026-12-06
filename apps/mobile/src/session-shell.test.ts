@@ -39,7 +39,7 @@ class FakeStore implements SecureKeyValueStore {
 class FakeProvider implements SignInProvider {
   readonly calls: string[] = [];
   requestImpl: () => Promise<OtpRequestResult> = async () => ({ ok: true });
-  verifyImpl: (phone: string, code: string) => Promise<OtpVerifyResult> = async () => ({
+  verifyImpl: (email: string, code: string) => Promise<OtpVerifyResult> = async () => ({
     ok: true,
     session: {
       accessToken: 'at-1',
@@ -59,13 +59,13 @@ class FakeProvider implements SignInProvider {
   });
   signOutImpl: () => Promise<{ ok: boolean }> = async () => ({ ok: true });
 
-  async requestOtp(phone: string) {
-    this.calls.push(`requestOtp:${phone}`);
+  async requestOtp(email: string) {
+    this.calls.push(`requestOtp:${email}`);
     return this.requestImpl();
   }
-  async verifyOtp(phone: string, code: string) {
-    this.calls.push(`verifyOtp:${phone}:${code}`);
-    return this.verifyImpl(phone, code);
+  async verifyOtp(email: string, code: string) {
+    this.calls.push(`verifyOtp:${email}:${code}`);
+    return this.verifyImpl(email, code);
   }
   async refresh(session: { accessToken: string; refreshToken: string }) {
     this.calls.push(`refresh:${session.refreshToken}`);
@@ -114,16 +114,16 @@ function reduceSignInLocal(state: SignInState, event: SignInEvent): SignInState 
 // -------------------------------------------------------------------------------------------------
 
 describe('shell: send then verify', () => {
-  it('sends the normalised number and advances to the code step', async () => {
+  it('sends the normalised address and advances to the code step', async () => {
     const provider = new FakeProvider();
     const { shell } = wiring(provider);
 
-    const typed: SignInState = { ...initialSignInState(), phoneInput: '98765 43210' };
+    const typed: SignInState = { ...initialSignInState(), emailInput: ' Host@Example.com ' };
     const { state } = await shell.handle(typed, { type: 'send_requested' });
 
-    assert.deepEqual(provider.calls, ['requestOtp:+919876543210']);
+    assert.deepEqual(provider.calls, ['requestOtp:host@example.com']);
     assert.equal(state.step, 'code');
-    assert.equal(state.pendingPhone, '+919876543210');
+    assert.equal(state.pendingEmail, 'host@example.com');
     assert.equal(state.busy, false);
   });
 
@@ -132,7 +132,7 @@ describe('shell: send then verify', () => {
     const { shell, store } = wiring(provider);
 
     const sent = await shell.handle(
-      { ...initialSignInState(), phoneInput: '9876543210' },
+      { ...initialSignInState(), emailInput: 'host@example.com' },
       { type: 'send_requested' }
     );
     const verified = await shell.handle(
@@ -141,7 +141,7 @@ describe('shell: send then verify', () => {
     );
 
     assert.equal(verified.signedIn, true);
-    assert.deepEqual(provider.calls, ['requestOtp:+919876543210', 'verifyOtp:+919876543210:482913']);
+    assert.deepEqual(provider.calls, ['requestOtp:host@example.com', 'verifyOtp:host@example.com:482913']);
 
     const stored = JSON.parse(store.data.get('catercube.auth.session')!) as StoredSession;
     assert.equal(stored.accessToken, 'at-1');
@@ -157,7 +157,7 @@ describe('shell: send then verify', () => {
     const { shell, store } = wiring(provider);
 
     const sent = await shell.handle(
-      { ...initialSignInState(), phoneInput: '9876543210' },
+      { ...initialSignInState(), emailInput: 'host@example.com' },
       { type: 'send_requested' }
     );
     const result = await shell.handle(
@@ -182,22 +182,22 @@ describe('shell: provider failures never sign anyone in', () => {
     const { shell } = wiring(provider);
 
     const { state, signedIn } = await shell.handle(
-      { ...initialSignInState(), phoneInput: '9876543210' },
+      { ...initialSignInState(), emailInput: 'host@example.com' },
       { type: 'send_requested' }
     );
 
     assert.equal(signedIn, false);
-    assert.equal(state.step, 'phone');
+    assert.equal(state.step, 'email');
     assert.equal(state.error, 'rate_limited');
   });
 
-  it('surfaces a network failure on verify and keeps the number', async () => {
+  it('surfaces a network failure on verify and keeps the address', async () => {
     const provider = new FakeProvider();
     provider.verifyImpl = async () => ({ ok: false, reason: 'network_error' });
     const { shell } = wiring(provider);
 
     const sent = await shell.handle(
-      { ...initialSignInState(), phoneInput: '9876543210' },
+      { ...initialSignInState(), emailInput: 'host@example.com' },
       { type: 'send_requested' }
     );
     const { state, signedIn } = await shell.handle(
@@ -207,7 +207,7 @@ describe('shell: provider failures never sign anyone in', () => {
 
     assert.equal(signedIn, false);
     assert.equal(state.error, 'network_error');
-    assert.equal(state.pendingPhone, '+919876543210');
+    assert.equal(state.pendingEmail, 'host@example.com');
   });
 });
 
@@ -231,7 +231,7 @@ describe('shell: SecureStore failures fail closed', () => {
     const { shell, store } = wiring(provider);
 
     const sent = await shell.handle(
-      { ...initialSignInState(), phoneInput: '9876543210' },
+      { ...initialSignInState(), emailInput: 'host@example.com' },
       { type: 'send_requested' }
     );
     const result = await shell.handle(
@@ -241,7 +241,7 @@ describe('shell: SecureStore failures fail closed', () => {
 
     assert.equal(result.signedIn, false, 'an unstorable session is not a sign-in');
     assert.equal(result.state.storageFailure, 'too_large');
-    assert.equal(result.state.step, 'phone');
+    assert.equal(result.state.step, 'email');
     assert.equal(store.data.size, 0);
   });
 
@@ -252,7 +252,7 @@ describe('shell: SecureStore failures fail closed', () => {
     const { shell } = wiring(provider, store);
 
     const sent = await shell.handle(
-      { ...initialSignInState(), phoneInput: '9876543210' },
+      { ...initialSignInState(), emailInput: 'host@example.com' },
       { type: 'send_requested' }
     );
     const result = await shell.handle(
@@ -279,7 +279,7 @@ describe('shell: SecureStore failures fail closed', () => {
     const { shell } = wiring(provider, store);
 
     const sent = await shell.handle(
-      { ...initialSignInState(), phoneInput: '9876543210' },
+      { ...initialSignInState(), emailInput: 'host@example.com' },
       { type: 'send_requested' }
     );
     await shell.handle({ ...sent.state, codeInput: '123456' }, { type: 'verify_requested' });
@@ -297,13 +297,13 @@ describe('shell: no provider configured', () => {
     const { shell } = wiring(null);
 
     const { state, signedIn } = await shell.handle(
-      { ...initialSignInState(), phoneInput: '9876543210' },
+      { ...initialSignInState(), emailInput: 'host@example.com' },
       { type: 'send_requested' }
     );
 
     assert.equal(signedIn, false);
     assert.equal(state.error, 'provider_rejected');
-    assert.equal(state.step, 'phone', 'must not advance to a code screen it cannot serve');
+    assert.equal(state.step, 'email', 'must not advance to a code screen it cannot serve');
     assert.equal(state.busy, false, 'busy must not get stuck');
   });
 
@@ -312,7 +312,7 @@ describe('shell: no provider configured', () => {
     let state = initialSignInState();
 
     const events: SignInEvent[] = [
-      { type: 'phone_changed', value: '9876543210' },
+      { type: 'email_changed', value: 'host@example.com' },
       { type: 'send_requested' },
       { type: 'send_succeeded' },
       { type: 'code_changed', value: '123456' },

@@ -7,7 +7,9 @@
  * `SessionProvider` / sign-in ports. It owns no auth logic of its own:
  *
  *   - OTP **issuance** → `supabase.auth.signInWithOtp()` (Supabase generates the code)
- *   - OTP **verification** → `supabase.auth.verifyOtp()` (Supabase compares the code)
+ *   - OTP **verification** → `supabase.auth.verifyOtp()` (Supabase compares the code).
+ *     Delivery channel (Session 27): **email OTP** — Supabase's own email pipeline, replacing the
+ *     MSG91/SMS direction (superseded by the owner). Still delivery only; still no custom OTP logic.
  *   - **Refresh + rotation + reuse detection** → `supabase.auth.refreshSession()` (Supabase's, entirely)
  *
  * We never generate a code, never compare one, never mint a token, and never implement rotation or
@@ -46,14 +48,14 @@ import type { SessionProvider, RefreshFailure, ProviderConfig } from './secure-s
  * a session has `access_token`, `refresh_token`, `expires_in` and a `user` with `id`.
  */
 export interface SupabaseAuthLike {
-  signInWithOtp(credentials: { phone: string }): Promise<{
+  signInWithOtp(credentials: { email: string }): Promise<{
     data: { user: unknown | null; session: unknown | null; messageId?: string | null };
     error: { message?: string; status?: number } | null;
   }>;
   verifyOtp(params: {
-    phone: string;
+    email: string;
     token: string;
-    type: 'sms';
+    type: 'email';
   }): Promise<{
     data: { user: { id: string } | null; session: SupabaseSessionLike | null };
     error: { message?: string; status?: number } | null;
@@ -83,7 +85,7 @@ export interface SupabaseSessionLike {
 
 export type OtpRequestResult =
   | { ok: true }
-  | { ok: false; reason: 'rate_limited' | 'invalid_phone' | 'network_error' | 'provider_rejected' };
+  | { ok: false; reason: 'rate_limited' | 'invalid_email' | 'network_error' | 'provider_rejected' };
 
 export type OtpVerifyResult =
   | { ok: true; session: { accessToken: string; refreshToken: string; expiresInSeconds: number; subject: string } }
@@ -91,8 +93,8 @@ export type OtpVerifyResult =
 
 /** Port for the sign-in screen. Supabase implements both calls; nothing here mints a code. */
 export interface OtpSignInProvider {
-  requestOtp(phone: string): Promise<OtpRequestResult>;
-  verifyOtp(phone: string, code: string): Promise<OtpVerifyResult>;
+  requestOtp(email: string): Promise<OtpRequestResult>;
+  verifyOtp(email: string, code: string): Promise<OtpVerifyResult>;
 }
 
 // -------------------------------------------------------------------------------------------------
@@ -103,8 +105,8 @@ export interface OtpSignInProvider {
  * Map a provider error to our vocabulary.
  *
  * Deliberately coarse: the UI needs to distinguish "wrong code", "rate limited" and "try again later",
- * and nothing else. Provider error text is never surfaced to the user, because it can leak whether a
- * number is registered.
+ * and nothing else. Provider error text is never surfaced to the user, because it can leak whether an
+ * address is registered.
  */
 function classify(error: { message?: string; status?: number } | null): {
   /** Present only when the SDK reported an HTTP status; absence itself is meaningful (no response). */
@@ -198,11 +200,13 @@ export class SupabaseSessionProvider implements SessionProvider, OtpSignInProvid
 
   /**
    * Ask Supabase to send a code. **No code is generated here** — the SDK request carries only the
-   * phone number and Supabase's Send SMS Hook delivers via MSG91.
+   * email address, and Supabase Auth composes and delivers the email itself (built-in sender or the
+   * owner-configured SMTP). The email is the OTP user identity: the same normalised string must be
+   * passed to the verify call.
    */
-  async requestOtp(phone: string): Promise<OtpRequestResult> {
+  async requestOtp(email: string): Promise<OtpRequestResult> {
     try {
-      const { error } = await this.auth.signInWithOtp({ phone });
+      const { error } = await this.auth.signInWithOtp({ email });
       if (!error) return { ok: true };
 
       const classified = classify(error);
@@ -210,7 +214,7 @@ export class SupabaseSessionProvider implements SessionProvider, OtpSignInProvid
       if (isNetworkish(classified)) return { ok: false, reason: 'network_error' };
       // Supabase rejects a malformed number with a 400; treat anything 4xx as a bad request.
       if (classified.status !== null && classified.status >= 400 && classified.status < 500) {
-        return { ok: false, reason: 'invalid_phone' };
+        return { ok: false, reason: 'invalid_email' };
       }
       return { ok: false, reason: 'provider_rejected' };
     } catch {
@@ -222,9 +226,9 @@ export class SupabaseSessionProvider implements SessionProvider, OtpSignInProvid
    * Ask Supabase to verify a code. **We never compare the code ourselves** — `verifyOtp` does, and a
    * failure here is the provider's verdict.
    */
-  async verifyOtp(phone: string, code: string): Promise<OtpVerifyResult> {
+  async verifyOtp(email: string, code: string): Promise<OtpVerifyResult> {
     try {
-      const { data, error } = await this.auth.verifyOtp({ phone, token: code, type: 'sms' });
+      const { data, error } = await this.auth.verifyOtp({ email, token: code, type: 'email' });
       if (error) {
         const classified = classify(error);
         if (isRateLimited(classified)) return { ok: false, reason: 'rate_limited' };

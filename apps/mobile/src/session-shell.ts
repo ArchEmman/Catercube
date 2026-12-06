@@ -128,14 +128,14 @@ export function createSessionShell(deps: SessionShellDeps): SessionShell {
         const failed: SignInState = {
           ...next,
           busy: false,
-          step: effect.kind === 'send_otp' ? 'phone' : next.step,
+          step: effect.kind === 'send_otp' ? 'email' : next.step,
           error: 'provider_rejected'
         };
         return { state: failed, signedIn: false, subject: null };
       }
 
       if (effect.kind === 'send_otp') {
-        const result = await provider.requestOtp(effect.phone);
+        const result = await provider.requestOtp(effect.email);
         if (result.ok) {
           return {
             state: reduceSignIn(next, { type: 'send_succeeded' }).state,
@@ -151,12 +151,12 @@ export function createSessionShell(deps: SessionShellDeps): SessionShell {
       }
 
       // effect.kind === 'verify_otp'
-      const verified = await provider.verifyOtp(effect.phone, effect.code);
+      const verified = await provider.verifyOtp(effect.email, effect.code);
       if (!verified.ok) {
         return {
           state: reduceSignIn(next, {
             type: 'verify_failed',
-            reason: verified.reason as Exclude<ProviderErrorCode, 'invalid_phone'>
+            reason: verified.reason as Exclude<ProviderErrorCode, 'invalid_email'>
           }).state,
           signedIn: false,
           subject: null

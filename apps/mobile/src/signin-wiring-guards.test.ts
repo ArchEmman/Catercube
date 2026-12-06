@@ -33,7 +33,7 @@ describe('the two sign-in surfaces are separate branches', () => {
       /auth\.mode\.kind === 'enabled' \?/,
       'the provider surface must be gated on the enabled mode'
     );
-    assert.match(code, /<PhoneEntry/, 'phone entry must be rendered');
+    assert.match(code, /<EmailEntry/, 'email entry must be rendered');
     assert.match(code, /<CodeEntry/, 'code entry must be rendered');
   });
 
@@ -64,8 +64,8 @@ describe('the two sign-in surfaces are separate branches', () => {
   it('does not render the chooser while a session is being restored', () => {
     // `RestoringSession` must be the first arm inside enabled mode, before any sign-in form.
     const restoringAt = code.indexOf('<RestoringSession');
-    const phoneAt = code.indexOf('<PhoneEntry');
-    assert.ok(restoringAt > 0 && restoringAt < phoneAt, 'restore must resolve before sign-in UI');
+    const emailAt = code.indexOf('<EmailEntry');
+    assert.ok(restoringAt > 0 && restoringAt < emailAt, 'restore must resolve before sign-in UI');
   });
 });
 
@@ -84,7 +84,7 @@ describe('the real session surface never invents a role', () => {
   });
 
   it('the demo principal and the real session are never both set from one action', () => {
-    // Signing in through the phone flow must not call selectPrincipal.
+    // Signing in through the email flow must not call selectPrincipal.
     const enabledBranch = code.slice(
       code.indexOf("auth.mode.kind === 'enabled' ?"),
       code.indexOf("auth.mode.kind === 'not_configured'")
@@ -135,7 +135,7 @@ describe('accessibility and touch targets in the sign-in UI', () => {
 
   it('every text input has an accessibilityLabel and a hint', () => {
     const inputs = screens.match(/<TextInput[\s\S]*?\/>/g) ?? [];
-    assert.ok(inputs.length >= 2, 'phone and code fields must both exist');
+    assert.ok(inputs.length >= 2, 'email and code fields must both exist');
     for (const input of inputs) {
       assert.match(input, /accessibilityLabel=/, 'an input without a label is unusable with a screen reader');
     }
@@ -170,12 +170,23 @@ describe('accessibility and touch targets in the sign-in UI', () => {
     // sign-in layout is the usual cause of clipped buttons on small phones.
     assert.doesNotMatch(screens, /\bwidth:\s*\d+/, 'no numeric widths in the sign-in screens');
     assert.doesNotMatch(screens, /\bmaxWidth:/, 'no max width that would fight large text');
-    // The phone field's inner TextInput is the only flex child, so the row cannot overflow.
-    assert.match(screens, /input: \{[^}]*flex: 1/, 'the phone input must be the flexible child');
+    // The email input keeps flex sizing so long addresses wrap rather than overflow; the code
+    // field caps its length so a paste cannot overflow it.
+    assert.match(screens, /input: \{[^}]*flex: 1/, 'the email input must be the flexible child');
+    assert.match(screens, /maxLength=\{OTP_LENGTH\}/, 'the code field must cap its length');
   });
 
   it('the code field declares an OTP content type so the OS can autofill it', () => {
     assert.match(screens, /textContentType="oneTimeCode"/);
-    assert.match(screens, /autoComplete="sms-otp"/);
+    assert.match(screens, /autoComplete="one-time-code"/);
+  });
+
+  it('the email field is an email field (keyboard, content type, no autocapitalisation)', () => {
+    assert.match(screens, /keyboardType="email-address"/);
+    assert.match(screens, /textContentType="emailAddress"/);
+    assert.match(screens, /autoComplete="email"/);
+    assert.match(screens, /autoCapitalize="none"/, 'addresses are lowercased before they are sent');
+    assert.doesNotMatch(screens, /keyboardType="phone-pad"/, 'no phone keyboard may survive the migration');
+    assert.doesNotMatch(screens, /\+91/, 'no country prefix may survive the migration');
   });
 });

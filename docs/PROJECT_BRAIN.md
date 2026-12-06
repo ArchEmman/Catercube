@@ -150,6 +150,14 @@ Still open: **service coverage matrix and capacity limits (`D-005`)**, city roll
   explicit "may or may not have gone through" state, not a retry loop; and the acknowledgement's
   missing server-side duplicate guard is mitigated by single-flight UI until a server decision
   lands.
+- **Session 27 moved Preview sign-in from SMS to email.** The owner superseded the MSG91 direction
+  one session after it was chosen: the mobile flow now does Supabase **email** OTP, with the adapter
+  as thin as ever (no code is generated, stored or compared by the app). Two facts now live in code:
+  the email address is the OTP user identity (the same normalised string must reach send and verify),
+  and the built-in Supabase sender is a team-only, 2/hour smoke-test service — real Preview needs
+  owner-side custom SMTP with a `{{ .Token }}` template. Everything that mattered survived the
+  channel change untouched: SecureStore-only persistence, the server-side subject→Principal mapping,
+  fail-closed unmapped users, and the sandbox-only demo surface.
 - **Session 26 fixed the SMS delivery choice and the staff/admin default.** MSG91 is the working
   initial Preview provider (`D-022`, owner-delegated; Gupshup deferred), reached only through
   Supabase's Send SMS Hook — Supabase still generates and verifies every OTP, so no custom OTP logic
