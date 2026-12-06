@@ -900,3 +900,71 @@ redacted from customer views (`authz.ts`) — it is not a payout instruction.
 - **Revisit when:** CA/legal rules on collecting before capacity review (including hold-before-capture);
   the review SLA and refund deadline are set; `D-005` supplies a capacity model; a provider is approved
   (`D-007`).
+
+### D-022 — MSG91 is the working initial SMS delivery provider for Preview; Gupshup deferred (2026-12-06, owner-delegated)
+
+- **Decision:** The owner delegated the initial Preview SMS provider choice to the agent. **MSG91 is
+  adopted as the working choice**; **Gupshup is deferred** (no work, no evaluation continuation). This
+  is the *delivery* provider only, reached through Supabase Auth's **Send SMS Hook** — MSG91 is not a
+  native Supabase SMS provider.
+- **Division of responsibility (unchanged and binding):** **Supabase Auth generates and verifies the
+  OTP** and owns refresh rotation/reuse detection. **MSG91 delivers the message only.** No custom
+  OTP/token logic may be implemented on our side — the repo's deliberate posture stands: `SupabaseOtpClient`
+  only calls `/auth/v1/otp` + `/auth/v1/verify` and never mints/stores/compares a code;
+  `Msg91SmsSender` remains **deliberately not implemented** (returns a refusal) until real
+  prerequisites exist; the only wired sender in any test is the mock. The Session-9-era self-issued-OTP
+  code stays deleted.
+- **Verification performed BEFORE any credentials exist** (no account created, no key issued, no OTP
+  sent, nothing deployed, `D-012` OPEN):
+  - **Supabase path re-verified against current docs** (Auth Hooks page dated Nov 20, 2026; self-hosting
+    hook config Nov 26, 2026): the Send SMS hook is still the custom-provider path; HTTP hooks follow
+    the **Standard Webhooks** spec with a `v1,whsec_…` secret; the hook's total time budget is **5 s
+    including up to 3 retries (2 s backoff) on retryable 429/503**; payload limit **20 KB**; the hook
+    fires only when phone auth is enabled **and** `GOTRUE_SMS_AUTOCONFIRM` is off. Phone-login native
+    providers remain Twilio/MessageBird/Vonage/TextLocal (MSG91 needs the hook) per the assessment's
+    Nov 16, 2026 read.
+  - **India DLT requirements re-verified** (MSG91 help pages current June 2026): Principal Entity
+    registration (**₹5,000 + GST per operator portal** — consistent with the recorded ₹5,900 incl. GST),
+    **6-alphabet header** (company-name correlation may be challenged), content template with `{#var#}`
+    variables (1–2 max, **not the last token**, **brand name mandatory in the body**, ~2–4 business days),
+    and **`PE_ID` + `DLT_TE_ID` + sender on every API call**.
+  - **Two deltas recorded against the 2026-12-04 assessment:** (1) the Transactional-vs-Service-Implicit
+    conflict is **resolved by MSG91's own current FAQ — OTPs register under Service Implicit; the
+    Transactional category is for banks only** (MSG91 recommends applying under both if unsure and using
+    the Service-Implicit id); (2) **PE–TM chain binding is mandatory for ALL message types including OTP**
+    (TRAI rule since Dec 2024) — the owner must add MSG91's Telemarketer (Walkover Web Solutions,
+    TM ID `1302157225275643280`) on the DLT portal and complete the binding, or delivery blocks.
+- **Secret store (verified from the actual integration, not invented):** the MSG91 **authkey** and the
+  `SEND_SMS_HOOK_SECRET` live **only in the Supabase Send SMS hook's environment** (Supabase Edge
+  Function secrets — `supabase secrets set …` / dashboard), configured by the owner directly. The admin
+  server reads no MSG91 credential at all (grep-verified; `CATERCUBE_DLT_TEMPLATE_ID` is a template id,
+  not a secret, and is only passed to the sender that currently refuses). The mobile app receives only
+  the **publishable (anon) key**, public by design. Nothing provider-secret ever enters Git, chat, or
+  the app bundle; the `service_role` key, JWT secret and DB password are read by nothing in this repo.
+- **Consequence:** `D-012` **stays OPEN**. This decision changes what the owner should register
+  (MSG91 + DLT with the PE–TM step), not what runs. No real OTP send is authorized; the fail-closed
+  gates (`CATERCUBE_SUPABASE_OTP_ENABLED`, refusing senders, 503s) are the proof and stay untouched.
+
+### D-023 — Staff/admin authorization working default: least privilege, no admin bearer identities, owner-designated admin roles (2026-12-06, owner-delegated)
+
+- **Decision (working default until a production directory exists):**
+  1. **Least privilege everywhere** — every authorization decision stays deny-by-default and scoped by
+     role *and* object ownership/assignment (`authorizeAction()` / `projectBookingForPrincipal()`).
+  2. **No admin bearer identities are mapped now** — the fixture directory continues to map **no admin
+     subject** (pinned by tests), so all three admin capabilities (escalations, vendor verify, sandbox
+     reset) remain bearer-recognized but **fail-closed**, and admin capability stays web-cookie-only.
+  3. **Admin roles are individually owner-designated and server-assigned** — when the production
+     directory is built, an admin subject appears only through a server-side, owner-approved role
+     assignment recorded in our own store. Token claims (`role`, `app_metadata` content we did not
+     write, client input) never grant or elevate a role.
+  4. **Ordinary staff roles never gain cross-tenant admin access** — supervisor and field-worker
+     principals are scoped to their **assignment** in `authorizeAction()` (verified in code), and no
+     staff role passes any admin gate; "staff" is not a synonym for "admin".
+- **Why recorded:** the owner stated this as the working default for staff/admin policy. It restates
+  and locks in the pattern the code already enforces (S20/S23/S24 fail-closed outcomes; the
+  directory-maps-no-admin property test; the forged-claim tests), so future sessions must treat any
+  widening of bearer admin access as a change requiring the D-012 production-gated directory with
+  owner-approved role assignment.
+- **Consequence:** no code change in this session (the default is already the implemented behaviour);
+  `D-012` stays OPEN with the directory prerequisite; the S25 audit's route matrix remains the
+  reference for which routes this affects.

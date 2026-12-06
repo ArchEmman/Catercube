@@ -3,6 +3,21 @@
 **Status:** Assessment complete, **candidate validation complete**. **`D-012` remains OPEN.** No provider
 selected or approved, no account created, no credential issued, no OTP sent, no Production auth changed.
 
+> **Session 26 addendum (2026-12-06, owner-delegated — `D-022`):** **MSG91 adopted as the working
+> initial Preview SMS provider; Gupshup deferred.** Delivery only — Supabase Auth still generates and
+> verifies every OTP via the Send SMS Hook; no custom OTP/token logic. Re-verification against current
+> docs **before any credentials exist**: Supabase Auth Hooks (Nov 20, 2026) and self-hosting hook
+> config (Nov 26, 2026) confirm the hook path, Standard Webhooks secret (`v1,whsec_…`), 5 s budget
+> *including* up to 3 retries (2 s backoff) on 429/503, 20 KB payload, and the autoconfirm-OFF
+> requirement; MSG91 help pages (June 2026) confirm the DLT requirements and **resolve the two open
+> questions above**: OTP templates register under **Service Implicit** (Transactional is banks-only),
+> and **PE–TM chain binding is mandatory for OTP** (MSG91 Telemarketer = Walkover Web Solutions,
+> TM ID `1302157225275643280`). The secret store is fixed by the integration: MSG91 authkey + hook
+> secret live **only in the Supabase hook environment**; this repo reads no MSG91 credential and the
+> mobile bundle receives only the publishable key. Staff/admin policy working default recorded as
+> **`D-023`** (least privilege; no admin bearer identities mapped; admin roles owner-designated and
+> server-assigned; ordinary staff never cross-tenant admin).
+
 **Date:** 2026-12-04 · **Evidence convention:** **[V]** = verified from vendor docs or published package
 source · **[S]** = secondary source · **[A]** = assumption, unconfirmed. Dates below are the page's own
 last-updated date where the vendor published one.

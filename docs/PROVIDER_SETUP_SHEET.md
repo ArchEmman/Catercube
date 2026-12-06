@@ -9,6 +9,17 @@ read are marked so you do not waste time setting them.
 **Status:** `D-012` is **OPEN**. Nothing here has been executed. Completing it makes the real flow
 *possible*; it does not switch anything on.
 
+> **Session 26 update (2026-12-06, owner-delegated):** **MSG91 is now the working choice** for the
+> initial Preview SMS provider (`D-022`); Gupshup is deferred. The verification below re-checked the
+> Supabase Send SMS Hook path and India DLT requirements against current vendor docs (Supabase Auth
+> Hooks page dated Nov 20, 2026; MSG91 help pages current June 2026) **before any account or
+> credential exists**. Two deltas change the steps: **PE–TM chain binding is now an explicit step**
+> (mandatory for OTP since TRAI's Dec 2024 rule — MSG91's Telemarketer is Walkover Web Solutions, TM ID
+> `1302157225275643280`), and **the OTP template category is now answered: Service Implicit** (MSG91's
+> own FAQ; Transactional is banks-only — confirm on the chosen portal and apply under both if unsure,
+> then use the Service-Implicit id). Supabase Auth still generates and verifies the OTP; MSG91 is
+> delivery only; no custom OTP/token logic is implemented.
+
 ---
 
 ## 1. What the owner must obtain (in order)
@@ -17,19 +28,21 @@ read are marked so you do not waste time setting them.
 | --- | --- | --- | --- |
 | 1 | Supabase project in **South Asia (Mumbai) `ap-south-1`** | supabase.com dashboard → New project | **Yes** — region is permanent, cannot be changed later |
 | 2 | Publishable (anon) key + project URL | Project Settings → API | **Yes** |
-| 3 | TRAI **DLT Principal Entity** registration | Any operator portal (Jio / Airtel / Vi / BSNL) — the ledger is shared nationally | **Yes** — needs PAN, GSTIN, authorised signatory, ~₹5,900 incl. GST, days-to-weeks |
-| 4 | DLT **header** (6-char sender ID) | Same DLT portal | **Yes** |
-| 5 | DLT **content template** whose text matches the OTP message **exactly** | Same DLT portal; approval 24–48 h | **Yes** — a mismatch blocks at the operator even when the API returns 200 |
-| 6 | MSG91 account, wallet funded, PE/header/template mapped, "Test DLT" passed on one number | msg91.com | **Yes** for real delivery |
-| 7 | Supabase **Send SMS Hook** deployed and pointed at MSG91 | Supabase dashboard → Auth → Hooks (HTTP or Postgres function) | **Yes** |
-| 8 | Legal: Supabase DPA + MSG91 DPA reviewed for **DPDP** | — | **Yes** (owner/legal) |
+| 3 | TRAI **DLT Principal Entity** registration | Any operator portal (Jio / Airtel / Vi / BSNL) — the ledger is shared nationally | **Yes** — needs PAN, GSTIN, authorised signatory, ₹5,000 + GST per operator portal, days-to-weeks |
+| 4 | DLT **PE–TM chain binding** — add MSG91's Telemarketer (Walkover Web Solutions, TM ID `1302157225275643280`) and bind it to the entity | Same DLT portal ("TeleMarketer Request") | **Yes** — mandatory for ALL message types incl. OTP since TRAI's Dec 2024 rule; without the chain, messages block |
+| 5 | DLT **header** (6-alphabet sender ID, correlated with the company name) | Same DLT portal | **Yes** |
+| 6 | DLT **content template** whose text matches the OTP message **exactly** — category **Service Implicit** (OTPs; Transactional is banks-only per MSG91), `{#var#}` variables (1–2 max, not the last token, **brand name mandatory in the body**) | Same DLT portal; approval ~2–4 business days | **Yes** — a mismatch blocks at the operator even when the API returns 200 |
+| 7 | MSG91 account, wallet funded, entity/header/template mapped in the MSG91 panel, "Test DLT" passed on one number | msg91.com | **Yes** for real delivery |
+| 8 | Supabase **Send SMS Hook** deployed and pointed at MSG91 | Supabase dashboard → Auth → Hooks (HTTP or Postgres function) | **Yes** |
+| 9 | Legal: Supabase DPA + MSG91 DPA reviewed for **DPDP** | — | **Yes** (owner/legal) |
 
 **Open questions to resolve with the providers (do not assume):**
-- Whether the OTP template belongs under **Transactional (-T)** or **Service Implicit (-S)** — sources
-  conflict, and the wrong category blocks delivery.
-- Whether the ₹5,900 entity fee is strictly one-time.
+- ~~Whether the OTP template belongs under Transactional (-T) or Service Implicit (-S)~~ — **answered
+  (Session 26): Service Implicit, per MSG91's own current FAQ; Transactional is banks-only.** Apply
+  under both if unsure and use the Service-Implicit id; still confirm on the chosen portal.
+- Whether the entity fee is strictly one-time (current MSG91 FAQ: **₹5,000 + GST per operator portal**).
 - Supabase's OTP message format must be reconciled with the approved template text. **Confirm the exact
-  rendered string before registering the template.**
+  rendered string before registering the template.** (Brand name must appear in the template body.)
 
 ---
 
@@ -92,13 +105,13 @@ MessageBird, Vonage, TextLocal only).
 
 | Requirement | Detail |
 | --- | --- |
-| Hook type | HTTP hook (Supabase Edge Function) or Postgres function. HTTP hooks must respond within **5 s**; Postgres hooks **2 s** |
+| Hook type | HTTP hook (Supabase Edge Function) or Postgres function. HTTP hooks have a total budget of **5 s including up to 3 retries (2 s backoff) on retryable 429/503**; Postgres hooks **2 s**; payload limit **20 KB**; the hook fires only when phone auth is enabled **and** SMS autoconfirm is OFF (autoconfirm-on silently means the hook never runs) |
 | Payload | Contains the user and `sms.otp` **which Supabase generated** — we never mint a code |
 | Verification | The hook must verify the Standard Webhooks signature using `SEND_SMS_HOOK_SECRET` (`v1,whsec_…`) |
 | Downstream | Calls MSG91 with **`PE_ID`**, **`DLT_TE_ID`** and the approved **sender/header** on every request |
 | Message text | Must match the DLT-approved template **exactly** — same wording, spacing and variable positions |
 | Failure behaviour | A non-2xx response makes Supabase treat the send as failed. Return an error rather than silently dropping |
-| Secrets | `SEND_SMS_HOOK_SECRET` and the MSG91 auth key live **in the hook's environment only** — never in this repo, never in `EXPO_PUBLIC_*` |
+| Secrets | `SEND_SMS_HOOK_SECRET` and the MSG91 auth key live **in the hook's environment only** (Supabase Edge Function secrets — dashboard / `supabase secrets set`, owner-configured) — never in this repo, never in `EXPO_PUBLIC_*`, never in chat. **Verified in-session:** nothing in this repo reads any MSG91 credential (grep evidence), and the mobile bundle receives only the publishable key |
 
 **Validation gate:** use MSG91's "Test DLT" on **one** number before any bulk traffic. Confirm the message
 arrives and the template is accepted. Until that passes, real delivery is unproven.

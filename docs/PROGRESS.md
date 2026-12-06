@@ -1,5 +1,29 @@
 # CaterCube progress log
 
+## Current snapshot — 2026-12-06 (Session 26 — MSG91 verified as working Preview SMS choice; staff/admin policy default recorded)
+
+- **Owner delegation executed as a verification-and-recording session (no code change):** MSG91
+  adopted as the working initial Preview SMS provider, Gupshup deferred (`D-022`); Supabase Auth keeps
+  OTP generation/verification; MSG91 is delivery only via the Send SMS Hook; no custom OTP/token
+  logic; no provider secrets in mobile/Git/chat; no real OTP send; no Production change.
+- **Verification BEFORE any credentials exist** (sources re-read: Supabase Auth Hooks Nov 20 2026 +
+  self-hosting hook config Nov 26 2026; MSG91 DLT help pages current June 2026): hook path, Standard
+  Webhooks secret format, 5 s budget incl. 3 retries (2 s backoff), 20 KB payload, autoconfirm-OFF
+  requirement; DLT PE (₹5,000 + GST per operator portal), 6-alphabet header, template rules
+  (`{#var#}`, 1–2 vars, not last token, brand name mandatory, 2–4 business days), `PE_ID`+`DLT_TE_ID`
+  on every call. **Two deltas:** OTP category answered (Service Implicit; Transactional is
+  banks-only) and **PE–TM chain binding mandatory** (MSG91 TM = Walkover, `1302157225275643280`).
+- **Secret store identified from the actual integration:** MSG91 authkey + `SEND_SMS_HOOK_SECRET` live
+  only in the Supabase hook environment (owner-configured Edge Function secrets); the admin server
+  reads no MSG91 credential (grep-verified; `Msg91SmsSender` deliberately refuses); mobile receives
+  only the publishable key. Nothing provider-secret in Git/chat/app bundle.
+- **Staff/admin policy working default recorded (`D-023`):** least privilege; no admin bearer
+  identities mapped now; admin roles individually owner-designated and server-assigned; ordinary
+  staff roles never gain cross-tenant admin access. Already the implemented behaviour (tests pin the
+  no-admin-mapping property; `authorizeAction()` scopes staff by assignment) — no code change.
+- **Verification gates re-run:** audit 0; typecheck 0; `npm test` → **778 passing**; build OK.
+  `D-012` OPEN; `productionAuthReady` false.
+
 ## Current snapshot — 2026-12-06 (Session 25 — mock-only end-to-end auth-contract audit: zero confirmed defects)
 
 - **Classification: security/readiness audit.** Playbooks read first and turned into acceptance

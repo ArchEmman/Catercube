@@ -150,6 +150,16 @@ Still open: **service coverage matrix and capacity limits (`D-005`)**, city roll
   explicit "may or may not have gone through" state, not a retry loop; and the acknowledgement's
   missing server-side duplicate guard is mitigated by single-flight UI until a server decision
   lands.
+- **Session 26 fixed the SMS delivery choice and the staff/admin default.** MSG91 is the working
+  initial Preview provider (`D-022`, owner-delegated; Gupshup deferred), reached only through
+  Supabase's Send SMS Hook — Supabase still generates and verifies every OTP, so no custom OTP logic
+  will ever be written here. The verification moved two facts from "open question" to "answered":
+  OTP templates are **Service Implicit** (Transactional is banks-only), and the **PE–TM chain
+  binding** is a mandatory registration step, not an optional detail. The secret store is determined
+  by the architecture: MSG91 credentials live only in the Supabase hook environment — our server and
+  the mobile bundle are credential-free by construction. Staff/admin policy is now an explicit
+  recorded default (`D-023`): no admin bearer identities, owner-designated server-assigned admin
+  roles, staff roles never cross-tenant admin.
 - **Session 25 audited the whole auth contract and changed nothing.** The route inventory is now
   machine-checked (a test enumerates every route file and pins its credential mode, so an
   unclassified route cannot appear silently), and a live fixture-only matrix re-proved every

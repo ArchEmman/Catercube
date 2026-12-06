@@ -627,3 +627,20 @@ servers over fixtures (one sandbox, one locally production-declared via `VERCEL_
 No claim of complete security is made; the residual known gaps (process-local revocation store,
 per-process rate limiter and idempotency index, no duplicate-acknowledgement guard) remain recorded
 above and in the handoff. `D-012` stays OPEN.
+
+## Session 26 — SMS provider choice verified; secret store pinned; staff/admin policy default recorded
+
+Owner-delegated decisions recorded (`D-022`, `D-023`) with **no code change and no credential**.
+Verification was done against current vendor docs before any account exists — no OTP sent, nothing
+deployed.
+
+| Item | Finding | Threat it addresses |
+| --- | --- | --- |
+| OTP ownership | Supabase Auth generates and verifies every OTP; MSG91 delivers only via the Send SMS Hook; no custom OTP/token logic may be implemented (the repo's `Msg91SmsSender` deliberately refuses; the mock is the only wired sender) | Prevents a second, weaker OTP implementation from ever reappearing (the Session-9 defect class) |
+| Secret store | MSG91 authkey + `SEND_SMS_HOOK_SECRET` live **only in the Supabase hook environment** (owner-configured Edge Function secrets). The admin server reads no MSG91 credential (grep-verified); the mobile bundle receives only the publishable key; `service_role`/JWT secret/DB password are read by nothing | Provider-secret leakage into Git, chat, or the app bundle would let anyone send billed SMS or mint sessions; the integration gives those secrets no path into any client surface |
+| Hook integrity | Standard Webhooks signature (`v1,whsec_…`) verified in the hook; 5 s total budget incl. up to 3 retries (2 s backoff) on 429/503; 20 KB payload; fires only with phone auth enabled and autoconfirm OFF | Unauthenticated hook = free billed SMS for anyone; the signature and the fail-closed gates (`CATERCUBE_SUPABASE_OTP_ENABLED`, 503s) keep that closed until the owner configures it |
+| DLT delivery integrity | OTP templates are **Service Implicit** (Transactional is banks-only, per MSG91's current FAQ); **PE–TM chain binding is mandatory** (MSG91 TM = Walkover, `1302157225275643280`); `PE_ID`+`DLT_TE_ID`+sender on every call; template text must match the rendered OTP exactly | A wrong category or missing chain silently blocks delivery while APIs return 200 — recorded so the owner registers correctly the first time |
+| Staff/admin privilege | Working default (`D-023`): least privilege; no admin bearer identities mapped now; admin roles individually owner-designated and server-assigned (future production-gated directory); ordinary staff roles never gain cross-tenant admin access (assignment-scoped in `authorizeAction()`, code-verified) | Blocks role inflation through tokens, client claims, or "staff" being read as "admin"; keeps all three admin capabilities fail-closed for bearers |
+
+`D-012` remains OPEN. The prerequisites list in the handoff is unchanged apart from the now-explicit
+PE–TM binding step and the resolved template category.

@@ -28,7 +28,11 @@ by design, no live provider traffic, no credential, no real OTP, no Production a
 Payments stay sandbox-only. **Session 25 audited this whole contract (mock-only, end-to-end) and
 found zero authorization defects** — the route inventory is machine-checked by
 `src/lib/auth-contract-audit.test.ts` (route set must equal the classified inventory), and the
-handoff carries the full route matrix with live evidence.
+handoff carries the full route matrix with live evidence. **Session 26 locked the SMS delivery
+choice (`D-022`: MSG91 working, Gupshup deferred, delivery-only via Supabase's Send SMS Hook, no
+custom OTP logic, secrets only in the Supabase hook environment) and the staff/admin working
+default (`D-023`: least privilege, no admin bearer identities, owner-designated server-assigned
+admin roles, staff never cross-tenant admin).**
 
 **Six facts that must not be re-learned:**
 1. **Never mint, store or compare an OTP code.** Supabase does that. A source-level test fails if
@@ -58,8 +62,10 @@ handoff carries the full route matrix with live evidence.
 
 **Known gaps:** no Supabase project has ever been contacted (flag off); **every booking route and both
 payment routes accept bearer credentials, the mobile write affordance exists but is not yet verified
-on a native device, and all three admin capabilities (escalations, vendor verify, sandbox reset) are
-bearer-recognized but fail-closed (no legitimate admin mapping)**; the S25 audit also recorded one
+on a native device, all three admin capabilities (escalations, vendor verify, sandbox reset) are
+bearer-recognized but fail-closed (no legitimate admin mapping — `D-023` makes that the recorded
+working default), and no real SMS provider is configured (`D-022` chose MSG91 for the owner's
+account setup; nothing is wired)**; the S25 audit also recorded one
 hygiene observation (dead unused credential imports in the bookings GET/POST route — no call sites,
 no security impact, clean up in the next slice touching that file)
 (`POST /api/v1/bookings/[id]/payments`, `/api/v1/vendors/[id]/verify`, `/api/v1/sandbox/reset`,
@@ -99,7 +105,9 @@ The provider path is **already approved**. The order for new work is:
    **done (S24): fail-closed, sandbox-only verified, same prerequisite**. The D-012 route-migration
    programme is complete. ~~Mock-only end-to-end auth-contract audit~~ — **done (S25): zero
    confirmed authorization defects; route matrix in the handoff; no implementation change beyond the
-   audit test**. Still flag-off and mock-only. Remaining unblocked work: native-device pass
+   audit test**. ~~Verify the SMS provider path + DLT requirements~~ — **done (S26): MSG91 working
+   choice, secret store pinned, DLT deltas recorded; no credentials, no OTP sent**. Still flag-off and
+   mock-only. Remaining unblocked work: native-device pass
    for the mobile write affordance; an owner decision on `apply_event`'s effective scope (recorded
    in the threat model); decide the session-overflow strategy; move the send-spend limiter to
    durable storage; the D-012 production directory/OTP work itself (blocked on the owner).
