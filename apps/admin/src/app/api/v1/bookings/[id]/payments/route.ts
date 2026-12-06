@@ -6,9 +6,10 @@ import {
   type SandboxPaymentEventType
 } from '@catercube/core';
 import { SESSION_COOKIE_NAME, verifySignedSessionToken } from '@/lib/session';
+import { resolveRequestPrincipal } from '@/lib/request-principal';
+import { handlePaymentsRead } from '@/lib/payments-read';
 import {
   executePaymentCommand,
-  listPaymentIntentsForPrincipal,
   type PaymentCommandPayload
 } from '@/lib/store';
 
@@ -83,26 +84,41 @@ function parseCommandPayload(raw: unknown): PaymentCommandPayload | null {
   }
 }
 
+/**
+ * GET /api/v1/bookings/[id]/payments — the sandbox payment intents for one booking.
+ *
+ * ## D-012 (Session 19): bearer-authoritative authentication (read-only slice)
+ *
+ * The caller is resolved through the **shared** `resolveRequestPrincipal()` seam, exactly like the
+ * other bearer routes:
+ *
+ *   - **Any `Authorization` header is authoritative.** An invalid, expired or revoked bearer is
+ *     refused (401) and the session cookie is never read — not on failure, not ever. A deployment
+ *     that cannot verify tokens answers 503, cookie untouched. A verified-but-unassigned subject
+ *     gets 403 `UNASSIGNED` with no booking or payment data.
+ *   - **No header** → the pre-existing sandbox-cookie flow, byte-identical: same 401 body, same
+ *     404 masking, same response shape (`{ simulation, simulationNotice, intents }`).
+ *   - The principal — role, tenant, assignment — is resolved **server-side**; object scope stays in
+ *     the untouched store (`projectBookingForPrincipal()` / `booking:read`), so cross-tenant and
+ *     unassociated callers get the same 404 as a missing booking — no existence leak, no payment
+ *     data on any denial.
+ *
+ * This slice is **read-only**: the GET decision lives in `@/lib/payments-read` (unit-tested) and
+ * never touches a payment command. `POST` on this route (charge simulation) keeps its cookie-only
+ * flow and is deliberately unchanged.
+ */
 export async function GET(
-  _request: Request,
+  request: Request,
   context: { params: Promise<{ id: string }> }
 ) {
-  const cookieStore = await cookies();
-  const principal = verifySignedSessionToken(cookieStore.get(SESSION_COOKIE_NAME)?.value);
-  if (!principal) return noStore({ error: 'Authentication required.' }, 401);
-
+  const access = await resolveRequestPrincipal(request);
   const { id } = await context.params;
-  const result = listPaymentIntentsForPrincipal(id, principal);
-  if (!result.ok) return noStore({ error: result.error }, result.statusHttp);
 
-  return noStore(
-    {
-      simulation: true,
-      simulationNotice: PAYMENT_SIMULATION_NOTICE,
-      intents: result.intents
-    },
-    200
-  );
+  const result = handlePaymentsRead({ bookingId: id, access });
+  return NextResponse.json(result.body, {
+    status: result.status,
+    headers: { 'Cache-Control': 'no-store' }
+  });
 }
 
 export async function POST(

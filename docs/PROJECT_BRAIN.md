@@ -137,6 +137,11 @@ Still open: **service coverage matrix and capacity limits (`D-005`)**, city roll
   acknowledgement/idempotency/audit are untouched, and preview still persists nothing. Every
   booking route a phone needs now accepts bearer; payments and the admin-only routes remain
   cookie-only, and there is deliberately no mobile create UI.
+- **Session 19 opened the payments read to bearer credentials.** `GET
+  /api/v1/bookings/[id]/payments` uses the same seam with the same rules; scope stays in the
+  untouched `booking:read` projection, denials expose no payment data, and no token can elevate to
+  admin (the directory maps no admin subject). The payment POST — the only place a charge can be
+  initiated — stays cookie-only by deliberate sequencing: reads first, charge execution last.
 - Allergy handling is deliberately conservative: structured allergens only, deterministic flags, explicit per-flag acknowledgement, and no claim that food is allergen-free. The lexicon needs professional review before production.
 
 ## Persistent context contract

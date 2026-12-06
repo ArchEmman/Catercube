@@ -310,6 +310,21 @@ Append dated decisions. Distinguish owner-confirmed facts from agent recommendat
     state machine with no duplicate audit event. Re-acknowledgement remains permitted (pre-existing
     behavior, now pinned by a test and recorded as a known gap — deduplicating it is a semantics
     change needing a decision, not a slide-in).
+- **The payments READ route accepts bearer credentials (Session 19); the payment POST stays cookie-only.**
+  - **Classification and bar:** authenticated access to sensitive payment data — denials must expose
+    no payment state. The read core (`lib/payments-read.ts`) maps refusals through the shared table
+    and delegates the read to the untouched `listPaymentIntentsForPrincipal()`; object scope
+    (`booking:read` via `projectBookingForPrincipal()`), the 404 masking that hides existence from
+    unassociated callers, and the `{ simulation, simulationNotice, intents }` payload are all
+    byte-unchanged.
+  - **Why the POST is deliberately last:** GET is read-only and its refusals are provably inert
+    (payment state byte-compared in tests and live); the POST executes sandbox charges, so it stays
+    cookie-only until a dedicated slice with explicit attention to the charge boundary. No amount,
+    pricing or payment semantics changed in this slice.
+  - **Least privilege pinned:** the fixture directory maps **no admin subject** — a token can never
+    elevate to admin (test-enforced), so bearer admin access to arbitrary payments is impossible by
+    construction in this slice. Assigned field workers keep their existing `booking:read` visibility
+    of intents (unchanged semantics, recorded as a fact rather than silently altered).
 - **Booking creation and safety preview accept bearer credentials (Session 18).**
   - **The last booking route a phone needs is migrated.** `POST /api/v1/bookings` (`create` +
     `preview_safety`) resolves through the shared seam: a supplied bearer is authoritative, the

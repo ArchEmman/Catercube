@@ -439,3 +439,25 @@ drifting from its validation contract (field errors, size guards, terms).
 **Known-unverified in this surface:** revocation store is process-local memory; the submission
 throttle (429) is covered by the store-level suite, not re-pinned at this boundary; no mobile create
 UI exists (by design); native rendering remains untested.
+
+## Session 19 — bearer authentication for the payments READ route (reviewed; fixtures only)
+
+Classification: **authenticated access to sensitive payment data** — the strictest bar in the
+project. The dangerous failures: a failed bearer degrading to a cookie (reading payment intents on
+someone else's session), identity claims in the token deciding scope (cross-principal payment
+reads), an existence leak on out-of-scope bookings, and payment data appearing in any denial body.
+
+| Threat | Control | Evidence |
+| --- | --- | --- |
+| Failed bearer falls back to the cookie on a payment read | Same bearer-authoritative rule; refusal before any booking lookup | expired/bad-sig/revoked bearer + valid cookie → 401, **payment state byte-unchanged**; live-proven; mutation: fallback → the seeded intent leaks (caught) |
+| Cross-principal payment read (IDOR/BOLA) | Scope stays in the untouched `booking:read` projection; 404 masking identical to a missing booking | client1 on client2's seeded booking → 404, no `intents` key, data exists behind the denial (unit + live); vendorB cross-tenant → 404 both bookings |
+| Token identity claims decide scope | Identity/scope resolve server-side through the directory; the read core performs no authorization of its own (source-guarded) | mutation: client-1 token resolved to client-2 → cross-principal read succeeds (caught) |
+| Token elevates to admin and reads arbitrary payments | The fixture directory maps **no admin subject** — pinned by test; admin stays cookie-only in this slice | directory-records assertion |
+| Payment data in a denial body | Denial bodies carry only `{ error [, code] }`; `intents` key asserted absent on every denial; payment state byte-compared | section-3/4 unit tests + live matrix |
+| Read path mutates payment state | Read-only by construction: no payment command reachable from the core (source guard); `listPaymentIntentsForPrincipal()` untouched | source guards; live seed via untouched cookie POST only |
+| Response-shape drift / extra fields | 200 key set pinned exactly (`simulation`, `simulationNotice`, `intents`); cookie and bearer payloads asserted byte-identical | unit + live |
+| Unassigned caller probes bookings | 403 `UNASSIGNED` before any booking lookup — even for nonexistent ids | unit + live |
+| Cookie flow broken | Byte-identical 401/404 bodies and 200 shape on the cookie path | dedicated compatibility tests + live |
+
+**Known-unverified in this surface:** revocation store is process-local memory; the payment POST
+remains cookie-only (charge boundary deliberately deferred); native rendering remains untested.

@@ -1,5 +1,66 @@
 # CaterCube progress log
 
+## Current snapshot — 2026-12-06 (Session 19 — bearer authentication for the payments READ route)
+
+- **State:** `D-012` **OPEN**. Production auth **unchanged**. No provider credential, no real OTP,
+  no Production deploy, no live charge. Real-provider flag still `false`. `productionAuthReady`
+  still **`false`**. HEAD at session start `90e6d0e` (Session 18), worktree clean, matches remote.
+
+- **Classification: authenticated access to sensitive payment data** — the strictest acceptance bar
+  in the project: denials must expose no payment state. Security-and-privacy applied in full
+  (threat model entry added; negative cross-user/tenant tests; sandbox-only; no live charge), plus
+  the product/session workflow. **Not applicable, briefly:** the design/frontend/interaction/
+  accessibility/visual skills — API-boundary slice only; no screens touched; the response shape is
+  byte-unchanged.
+
+- **Delivered: `GET /api/v1/bookings/[id]/payments` authenticates through the shared resolver.**
+  - **`payments-read.ts` (NEW)** — the pure read decision: `unauthenticated` → the route's
+    long-standing `{ error: 'Authentication required.' }`; every other refusal through the shared
+    tested table (401 `INVALID_TOKEN` / 401 `BEARER_REQUIRED` / 403 `UNASSIGNED` / 503); the read
+    itself is the **unchanged** `listPaymentIntentsForPrincipal()` — object scope stays in
+    `projectBookingForPrincipal()` / `booking:read`, out-of-scope and missing bookings stay
+    indistinguishable 404s, and the 200 payload `{ simulation, simulationNotice, intents }` is the
+    store's, with no fields added or removed. The core performs no authorization of its own and
+    cannot reach a payment command (source-guarded read-only).
+  - **Route GET** — thin wrapper: `resolveRequestPrincipal(request)` → core → `NextResponse`
+    no-store. Any `Authorization` header is authoritative: invalid/expired/revoked → 401 with the
+    cookie never read; unknown/suspended → 403 `UNASSIGNED` before any booking lookup.
+  - **`POST /api/v1/bookings/[id]/payments` is untouched** — cookie-only, still the only place a
+    sandbox charge can be initiated (live-proven: bearer POST → 401, cookie POST → 200).
+  - Nothing else changed: no amounts, no pricing rules, no response fields, no payment semantics.
+
+- **Tests (28 new, mocks only):** cookie compatibility (byte-identical 401/404/200 payloads and
+  the exact key set of the 200 body); permitted roles — owning client, owning vendor, assigned
+  field worker (existing `booking:read` semantics pinned unchanged), with a seeded sandbox deposit
+  showing server-computed amount/currency/status; denials with **real intent data behind them** —
+  cross-principal 404 both directions, cross-tenant vendor 404 both bookings, unassigned field
+  worker 404, unmapped/suspended 403 `UNASSIGNED` before lookup, and every denial body carrying
+  only `{ error [, code] }` with no `intents` key; bearer-authoritative — expired/revoked-session/
+  bad-sig/wrong-scheme bearer **with a valid cookie present** → 401 and the payment state
+  byte-unchanged; no-credential 401; a pinned property that **no directory subject can elevate to
+  admin** through a token; mutation checks — cookie fallback *leaks the seeded intent* (caught by
+  the 401 tests) and trusting token identity claims *enables the cross-principal read* (caught by
+  the 404 tests); source guards — no payment command reachable, no re-implemented scope checks, no
+  logging/fixture ids, positive controls.
+
+- **Live HTTP evidence** (real route, ES256 tokens; deposit seeded through the untouched cookie
+  POST): cookie vs bearer GET → identical 200 payloads; client1 on client2's seeded booking → 404
+  no data; vendorA → 200 seeded intent (`amountPaise` server-computed); vendorB cross-tenant → 404
+  both bookings; fw1 assigned → 200 / unassigned → 404; unmapped/suspended + valid cookie → 403
+  `UNASSIGNED`; expired/bad-sig + valid cookie → 401; no credential → 401 byte-identical; missing
+  booking → 404; bearer POST deposit → 401 (`POST` stays cookie-only); `cache-control: no-store`
+  present on 200s (same as the S15/S17 wrappers).
+
+- **Verification:** audit 0; typecheck clean; `npm test` → **634 passing (90 core + 287 admin +
+  257 mobile)**; build OK.
+
+- **Remaining gaps (honest list):**
+  - **Routes still cookie-only:** `POST /api/v1/bookings/[id]/payments` (deliberately — it executes
+    charges), `/api/v1/escalations`, `/api/v1/sandbox/reset`, `/api/v1/vendors/[id]/verify`,
+    `/api/v1/session`, `/api/v1/auth/otp`.
+  - Revocation is process-local memory; durable revocation and the production directory remain
+    D-012 work. Re-acknowledgement still has no duplicate guard (pinned, needs a decision).
+
 ## Current snapshot — 2026-12-06 (Session 18 — bearer authentication for POST /api/v1/bookings)
 
 - **State:** `D-012` **OPEN**. Production auth **unchanged**. No provider credential, no real OTP, no

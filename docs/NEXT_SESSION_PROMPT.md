@@ -18,9 +18,10 @@ synthetic, and **only the access token ever sent** (the refresh token is unreach
 source-guarded). Accessibility is asserted on rendered DOM (`.rendercheck/render-bookings.mjs`).
 **The real-provider flag is `false`**, no Supabase project has ever been contacted, and the directory
 holds fixtures only. **`D-012` remains OPEN**: all three booking routes (list / actions / create+
-preview) now accept bearer credentials, but the payment and admin-only routes are still cookie-only,
-there is no mobile create or write UI by design, no live provider traffic, no credential, no real
-OTP, no Production auth change. Payments stay sandbox-only.
+preview) and the payments READ now accept bearer credentials, but the payment POST (charge
+execution) and the admin-only routes are still cookie-only, there is no mobile create or write UI
+by design, no live provider traffic, no credential, no real OTP, no Production auth change.
+Payments stay sandbox-only.
 
 **Six facts that must not be re-learned:**
 1. **Never mint, store or compare an OTP code.** Supabase does that. A source-level test fails if
@@ -48,11 +49,12 @@ OTP, no Production auth change. Payments stay sandbox-only.
    semantics untouched, and reproduce the fallthrough-proof tests (valid cookie injected + bad bearer
    → 401, store untouched) and mutation checks before shipping.
 
-**Known gaps:** no Supabase project has ever been contacted (flag off); **every booking route accepts
-bearer credentials but the payment and admin-only routes do not** (`/api/v1/bookings/[id]/payments`,
-`/api/v1/escalations`, `/api/v1/vendors/[id]/verify`, `/api/v1/sandbox/reset`, `/api/v1/session`,
-`/api/v1/auth/otp`); re-acknowledgement has no duplicate guard (pinned; dedup is a semantics change
-needing a decision); there is no mobile create/write UI by design; the directory is
+**Known gaps:** no Supabase project has ever been contacted (flag off); **every booking route and the
+payments read accept bearer credentials but the payment POST and the admin-only routes do not**
+(`POST /api/v1/bookings/[id]/payments`, `/api/v1/escalations`, `/api/v1/vendors/[id]/verify`,
+`/api/v1/sandbox/reset`, `/api/v1/session`, `/api/v1/auth/otp`); re-acknowledgement has no duplicate
+guard (pinned; dedup is a semantics change needing a decision); there is no mobile create/write UI
+by design; the directory is
 fixture-only (no production mappings, no persistence, no admin enrol path); the `/me` check runs on
 session entry only (no mid-session re-check; expiry while open surfaces as `unauthorized` without
 refresh-then-retry on this path); native rendering, gestures, safe areas and screen readers are
@@ -79,11 +81,11 @@ The provider path is **already approved**. The order for new work is:
 0. ~~Implement `SessionProvider` against Supabase~~ — **done (S12/S13)**. ~~Mobile "who am I?"~~ —
    **done (S14)**. ~~Bearer read access to `GET /api/v1/bookings`~~ — **done (S15)**. ~~Mobile
    bookings screen~~ — **done (S16)**. ~~Bearer on the booking-write route~~ — **done (S17)**.
-   ~~Bearer on booking create/preview~~ — **done (S18)**. Still flag-off and mock-only. Remaining
-   unblocked work: bearer on `/api/v1/bookings/[id]/payments` then the admin-only routes (escalations,
-   vendor verify, sandbox reset), each keeping the never-fall-through rule + mutation checks; booking
-   detail/action UI on mobile; decide the session-overflow strategy; move the send-spend limiter to
-   durable storage.
+   ~~Bearer on booking create/preview~~ — **done (S18)**. ~~Bearer on the payments read~~ — **done
+   (S19)**. Still flag-off and mock-only. Remaining unblocked work: bearer on the admin-only routes
+   (escalations, vendor verify, sandbox reset), then — deliberately last — the payment POST (charge
+   execution), each keeping the never-fall-through rule + mutation checks; booking detail/action UI
+   on mobile; decide the session-overflow strategy; move the send-spend limiter to durable storage.
 1. **Phase 0** — confirm token lifetimes and who owns DLT registration.
 2. **Phase 1** — the `CredentialVerifier` port exists and `/api/v1/auth/me` proves the pattern; **wire
    it into the booking routes** so `resolveRequestPrincipal()` (bearer + cookie) is the single entry
