@@ -126,6 +126,11 @@ Still open: **service coverage matrix and capacity limits (`D-005`)**, city roll
   loading/empty/unassigned/error states, the server's order and nothing synthesized, and fixture
   data visibly labelled synthetic. The client never widens the list and never sends anything but the
   access token. Booking detail/actions/payments on mobile wait on bearer support for those routes.
+- **Session 17 opened the booking-write route to bearer credentials.** `POST
+  /api/v1/bookings/[id]/actions` uses the same bearer-authoritative seam while `authorizeAction()`,
+  the transitions, the invariants and the audit records stay untouched; the audit actor is always
+  the server-resolved principal and client-supplied identity claims are dropped. The write path from
+  a phone is now *possible at the API* but has no mobile UI by design.
 - Allergy handling is deliberately conservative: structured allergens only, deterministic flags, explicit per-flag acknowledgement, and no claim that food is allergen-free. The lexicon needs professional review before production.
 
 ## Persistent context contract

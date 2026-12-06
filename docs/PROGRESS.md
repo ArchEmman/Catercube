@@ -1,5 +1,85 @@
 # CaterCube progress log
 
+## Current snapshot — 2026-12-04 (Session 17 — bearer authentication for the booking-write route)
+
+- **State:** `D-012` **OPEN**. Production auth **unchanged**. No provider credential, no real OTP, no
+  Production deploy. Real-provider flag still `false`. `productionAuthReady` still **`false`**.
+  HEAD at session start `3a45e9c` (Session 16), worktree clean, matches remote.
+
+- **Classification: authenticated booking-write change** (auth boundary + lifecycle + audit), so the
+  security-and-privacy and product-and-session playbooks were applied and turned into explicit
+  acceptance checks before any edit: deny-by-default authz per role/tenant/assignment/lifecycle;
+  server-side schemas + allowlisted transitions; idempotency safeguards unchanged; audit integrity
+  (actor = resolved principal, client-supplied identity fields ignored); bearer-authoritative with
+  no cookie fallback; cookie compatibility byte-identical; no token in logs; mocks only; API
+  boundary only (no mobile UI).
+
+- **Delivered: `POST /api/v1/bookings/[id]/actions` now authenticates through the shared resolver.**
+  - **`booking-commands.ts` (NEW)** — `VALID_STATUSES` + `parseCommandPayload` moved **verbatim**
+    from the route into a lib so the boundary is unit-testable (`node --test` cannot import a file
+    that imports `next/server`/`cookies()`). The schema rules are unchanged; any client field beyond
+    the ones read (including `role`, `actorId`, `principalId`, `vendorId`) is dropped.
+  - **`booking-actions.ts` (NEW)** — the pure decision core: non-authenticated outcomes map through
+    the shared `accessErrorResponse` table (plus the route's long-standing
+    `{ error: 'Authentication required.' }` for no-header/no-cookie, byte-identical); authenticated
+    callers run the **unchanged** `executeBookingCommand()` — `authorizeAction()` per command,
+    allowlisted transitions and invariants, the audit event, the post-write projection. The core
+    performs no authorization of its own and never reads identity from the body. The 200 shape keeps
+    `{ booking }` and gains an informational `access: { mechanism, directory? }` block (the console
+    reads `booking`/`error` only).
+  - **Route (rewritten thin)** — `resolveRequestPrincipal(request)` → `context.params` →
+    `request.text()` → core → `NextResponse` with `Cache-Control: no-store` (the route previously
+    sent no cache header on any response; the write responses carry booking data, so this matches
+    the payments/GET convention). Any `Authorization` header is authoritative: invalid/expired/
+    revoked → 401 with the cookie never read; a deployment that cannot verify → 503; verified but
+    unmapped/suspended → 403 `UNASSIGNED` **before the body is parsed**.
+  - **Everything security-relevant is untouched:** `authorizeAction()`, the transition table,
+    invariants (vendor must ack before accepting; ops assignment; field assignment), audit records,
+    and the lack of a duplicate-guard on re-acknowledgement (pre-existing semantics — now documented
+    by a test, recorded as a known gap, deliberately not changed).
+
+- **Tests (30 new, mocks only — API boundary only, no mobile changes):** cookie compatibility
+  (identical 200 shape, identical 401 body, cookie≡bearer outcome for the same human); allowed
+  actions by role (vendor ack via bearer with audit actor = resolved principal + fixture label;
+  assigned field worker confirm on the `OPERATIONS_ASSIGNED` fixture; a full
+  vendor→admin→field lifecycle across both mechanisms with each audit actor matching its resolved
+  principal); forbidden by role (client denied vendor-only/admin-only), cross-tenant (vendor B → 403
+  `Denied:`), unassigned (unmapped/suspended → 403 `UNASSIGNED`, denied before parsing, no booking
+  field); invalid/expired/revoked bearer **with a valid vendor cookie present** → 401 and the store
+  byte-unchanged; bearer/cookie mixing (client bearer + vendor cookie → the bearer identity is
+  denied, not the cookie's); client-supplied `role`/`actorId` in the body → no elevation, audit
+  actor unchanged; malformed payloads (invalid JSON / absent body / unknown command / missing
+  assignment / bogus status string → the exact 400s; valid-status-invalid-transition → 422; note
+  truncation still 400 chars); duplicate transition → 422 with **no duplicate audit event**; source
+  guards (no `console.*`, no demo references, no `authorizeAction` in the core).
+- **Regression proof (mutation checks):** a resolver that falls back to the cookie on refusal → the
+  expired-token write *succeeds* (proving the 401/store-untouched tests catch it); a resolver that
+  returns an elevated principal → vendor B's cross-tenant write *succeeds* with a forged audit actor
+  (caught); a parser that drops the status allowlist → a bogus status reaches the lifecycle as 422
+  instead of the boundary 400 (caught). ESM exports are frozen, so the mutations are applied at
+  their real sites — the resolver's output and the parser's output — and fed through the real core.
+
+- **Live HTTP evidence** (real route, ES256 tokens, mock data): cookie vendor ack → 200
+  `mechanism=sandbox_cookie`; bearer vendor ack → 200 with the same actor; vendor B → 403 `Denied:`;
+  client → 403; unmapped/suspended → 403 `UNASSIGNED`; expired/bad-sig bearer + valid cookie → 401
+  `INVALID_TOKEN`; accept → 200 `VENDOR_ACCEPTED`; duplicate accept → 422; admin assign (cookie) →
+  200; body claiming `role: admin` → 403; malformed JSON → 400; unknown command → 400; no
+  credential → 401 `Authentication required.`; wrong scheme → 401 `BEARER_REQUIRED`.
+
+- **Verification:** audit 0; typecheck clean; `npm test` → **578 passing (90 core + 231 admin +
+  257 mobile)**; build OK.
+
+- **Remaining gaps (honest list):**
+  - **Routes still cookie-only:** `POST /api/v1/bookings` (`create`/`preview_safety`),
+    `/api/v1/bookings/[id]/payments` (GET+POST), `/api/v1/escalations`, `/api/v1/sandbox/reset`,
+    `/api/v1/vendors/[id]/verify`, `/api/v1/session`, `/api/v1/auth/otp`.
+  - Re-acknowledgement has no duplicate guard (pre-existing; now pinned by a test and recorded) —
+    deduplicating it would be a semantics change needing a decision.
+  - Revocation is process-local memory (shared store, per-process); durable revocation remains
+    D-012 production work. The directory remains fixture-only.
+  - No mobile write UI (deliberate); booking actions from a phone wait on the mobile client gaining
+    a write path once the remaining routes accept bearer.
+
 ## Current snapshot — 2026-12-04 (Session 16 — the phone fetches its bookings)
 
 - **State:** `D-012` **OPEN**. Production auth **unchanged**. No provider credential, no real OTP, no

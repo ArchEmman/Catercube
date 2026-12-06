@@ -392,3 +392,26 @@ and the bookings request re-introducing a token-leak path.
 
 **Known-unverified in this surface:** native layout, gestures, safe areas, dynamic type and screen
 readers (no emulator/device); the render evidence proves DOM structure and accessible names only.
+
+## Session 17 — bearer authentication for the booking-write route (reviewed; fixtures only)
+
+The new surface is **state-changing requests from bearer-authenticated callers**. The dangerous
+failures: a failed bearer degrading to a cookie (a write on someone else's session), identity claims
+in the body (role/actor escalation, forged audit), parser weakening that reclassifies malicious
+payloads, and duplicate submissions corrupting the audit trail.
+
+| Threat | Control | Evidence |
+| --- | --- | --- |
+| Failed bearer falls back to the cookie on a WRITE | Same bearer-authoritative rule as the read route; the refusal happens before the body is parsed | expired/bad-sig/revoked bearer + valid vendor cookie → 401, **store byte-unchanged**; mutation: fallback → write succeeds (caught) |
+| Client-supplied role/actor/tenant claims grant privilege | The parser drops unknown fields; the core has no authorization logic — `authorizeAction()` decides from the resolved principal | body with `role:'admin'`+`actorId` → 403; audit actor still the resolved principal |
+| Forged audit trail | The audit event is written by the untouched executor with the resolved principal; mutation test shows an elevated resolver output forges the actor — which the audit assertions catch | audit-actor tests across both mechanisms + mutation |
+| Malicious payload reclassified by a weakened parser | Parser moved verbatim; schema 400s vs lifecycle 422s pinned separately | bogus status → 400 (schema) not 422; mutation: weakened parser → 422 (caught) |
+| Duplicate submissions corrupt state/audit | The state machine rejects invalid re-transitions with no audit append | duplicate accept → 422, audit length unchanged |
+| Cross-tenant writes | `authorizeAction()` tenant check, unchanged | vendor B → 403 `Denied:` (unit + live) |
+| Unassigned caller triggers writes | 403 `UNASSIGNED` before body parsing; no booking data in any refusal | unmapped/suspended → 403, denied pre-parse |
+| Token leakage on the write path | Same shared resolver; no logging (source guards) | source guards on all three modules |
+| Cookie flow broken by the migration | Byte-identical 401 body and 200 shape; cookie/bearer outcome equivalence | dedicated compatibility tests + live |
+
+**Known-unverified in this surface:** revocation store is process-local memory (per-process, shared
+across routes); no mobile write UI exists (by design — API boundary only); native rendering remains
+untested. Re-acknowledgement stays permitted (pre-existing; pinned; dedup needs a decision).

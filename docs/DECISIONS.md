@@ -291,6 +291,25 @@ Append dated decisions. Distinguish owner-confirmed facts from agent recommendat
     `aria-label`s, sign-out/retry button labels, polite live region, no booking rows in the
     unassigned state, synthetic label present — all checked in `.rendercheck/render-bookings.mjs`;
     the new card/pill contrast pairs are pinned. Native behaviour remains untested (no emulator).
+- **A booking write accepts bearer credentials, with the action logic untouched (Session 17).**
+  - **The same seam, now for writes.** `POST /api/v1/bookings/[id]/actions` resolves through the
+    shared `resolveRequestPrincipal()` seam. A supplied bearer is authoritative — invalid, expired
+    or revoked tokens are denied and the cookie is never read; verified-but-unassigned subjects get
+    403 `UNASSIGNED` before the body is parsed. With no header, the sandbox-cookie flow is
+    byte-identical (same 401 body, same `{ booking }` response).
+  - **Authorization was not moved or weakened.** The route core performs no authorization of its
+    own: `authorizeAction()`, the allowlisted transitions, the invariants, the audit event and the
+    post-write projection all remain in `executeBookingCommand()`. The parser moved **verbatim**
+    into a lib for testability — the schema rules are unchanged, and any client-supplied `role`,
+    `actorId`, `principalId` or `vendorId` field is dropped.
+  - **Audit integrity is the new thing tested:** the audit actor is always the server-resolved
+    principal (proved for vendor and field actions across both mechanisms), and a mutation test
+    shows a resolver that returns an elevated principal would forge the audit actor — which the
+    audit assertions catch.
+  - **Idempotency semantics preserved:** a duplicate `VENDOR_ACCEPTED` transition is rejected by the
+    state machine with no duplicate audit event. Re-acknowledgement remains permitted (pre-existing
+    behavior, now pinned by a test and recorded as a known gap — deduplicating it is a semantics
+    change needing a decision, not a slide-in).
 - **Consequence until closed:** `apps/mobile` still runs on local synthetic fixtures in development and
   has never contacted a real project (flag off, mocks only, no credential). It can now reach
   `/api/v1/auth/me` and — through the same gated fixture directory — read its scoped bookings from
