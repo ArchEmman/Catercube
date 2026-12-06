@@ -51,10 +51,10 @@ no real OTP, no Production auth change. Payments stay sandbox-only.
    semantics untouched, and reproduce the fallthrough-proof tests (valid cookie injected + bad bearer
    → 401, store untouched) and mutation checks before shipping.
 
-**Known gaps:** no Supabase project has ever been contacted (flag off); **every booking route and the
-payments read accept bearer credentials, the mobile write affordance exists but is not yet verified
+**Known gaps:** no Supabase project has ever been contacted (flag off); **every booking route and both
+payment routes accept bearer credentials, the mobile write affordance exists but is not yet verified
 on a native device, escalations is bearer-recognized but fail-closed (no legitimate admin mapping),
-and the payment POST plus the other admin routes remain cookie-only**
+and the two admin-only routes remain cookie-only**
 (`POST /api/v1/bookings/[id]/payments`, `/api/v1/vendors/[id]/verify`, `/api/v1/sandbox/reset`,
 `/api/v1/session`, `/api/v1/auth/otp`); re-acknowledgement has no duplicate guard (pinned; dedup is
 a semantics change needing a decision); there is no mobile create/write UI by design; the directory is
@@ -86,13 +86,13 @@ The provider path is **already approved**. The order for new work is:
    bookings screen~~ — **done (S16)**. ~~Bearer on the booking-write route~~ — **done (S17)**.
    ~~Bearer on booking create/preview~~ — **done (S18)**. ~~Bearer on the payments read~~ — **done
    (S19)**. ~~Investigate escalations~~ — **done (S20): fail-closed, no bearer access, prerequisite
-   recorded**. ~~Mobile write interaction~~ — **done (S21): one guided affordance on the actions
-   route; native-device verification still outstanding**. Still flag-off and mock-only. Remaining
-   unblocked work: investigate `/api/v1/vendors/[id]/verify` and `/api/v1/sandbox/reset` (also
-   admin-only — expect the same fail-closed outcome), then — deliberately last, with owner sign-off
-   — the payment POST (charge execution), each keeping the never-fall-through rule + mutation
-   checks; native-device pass for the mobile write affordance; decide the session-overflow strategy;
-   move the send-spend limiter to durable storage.
+   recorded**. ~~Mobile write interaction~~ — **done (S21)**. ~~Payment POST~~ — **done (S22):
+   simulation-only verified first; the apply_event denial-ordering defect was found and fixed**.
+   Still flag-off and mock-only. Remaining unblocked work: investigate `/api/v1/vendors/[id]/verify`
+   and `/api/v1/sandbox/reset` (admin-only — expect the same fail-closed outcome as escalations),
+   each keeping the never-fall-through rule + mutation checks; native-device pass for the mobile
+   write affordance; an owner decision on `apply_event`'s effective scope (recorded in the threat
+   model); decide the session-overflow strategy; move the send-spend limiter to durable storage.
 1. **Phase 0** — confirm token lifetimes and who owns DLT registration.
 2. **Phase 1** — the `CredentialVerifier` port exists and `/api/v1/auth/me` proves the pattern; **wire
    it into the booking routes** so `resolveRequestPrincipal()` (bearer + cookie) is the single entry

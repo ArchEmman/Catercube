@@ -453,7 +453,10 @@ describe('source guards for the read-only payments slice', () => {
   });
 
   it('positive control: the guards detect the defects they claim to detect', () => {
-    assert.equal(/executePaymentCommand/.test(routeSrc), true, 'POST legitimately executes commands');
+    // Session 22 moved the POST decision behind `payments-write.ts`, so the route no longer names
+    // the command function; the positive control follows the current composition.
+    const writeCore = readFileSync(new URL('./payments-write.ts', import.meta.url), 'utf8');
+    assert.equal(/executePaymentCommand/.test(writeCore), true, 'the write core legitimately executes commands');
     assert.equal(/console\./.test('console.log("x")'), true);
     assert.equal(/demo_client/.test('const x = "demo_client_1";'), true);
   });

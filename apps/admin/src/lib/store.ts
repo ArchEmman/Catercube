@@ -494,12 +494,16 @@ export function executePaymentCommand(
         simulationNotice: PAYMENT_SIMULATION_NOTICE
       };
     }
+    // Session 22 (D-012): project BEFORE mutating. The effective authorization for `apply_event` is
+    // the booking-read projection, so a caller who cannot read the booking must be refused with the
+    // payment state byte-unchanged — previously the intent was applied first and the 403 came after
+    // a real mutation. Authorized callers get exactly the same outcome; a denial no longer writes.
+    const projected = projectBookingForPrincipal(principal, applied.booking ?? existing);
+    if (!projected) return { ok: false, statusHttp: 403, error: 'Denied: cannot read updated booking.' };
     const updatedIntents = intents.map((i) => (i.id === applied.intent?.id ? (applied.intent as PaymentIntentRecord) : i));
     state.paymentIntents.set(bookingId, updatedIntents);
     if (applied.booking) state.bookings.set(bookingId, applied.booking);
 
-    const projected = projectBookingForPrincipal(principal, applied.booking ?? existing);
-    if (!projected) return { ok: false, statusHttp: 403, error: 'Denied: cannot read updated booking.' };
     return {
       ok: true,
       statusHttp: 200,

@@ -509,3 +509,30 @@ client inventing a transition.
 **Known-unverified in this surface:** native device behavior (screen readers, hardware touch
 targets, on-device layout); the server-side duplicate-acknowledgement guard (open decision); the
 demo surface was not modified (source-guarded) and remains a separate branch.
+
+## Session 22 — bearer authentication for the payment POST (reviewed; fixtures only)
+
+Classification: **access to a sensitive payment write**. The STOP-gate ran first: **simulation-only
+confirmed** — the only provider implementation is the in-process synthetic double, the core refuses
+any provider not branded `isSandboxOnly: true`, no network primitive is reachable from the
+route→store→core chain, and every outcome carries the simulation notice. The dangerous failures: a
+failed bearer degrading to a cookie (mutating payment state on someone else's session), a forged
+amount or identity deciding a charge, state mutation behind a denial, and a real-provider path
+appearing unnoticed.
+
+| Threat | Control | Evidence |
+| --- | --- | --- |
+| Real provider / live charge reachable | Simulation-only audit + source guards: no network primitive in the write surface; the core refuses non-`isSandboxOnly` providers; the store injects only the synthetic double | unit source guards over route, cores, store, and `packages/core/src/payments.ts`; live outcomes all branded `sim=true` |
+| Failed bearer falls back to the cookie on a payment write | Same bearer-authoritative rule; refusal before body parsing | expired/revoked/bad-sig/wrong-scheme bearer + valid owner cookie → 401, payment state byte-unchanged (unit + live); mutation: fallback → deposit proceeds on an expired token (caught) |
+| Forged amount decides a charge | The store's tamper check: `claimedAmountPaise` must match the server quote or the command is 422-rejected with nothing written; the amount is always server-computed | fresh-state forged claim → 422 `Amount mismatch`, state byte-unchanged; live: a forged claim on an existing intent rides the idempotent replay (same intent, no second collect) |
+| Forged identity/scope in a payment write | The verbatim parser drops actor/role/tenant/assignment fields; `clientId`/role claims are never read; scope comes from the resolved principal | forged-field deposit → 200 but still the owner's booking and the server amount; cross-principal → 403 exact text |
+| State mutation behind a denial (pre-existing defect, fixed) | **Session-22 store fix:** the `apply_event` branch now projects before mutating — previously a cross-principal 403 arrived after the intent was applied (confirmed by experiment, intent id guessable `pi_<booking>_DEPOSIT`) | regression test: cross-principal apply_event → 403 with state byte-unchanged; live: intent stays `PENDING` with zero applied events after the 403 |
+| Duplicate charges / replayed events | Purpose-scoped idempotency untouched: a replayed deposit returns the original intent (exactly one exists); duplicate event delivery is `duplicate_ignored`; terminal states are protected | idempotent-replay tests + live (`duplicate_ignored`) |
+| Token elevates to admin payment capabilities | The fixture directory maps no admin subject — pinned by test; admin refund/event paths stay cookie-only | directory-records assertion; live admin capability exercised via cookie only |
+| Cookie flow broken | Byte-identical 401 body, 400 texts, denial shapes (with the simulation notice) and success key set (incl. the raw undefined-valued `outcome` key) | compatibility tests + live |
+
+**Recorded honestly (unchanged, needs an owner decision):** `apply_event`'s effective authorization
+is the booking-read projection — owning client/vendor, assigned field roles, and admin can apply
+strictly-bound sandbox events; whether event application should additionally require a
+payment-action role is flagged as an open decision. **Known-unverified:** durable revocation
+(process-local memory), native rendering.

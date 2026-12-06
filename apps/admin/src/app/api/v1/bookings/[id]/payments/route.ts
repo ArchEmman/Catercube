@@ -1,87 +1,10 @@
-import { cookies } from 'next/headers';
 import { NextResponse } from 'next/server';
-import {
-  PAYMENT_SIMULATION_NOTICE,
-  type SandboxPaymentEvent,
-  type SandboxPaymentEventType
-} from '@catercube/core';
-import { SESSION_COOKIE_NAME, verifySignedSessionToken } from '@/lib/session';
 import { resolveRequestPrincipal } from '@/lib/request-principal';
 import { handlePaymentsRead } from '@/lib/payments-read';
-import {
-  executePaymentCommand,
-  type PaymentCommandPayload
-} from '@/lib/store';
-
-const EVENT_TYPES: readonly SandboxPaymentEventType[] = [
-  'payment.authorized',
-  'payment.captured',
-  'payment.failed',
-  'refund.processed',
-  'refund.failed'
-];
+import { handlePaymentWrite } from '@/lib/payments-write';
 
 function noStore(body: unknown, status: number): NextResponse {
   return NextResponse.json(body, { status, headers: { 'Cache-Control': 'no-store' } });
-}
-
-/** Strict parse: an unknown field shape is a 400, never a best-effort coercion. */
-function parsePaymentEvent(raw: unknown): SandboxPaymentEvent | null {
-  if (typeof raw !== 'object' || raw === null) return null;
-  const e = raw as Record<string, unknown>;
-  if (
-    typeof e.providerEventId !== 'string' ||
-    !e.providerEventId.trim() ||
-    typeof e.providerReference !== 'string' ||
-    typeof e.paymentIntentId !== 'string' ||
-    typeof e.bookingId !== 'string' ||
-    typeof e.amountPaise !== 'number' ||
-    !Number.isInteger(e.amountPaise) ||
-    typeof e.currency !== 'string' ||
-    typeof e.occurredAtIso !== 'string' ||
-    typeof e.type !== 'string' ||
-    !EVENT_TYPES.includes(e.type as SandboxPaymentEventType)
-  ) {
-    return null;
-  }
-  return {
-    providerEventId: e.providerEventId.trim().slice(0, 200),
-    providerReference: e.providerReference.trim().slice(0, 200),
-    paymentIntentId: e.paymentIntentId,
-    bookingId: e.bookingId,
-    amountPaise: e.amountPaise,
-    currency: e.currency as 'INR',
-    occurredAtIso: e.occurredAtIso,
-    type: e.type as SandboxPaymentEventType
-  };
-}
-
-function parseCommandPayload(raw: unknown): PaymentCommandPayload | null {
-  if (typeof raw !== 'object' || raw === null || !('command' in raw)) return null;
-  const obj = raw as Record<string, unknown>;
-
-  switch (obj.command) {
-    case 'initiate_deposit': {
-      const amountOk =
-        obj.claimedAmountPaise === undefined ||
-        (typeof obj.claimedAmountPaise === 'number' && Number.isInteger(obj.claimedAmountPaise));
-      const currencyOk = obj.claimedCurrency === undefined || typeof obj.claimedCurrency === 'string';
-      if (!amountOk || !currencyOk) return null;
-      return {
-        command: 'initiate_deposit',
-        ...(typeof obj.claimedAmountPaise === 'number' ? { claimedAmountPaise: obj.claimedAmountPaise } : {}),
-        ...(typeof obj.claimedCurrency === 'string' ? { claimedCurrency: obj.claimedCurrency } : {})
-      };
-    }
-    case 'initiate_refund':
-      return { command: 'initiate_refund' };
-    case 'apply_event': {
-      const event = parsePaymentEvent(obj.event);
-      return event ? { command: 'apply_event', event } : null;
-    }
-    default:
-      return null;
-  }
 }
 
 /**
@@ -121,45 +44,56 @@ export async function GET(
   });
 }
 
+/**
+ * POST /api/v1/bookings/[id]/payments — sandbox payment commands (`initiate_deposit`,
+ * `initiate_refund`, `apply_event`).
+ *
+ * ## D-012 (Session 22): bearer-authoritative authentication (simulation-only write)
+ *
+ * **Simulation-only, verified before this slice was allowed to change anything:** the only payment
+ * provider implementation is `createSyntheticSandboxProvider()` — an in-process double whose
+ * reference is a deterministic string ("no randomness, no network, no secret") — and the core
+ * **refuses any provider not branded `isSandboxOnly: true`**. No network primitive is reachable
+ * from this route, no provider/gateway configuration exists, and every outcome carries the
+ * simulation notice. There is no live-charge path to reach.
+ *
+ * The caller is resolved through the **shared** `resolveRequestPrincipal()` seam:
+ *
+ *   - **Any `Authorization` header is authoritative.** An invalid, expired or revoked bearer is
+ *     refused (401) and the session cookie is never read — not on failure, not ever. A deployment
+ *     that cannot verify tokens answers 503, cookie untouched. A verified-but-unassigned subject
+ *     gets 403 `UNASSIGNED` before the body is parsed.
+ *   - **No header** → the pre-existing sandbox-cookie flow, byte-identical: same 401 body, same
+ *     400 parse texts, same `{ error, simulation, simulationNotice }` denial and
+ *     `{ simulation, simulationNotice, outcome, booking, intent }` success shapes.
+ *   - The principal — role, tenant, booking scope — is resolved **server-side**; amount
+ *     calculation, the purpose-scoped idempotency key, and payment-state transitions stay in the
+ *     untouched store/core. A client's `claimedAmountPaise`/`claimedCurrency` are used only to
+ *     DETECT tampering (the store compares them against the server quote and rejects mismatches);
+ *     actor/role/tenant/assignment fields are dropped by the verbatim parser.
+ *
+ * The decision sequence lives in `@/lib/payments-write` (unit-tested); the parsers moved verbatim
+ * to `@/lib/payments-commands`. No gateway/provider call, no live-charge path, no mobile payment
+ * UI, and no Production flag was added — the sandbox gate and `D-006`/`D-007` posture are
+ * unchanged.
+ */
 export async function POST(
   request: Request,
   context: { params: Promise<{ id: string }> }
 ) {
-  const cookieStore = await cookies();
-  const principal = verifySignedSessionToken(cookieStore.get(SESSION_COOKIE_NAME)?.value);
-  if (!principal) return noStore({ error: 'Authentication required.' }, 401);
-
-  let body: unknown;
-  try {
-    body = await request.json();
-  } catch {
-    return noStore({ error: 'Invalid JSON request body.' }, 400);
-  }
-
-  const parsed = parseCommandPayload(body);
-  if (!parsed) return noStore({ error: 'Invalid payment command schema.' }, 400);
-
+  const access = await resolveRequestPrincipal(request);
   const { id } = await context.params;
-  const outcome = executePaymentCommand(id, principal, parsed);
-  if (!outcome.ok) {
-    return noStore(
-      {
-        error: outcome.error,
-        simulation: true,
-        simulationNotice: outcome.simulationNotice ?? PAYMENT_SIMULATION_NOTICE
-      },
-      outcome.statusHttp
-    );
+
+  let bodyText: string | null = null;
+  try {
+    bodyText = await request.text();
+  } catch {
+    bodyText = null;
   }
 
-  return noStore(
-    {
-      simulation: true,
-      simulationNotice: PAYMENT_SIMULATION_NOTICE,
-      outcome: outcome.outcome,
-      booking: outcome.booking,
-      intent: outcome.intent
-    },
-    200
-  );
+  const result = handlePaymentWrite({ bookingId: id, access, bodyText });
+  return NextResponse.json(result.body, {
+    status: result.status,
+    headers: { 'Cache-Control': 'no-store' }
+  });
 }

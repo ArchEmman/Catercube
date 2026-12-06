@@ -310,6 +310,25 @@ Append dated decisions. Distinguish owner-confirmed facts from agent recommendat
     state machine with no duplicate audit event. Re-acknowledgement remains permitted (pre-existing
     behavior, now pinned by a test and recorded as a known gap — deduplicating it is a semantics
     change needing a decision, not a slide-in).
+- **The payment POST accepts bearer credentials after a verified simulation-only audit (Session 22).**
+  - **The STOP-gate ran first and passed:** the only provider implementation is the in-process
+    synthetic double, the core refuses any provider not branded `isSandboxOnly: true`, no network
+    primitive is reachable from the route→store→core chain, and every outcome carries the
+    simulation notice. No gateway call, live-charge path, provider configuration, mobile payment UI,
+    or Production flag was added.
+  - **A pre-existing denial-ordering defect was found during the audit and fixed minimally:** the
+    store's `apply_event` branch applied events before the booking-read projection, so a
+    cross-principal 403 arrived after a real intent mutation (confirmed by experiment). The
+    projection now precedes the mutation — authorized callers see identical results; denials leave
+    payment state byte-unchanged. No transition, pricing, refund, or idempotency rule changed.
+  - **Recorded honestly, unchanged:** `apply_event`'s effective authorization is the booking-read
+    projection (owning client/vendor, assigned field roles, admin can apply strictly-bound sandbox
+    events; duplicates and terminal states are protected by the core). Whether event application
+    should additionally require a payment-action role is an open owner decision — flagged in the
+    threat model, deliberately not changed in this slice.
+  - **Admin stays cookie-only by construction:** the fixture directory maps no admin subject, so no
+    bearer can reach the admin payment capabilities (refund, event application as admin) — pinned by
+    test, consistent with Sessions 19–21.
 - **Escalations stays fail-closed for bearer callers (Session 20).**
   - **Investigation first:** the route is admin-only cross-tenant operational aggregation (GET-only,
     no mutation, no audit records) gated twice — cookie 401 then the store's `role !== 'admin'` →

@@ -150,6 +150,11 @@ Still open: **service coverage matrix and capacity limits (`D-005`)**, city roll
   explicit "may or may not have gone through" state, not a retry loop; and the acknowledgement's
   missing server-side duplicate guard is mitigated by single-flight UI until a server decision
   lands.
+- **Session 22 opened the payment POST to bearer credentials — after proving it simulation-only.**
+  The audit confirmed the sandbox engine cannot reach a real provider (synthetic double only, and
+  the core refuses anything not branded sandbox-only). The audit also surfaced a real pre-existing
+  defect: a cross-principal payment event was applied before its own denial — the denial ordering
+  was fixed so no refusal ever mutates payment state.
 - **Session 20 investigated the escalations route and kept it fail-closed.** The queue is admin-only
   cross-tenant aggregation and the directory maps no admin subject, so no bearer access was granted
   — the route now *recognizes* bearers through the shared seam (a failed bearer can never fall back

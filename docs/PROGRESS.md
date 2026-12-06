@@ -1,5 +1,78 @@
 # CaterCube progress log
 
+## Current snapshot — 2026-12-06 (Session 22 — bearer authentication for the payment POST; simulation-only confirmed)
+
+- **State:** `D-012` **OPEN**. Production auth **unchanged**. No provider credential, no real OTP,
+  no Production deploy, no live charge. `productionAuthReady` still **`false`**. HEAD at session
+  start `ee4ea13` (Session 21), worktree clean, matches remote.
+
+- **Classification: access to a sensitive payment write.** The STOP-gate was applied first:
+  **simulation-only is confirmed unambiguously** — (1) the only provider implementation is
+  `createSyntheticSandboxProvider()` (in-process double, deterministic `sbx_…` reference, "no
+  randomness, no network, no secret"); (2) the core **refuses any provider not branded
+  `isSandboxOnly: true`** (createDepositIntent + createRefundIntent invariants); (3) grep across the
+  full reachable chain (route → store → core payments) finds **zero** network primitives; (4) every
+  outcome carries `PAYMENT_SIMULATION_NOTICE`. Had any of that been ambiguous, the route would have
+  stayed cookie-only.
+
+- **Delivered: `POST /api/v1/bookings/[id]/payments` authenticates through the shared resolver.**
+  - **`payments-commands.ts` (NEW)** — `EVENT_TYPES`, `parsePaymentEvent`, `parseCommandPayload`
+    moved **verbatim** from the route; strict-parse rules byte-identical; client fields beyond the
+    read set are dropped (actor/role/tenant/assignment are inexpressible).
+  - **`payments-write.ts` (NEW)** — the pure write core: `unauthenticated` → the route's own 401
+    body; refusals via the shared table (401 `INVALID_TOKEN`/`BEARER_REQUIRED`, 403 `UNASSIGNED`
+    before body parsing, 503); 400 texts unchanged; `executePaymentCommand()` untouched
+    (`authorizePaymentAction()`, server-computed amounts, purpose-scoped idempotency, the
+    `isSandboxOnly` invariant, simulation branding). Route POST is a thin wrapper; GET untouched.
+  - **Pre-existing defect found during investigation and fixed (denial ordering):** a cross-principal
+    `apply_event` was applied to state BEFORE the projection check — a 403 arrived **after a real
+    mutation** (confirmed by experiment: intent flipped to `SUCCEEDED` behind the 403, with a
+    guessable intent id `pi_<booking>_DEPOSIT`). The store now projects before mutating: identical
+    results for authorized callers, denials leave state byte-unchanged. Pinned by a regression test
+    and proven live. The deposit/refund branches were already pre-authorized (owning client/admin
+    always pass `booking:read`), so only the apply_event branch was reachable — it is the only line
+    order that moved; no transition, pricing, refund or idempotency rule changed.
+  - **Existing `apply_event` scope recorded honestly (unchanged, flagged):** its effective
+    authorization is the booking-read projection (owning client/vendor, assigned field roles, admin
+    can apply bound sandbox events). Binding checks (booking/intent/amount/currency) are strict,
+    duplicates are ignored, terminal states are protected. A separate owner decision on whether
+    event application should require a payment-action role is noted in the threat model — not
+    changed here, to avoid altering payment semantics.
+
+- **Tests (32 new + 1 updated positive control):** cookie compatibility (byte-identical 401, exact
+  raw success key set incl. the undefined-valued `outcome` key, exact denial shapes with the
+  simulation notice, 400 texts, 404 masking + branding); bearer write (server-computed amount,
+  idempotent replay returns the original intent with exactly one deposit intent existing; forged
+  amount → 422 tamper rejection with nothing written; forged identity/price fields dropped;
+  cookie-vs-bearer byte-parity); denials (vendor/field worker exact texts, cross-principal 403,
+  cross-principal `apply_event` 403 **with state byte-unchanged** — the regression test, unassigned
+  403 pre-parse, 404); invalid/revoked/bad-sig/wrong-scheme bearer **+ valid owner cookie → 401 with
+  payment state byte-unchanged**; vendor bearer + owner cookie → 403 bearer wins; mutations (cookie
+  fallback → deposit proceeds on an expired token; elevation → cross-principal write proceeds —
+  both caught); source guards (no network primitive in the write surface; the core refuses non-
+  sandbox providers and injects only the synthetic double; simulation notice on every outcome path;
+  no authz/pricing of its own; no logging/fixture ids; positive controls).
+
+- **Live HTTP evidence** (real route, ES256): cookie vs bearer deposit → identical 200 (server
+  amount 1,283,250, `sbx_` reference); replay → same intent (idempotent); forged amount after the
+  deposit exists → rides the idempotent replay (no second intent; the fresh-state 422 tamper case is
+  unit-proven); vendorA → 403 exact text; client1 deposit → 403; **client1 apply_event → 403 and the
+  intent stays `PENDING` with no applied events (the fix, live)**; suspended + cookie → 403
+  `UNASSIGNED`; expired/bad-sig + cookie → 401; wrong scheme → 401 `BEARER_REQUIRED`; no credential
+  → 401; admin cookie apply_event → `applied`/`SUCCEEDED`, duplicate → `duplicate_ignored` (no
+  bearer admin exists by design).
+
+- **Verification:** audit 0; typecheck clean; `npm test` → **714 passing (90 core + 339 admin +
+  285 mobile)**; build OK.
+
+- **Remaining gaps (honest list):**
+  - **Cookie-only:** `/api/v1/sandbox/reset` (admin), `/api/v1/vendors/[id]/verify` (admin),
+    `/api/v1/session`, `/api/v1/auth/otp`. **Bearer-recognized, fail-closed:** `GET
+    /api/v1/escalations`. **Every other route accepts bearer.**
+  - The `apply_event` effective scope (= booking-read) is pre-existing and now needs an owner
+    decision (recorded in the threat model); revocation is process-local memory; re-acknowledgement
+    still has no duplicate guard (pinned).
+
 ## Current snapshot — 2026-12-06 (Session 21 — the mobile write interaction: guided action on the bearer actions route)
 
 - **State:** `D-012` **OPEN**. Production auth **unchanged**. No provider credential, no real OTP,
