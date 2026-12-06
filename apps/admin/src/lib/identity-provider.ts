@@ -216,6 +216,15 @@ export class SessionRevocationStore {
 // JWT verification
 // -------------------------------------------------------------------------------------------------
 
+/**
+ * The process-local shared instance used by every bearer-authenticated route, so a revocation is
+ * visible to all of them immediately. Production replaces this with a durable store; both are
+ * interfaces so the swap is mechanical. (Previously `/api/v1/auth/me` created a fresh store per
+ * request, which meant a revocation could never be observed across requests — a latent defect
+ * found while wiring the booking routes.)
+ */
+export const revocationStore = new SessionRevocationStore();
+
 export interface JwtVerificationConfig {
   /** Expected `iss`. */
   issuer: string;

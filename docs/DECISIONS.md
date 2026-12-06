@@ -247,11 +247,36 @@ Append dated decisions. Distinguish owner-confirmed facts from agent recommendat
     call site passes, so the provider was reported unconfigured even with a fully valid environment —
     bearer authentication could never be enabled anywhere. Fixed by deriving the config from `env`
     (injected config still wins); pinned by a regression test that fails on the old behaviour.
+- **The smallest read-only booking route accepts bearer credentials, through the shared resolver
+  (Session 15).**
+  - **One resolver, two mechanisms, same `Principal`.** `GET /api/v1/bookings` resolves through
+    `resolveRequestPrincipal()` (rewritten around a pure, unit-tested decision core); a valid bearer
+    access token and a valid sandbox cookie yield the same `Principal`, and the scoped projections —
+    the only authorization the list needs — are unchanged by mechanism.
+  - **A supplied bearer is authoritative: the cookie is never consulted, whatever the outcome.**
+    Invalid/expired/revoked token → 401 with the cookie untouched; deployment that cannot verify →
+    503 with the cookie untouched; wrong scheme or empty token → 401 `BEARER_REQUIRED`, cookie
+    untouched. The old resolver shape (`Principal | null`) would have *forced* a cookie fallthrough
+    on every failure; the outcome union makes the forbidden state unreachable. Encoded by tests that
+    inject a valid cookie and prove the refusal, and by mutation checks.
+  - **Unassigned callers get no booking data at all** — 403 `UNASSIGNED`, not a 200-empty list: "you
+    have no bookings" and "you are not enrolled" must stay distinguishable, and no scoped payload is
+    built. Roles/tenants still come only from the server-side directory; token claims are ignored
+    (re-verified live: `role: admin` in the token still resolves to `client` and client-scoped data).
+  - **Cross-tenant safety rides on the existing projections** — vendor B is authenticated and sees an
+    empty list because the fixtures contain no coastal bookings; vendor A's non-empty list is the
+    positive control. `authorizeAction()` remains the only write-path authority and is untouched.
+  - **Writes are deliberately not migrated.** `POST /api/v1/bookings` still accepts cookies only —
+    verified live: a valid bearer with no cookie gets the pre-existing 401. Migration proceeds one
+    route at a time with the same guards.
+  - **Latent defect fixed:** `/api/v1/auth/me` used a per-request `SessionRevocationStore`, so a
+    revocation could never be observed across requests. All bearer routes now share one
+    process-local store; a durable store remains D-012 production work.
 - **Consequence until closed:** `apps/mobile` still runs on local synthetic fixtures in development and
   has never contacted a real project (flag off, mocks only, no credential). It can now reach
-  `/api/v1/auth/me` and receive a server-resolved `Principal` **from the gated fixture directory
-  only**; booking routes remain cookie-only (`resolveRequestPrincipal()` has zero callers), so a phone
-  cannot yet act on bookings. Sandbox auth stays env-gated and fails closed on deployed environments.
+  `/api/v1/auth/me` and — through the same gated fixture directory — read its scoped bookings from
+  `GET /api/v1/bookings` with its access token; **write and payment routes remain cookie-only**, so a
+  phone cannot yet act on bookings. Sandbox auth stays env-gated and fails closed on deployed environments.
   `productionAuthReady` remains **`false`** — a tested integration with mocks is **not** a production
   auth flow, and 3 tests fail if it is flipped (verified).
 - **`D-012` closes only when ALL hold:** (1) the chosen approach is implemented and its tests pass

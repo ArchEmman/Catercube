@@ -114,8 +114,13 @@ Still open: **service coverage matrix and capacity limits (`D-005`)**, city roll
   source of roles. Unknown/unmapped/suspended subjects get an explicit "unassigned" answer and stay
   on pending-role. Session 14 also found and fixed a pre-existing defect: `describeProvider()` could
   never report "configured" from environment variables alone, making bearer authentication impossible
-  on any deployment. The next auth slice is wiring `resolveRequestPrincipal()` into the booking
-  routes so a phone can act on bookings with its access token.
+  on any deployment.
+- **Session 15 opened the booking data to verified phones — read-only, one route.** `GET
+  /api/v1/bookings` resolves through the shared `resolveRequestPrincipal()` seam, now rebuilt around a
+  pure decision core with one rule: **a supplied bearer is authoritative and the cookie is never
+  consulted, on failure or otherwise.** Both mechanisms land on the same `Principal` and the same
+  scoped projections; unmapped/suspended callers get 403 with no data. Writes and payments remain
+  cookie-only, one-route-at-a-time migration being the deliberate pace.
 - Allergy handling is deliberately conservative: structured allergens only, deterministic flags, explicit per-flag acknowledgement, and no claim that food is allergen-free. The lexicon needs professional review before production.
 
 ## Persistent context contract

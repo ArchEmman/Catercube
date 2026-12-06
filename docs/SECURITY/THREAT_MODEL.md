@@ -351,3 +351,24 @@ test; several were additionally exercised against a live `next start` server.
 the directory has no persistence or admin enrol path (fixture-only by design); the reverse
 cross-tenant direction (vendor A attacking vendor B's bookings) has no fixture bookings to exercise —
 only vendor B→A is proven; mid-session suspension is enforced on next launch, not live.
+
+## Session 15 — bearer access to the smallest read-only booking route (reviewed; fixtures only)
+
+The new surface is **booking data reaching a bearer-authenticated caller**. The dangerous failures:
+a failed bearer silently degrading to a cookie (wrong principal's data served), token claims granting
+data, unassigned callers receiving a data-shaped response, and the fixture directory leaking into
+production. Every row is covered by at least one test; the full matrix was additionally exercised
+against a live `next start` server.
+
+| Threat | Control | Evidence |
+| --- | --- | --- |
+| Failed bearer falls back to the cookie (wrong principal's data) | Any `Authorization` header is **bearer-authoritative**: the wrapper does not even read the cookie when a header is present, and the outcome union has no "bearer failed, try cookie" state | 4 tests inject a valid cookie + expired/bad-sig/disallowed-alg/revoked bearer → all refused; live HTTP: invalid/expired bearer + valid cookie → 401, cookie data never served |
+| Cookie identity mixed with bearer identity | Bearer wins when both are present; the cookie principal is not consulted at all | mixing test + live: vendor-B bearer + client cookie → vendor B's (empty) list |
+| Token claims (role/tenant) grant booking data | Roles/tenants come only from the server-side directory; the route never sees token claims, only the resolved `Principal` | live: `role: admin` token → `role=client` and client-scoped list; unit: directory is the only role source |
+| Unassigned caller receives data-shaped output | 403 `UNASSIGNED`, and the 200 payload (scoped projections) is never built for unassigned/refused/unavailable outcomes | mapping test asserts 403≠401≠200; mutation (downgrade to 200) fails 2 tests |
+| Revoked session keeps reading bookings | Shared `SessionRevocationStore` consulted on every verify; **fixed the latent `/me` per-request store that made revocation unobservable** | unit: revoked session id refused, different id authenticates (positive control) |
+| Cross-tenant leakage via the bearer path | The pre-existing scoped projections are unchanged by mechanism | vendor B → empty list, vendor A → non-empty (positive control); client 1 ≠ client 2 lists |
+| Deployment without a directory serves bearer data | 503 `DIRECTORY_NOT_CONFIGURED`, cookie path unaffected (cookie never required the directory) | live: gate-less server → bearer 503, cookie 200 |
+| Writes reachable with a bearer before migration | Only `GET /api/v1/bookings` was wired; `POST` still reads the cookie only | live: valid bearer + no cookie on POST → 401 |
+| Resolver drifts toward role logic or sandbox fallback | Source guards on the new modules: no role literals, no demo/store references, no logging; cookie read must sit behind the header-absence guard | 4 source-guard tests |
+| The wrapper's cookie read silently reintroduced on failure | Outside a request scope `cookies()` throws — tests prove it is not called when a header is present, and *is* reached when no header exists (positive control) | wrapper tests incl. assert.rejects |

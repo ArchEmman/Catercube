@@ -1,8 +1,8 @@
 # CaterCube session handoff
 
-**Updated:** 2026-12-04 (UTC — Implementation Session 14)
+**Updated:** 2026-12-04 (UTC — Implementation Session 15)
 **Current branch:** `arena/93c462e8-catercube` (stay on the active branch named in Arena's system message; commit & push intended changes to `origin <active-branch>` at the end of every session per `AGENTS.md` and `D-010`; do not open/merge a PR unless requested).
-**State:** Monorepo foundation + server-authenticated sandbox vertical slice. Session 3 made the primary client journey reachable end-to-end (client request → vendor → operations → field → supervisor → `CLOSED`, full audit trail). Session 4 added vendor-response tracking with an admin-only escalation queue, and made sandbox sign-in fail closed in production-looking deployments. **Session 5 polished the mobile sandbox identity chooser and fixed a session-hygiene defect.** **Session 6 added the first payment slice: a sandbox-only payment engine (deposit + refund state machine, server-side order/amount/currency binding, idempotent intent creation, duplicate/stale/out-of-order event handling) behind a provider port whose only implementation is a synthetic in-process double, exposed at `GET/POST /api/v1/bookings/[id]/payments`.** **No provider was selected, no credentials exist, no network call is made, and no money can move.** **Session 6b recorded the owner/board product direction as `D-020`** (nationwide India intent, English first, public access; Swiggy as UX inspiration only; intended caterer↔customer contract with one CaterCube checkout; ≥48-hour advance booking; refund if CaterCube fails to deliver a confirmed booking; auditable charge breakdown) and enforced the 48-hour floor in code. **Legal/tax/operational validation, refund amount/timing/exceptions, and coverage/capacity remain unresolved.** **Session 6c amended the payment flow (`D-021`): checkout now precedes capacity review, a paid order is `PENDING REVIEW` and never confirmed, and a customer is refunded if capacity is unavailable or CaterCube cannot fulfil. The sandbox was reviewed against that flow and updated, which surfaced and fixed a real defect where the refund was unreachable while an order was still pending review.** **Session 7 completed the `D-012` production-auth provider assessment (provisional recommendation: Supabase Auth + a DLT-registered Indian SMS provider; runner-up Firebase). `D-012` stays OPEN — nothing selected, activated or deployed; no Production auth change.** **Session 14 connected the mobile session to the server: `GET /api/v1/auth/me` verifies the bearer access token and resolves the subject through a server-side, explicitly non-production fixture directory; the app sends only the access token and keeps unknown/unmapped/suspended users on the pending-role screen. A pre-existing defect that made bearer authentication permanently impossible (`describeProvider` ignoring env-derived config) was found and fixed. Booking routes remain cookie-only.** India provider/fee/settlement/tax options were researched and recorded for the owner to decide (`docs/PAYMENT_PROVIDER_RESEARCH.md`, `D-019`); `D-005`/`D-006`/`D-007` remain **open**. All work remains synthetic sandbox data: no real users, no approved commercial terms.
+**State:** Monorepo foundation + server-authenticated sandbox vertical slice. Session 3 made the primary client journey reachable end-to-end (client request → vendor → operations → field → supervisor → `CLOSED`, full audit trail). Session 4 added vendor-response tracking with an admin-only escalation queue, and made sandbox sign-in fail closed in production-looking deployments. **Session 5 polished the mobile sandbox identity chooser and fixed a session-hygiene defect.** **Session 6 added the first payment slice: a sandbox-only payment engine (deposit + refund state machine, server-side order/amount/currency binding, idempotent intent creation, duplicate/stale/out-of-order event handling) behind a provider port whose only implementation is a synthetic in-process double, exposed at `GET/POST /api/v1/bookings/[id]/payments`.** **No provider was selected, no credentials exist, no network call is made, and no money can move.** **Session 6b recorded the owner/board product direction as `D-020`** (nationwide India intent, English first, public access; Swiggy as UX inspiration only; intended caterer↔customer contract with one CaterCube checkout; ≥48-hour advance booking; refund if CaterCube fails to deliver a confirmed booking; auditable charge breakdown) and enforced the 48-hour floor in code. **Legal/tax/operational validation, refund amount/timing/exceptions, and coverage/capacity remain unresolved.** **Session 6c amended the payment flow (`D-021`): checkout now precedes capacity review, a paid order is `PENDING REVIEW` and never confirmed, and a customer is refunded if capacity is unavailable or CaterCube cannot fulfil. The sandbox was reviewed against that flow and updated, which surfaced and fixed a real defect where the refund was unreachable while an order was still pending review.** **Session 7 completed the `D-012` production-auth provider assessment (provisional recommendation: Supabase Auth + a DLT-registered Indian SMS provider; runner-up Firebase). `D-012` stays OPEN — nothing selected, activated or deployed; no Production auth change.** **Session 14 connected the mobile session to the server: `GET /api/v1/auth/me` verifies the bearer access token and resolves the subject through a server-side, explicitly non-production fixture directory; the app sends only the access token and keeps unknown/unmapped/suspended users on the pending-role screen. A pre-existing defect that made bearer authentication permanently impossible (`describeProvider` ignoring env-derived config) was found and fixed. Booking routes remain cookie-only.****Session 15 gave verified phones read access to their bookings: `GET /api/v1/bookings` authenticates through the shared resolver — bearer access token or the unchanged sandbox cookie, same `Principal`, same scoped projections — with the rule that a supplied bearer is authoritative and the cookie is never consulted (invalid/expired/revoked → 401, unmapped/suspended → 403 `UNASSIGNED`, verification-incapable deployment → 503). Write and payment routes remain cookie-only.** India provider/fee/settlement/tax options were researched and recorded for the owner to decide (`docs/PAYMENT_PROVIDER_RESEARCH.md`, `D-019`); `D-005`/`D-006`/`D-007` remain **open**. All work remains synthetic sandbox data: no real users, no approved commercial terms.
 
 **⚠ The owner's reference screenshot was NOT present in this workspace.** The right-edge floating
 controls were judged to be Android/Chrome system overlays from source inspection (the app has no
@@ -16,12 +16,12 @@ screenshot.
 
 ## Exact workspace map & verified commands
 - `packages/core` (`@catercube/core`): `src/types.ts`, `src/authz.ts` (deny-by-default authz + least-privilege projection; now projects `requestedAt` + `vendorResponseSla`), `src/booking.ts` (lifecycle/safety/equipment state machine), `src/safety.ts` (dietary-safety rule engine), `src/booking-request.ts` (`createBookingRequest`, `BOOKING_TERMS_VERSION`, now stamps `requestedAt`), **`src/sla.ts` (NEW: vendor-response SLA engine + escalation queue builder, clock-injected and pure)**, `src/pricing.ts`, `src/fixtures.ts`, **`src/payments.ts` (NEW: `SandboxPaymentProvider` port, `createSyntheticSandboxProvider`, `createDepositIntent`, `createRefundIntent`, `applySandboxPaymentEvent`, `authorizePaymentAction`, `PAYMENT_SIMULATION_NOTICE`)**, tests in `src/core.test.ts` + `src/booking-request.test.ts` + `src/sla.test.ts` + **`src/payments.test.ts` (NEW, 32)** — **77 total**.
-- `apps/admin` (`@catercube/admin`): Next.js 16.5.0 console. Pages `src/app/page.tsx`, `src/components/NewBookingRequest.tsx` (5-step client request form), **`src/components/EscalationQueue.tsx` (NEW: admin escalation panel with loading/empty/error/retry)**, `src/app/globals.css` (SLA + escalation styles, status never colour-only). Server: `src/lib/session.ts`, **`src/lib/auth-strategy.ts` (NEW: D-012 boundary + `sandboxAuthRefusalReason`)**, `src/lib/store.ts`, API routes `/api/v1/session`, `/api/v1/bookings` (GET + POST `create`/`preview_safety`), `/api/v1/bookings/[id]/actions`, `/api/v1/vendors/[id]/verify`, `/api/v1/sandbox/reset` (admin-only), `/api/v1/escalations` (admin-only), `/api/v1/bookings/[id]/payments`, `/api/v1/auth/otp` (provider-OTP, D-012-gated), **`/api/v1/auth/me` (NEW, Session 14: bearer-only "who am I?", server-resolved Principal from a gated non-production fixture directory)**. Libs: `src/lib/identity-provider.ts` (bearer verifier + ES256 JWKS config; `describeProvider` now derives config from env — see Session 14), **`src/lib/principal-directory.ts` (NEW, Session 14: fixture subject→Principal mapping, deployment gate, `/me` outcome logic — pure and unit-testable)**, `src/lib/request-principal.ts` (bearer+cookie resolver — **still zero callers**). Tests: `src/lib/admin-security.test.ts` (16) + `src/lib/ui/static-guards.test.ts` (11) + `src/lib/payments-store.test.ts` (13) + `src/lib/identity-provider.test.ts` (57) + **`src/lib/principal-directory.test.ts` (NEW, 54)** — **170 total**.
+- `apps/admin` (`@catercube/admin`): Next.js 16.5.0 console. Pages `src/app/page.tsx`, `src/components/NewBookingRequest.tsx` (5-step client request form), **`src/components/EscalationQueue.tsx` (NEW: admin escalation panel with loading/empty/error/retry)**, `src/app/globals.css` (SLA + escalation styles, status never colour-only). Server: `src/lib/session.ts`, **`src/lib/auth-strategy.ts` (NEW: D-012 boundary + `sandboxAuthRefusalReason`)**, `src/lib/store.ts`, API routes `/api/v1/session`, `/api/v1/bookings` (GET — **Session 15: bearer-or-cookie through the shared resolver** — + POST `create`/`preview_safety`, still cookie-only), `/api/v1/bookings/[id]/actions`, `/api/v1/vendors/[id]/verify`, `/api/v1/sandbox/reset` (admin-only), `/api/v1/escalations` (admin-only), `/api/v1/bookings/[id]/payments`, `/api/v1/auth/otp` (provider-OTP, D-012-gated), **`/api/v1/auth/me` (NEW, Session 14: bearer-only "who am I?", server-resolved Principal from a gated non-production fixture directory)**. Libs: `src/lib/identity-provider.ts` (bearer verifier + ES256 JWKS config; `describeProvider` now derives config from env — see Session 14), **`src/lib/principal-directory.ts` (NEW, Session 14: fixture subject→Principal mapping, deployment gate, `/me` outcome logic — pure and unit-testable)**, **`src/lib/request-access.ts` (NEW, Session 15: the pure bearer-or-cookie decision core — bearer-authoritative, never falls through)**, `src/lib/request-principal.ts` (Next wrapper — **wired into `GET /api/v1/bookings`**, its first caller). Tests: `src/lib/admin-security.test.ts` (16) + `src/lib/ui/static-guards.test.ts` (11) + `src/lib/payments-store.test.ts` (13) + `src/lib/identity-provider.test.ts` (57) + **`src/lib/principal-directory.test.ts` (NEW, 54)** + **`src/lib/request-access.test.ts` (NEW, Session 15: 31)** — **201 total**.
 - `apps/mobile` (`@catercube/mobile`): Expo app. Sign-in flow (S13) wired to the Supabase adapter (S12) and SecureStore manager (S11). **Session 14 adds `src/api-client.ts` (NEW): the authenticated API client — sends ONLY the access token, never the refresh token (source-guarded); maps `/api/v1/auth/me` responses to a closed outcome set.** `session-shell.ts` gained `resolvePrincipal()`; `App.tsx` resolves on every entry into `signed_in`; `SignedInPendingRole` shows the real server outcome. Demo identities remain sandbox-gated; there is **no provider→demo fallback**. Tests include **`src/api-client.test.ts` (NEW, 29)**.
 - Run all verification gates from repo root:
   - `npm audit --audit-level=high` (currently `found 0 vulnerabilities`)
   - `npm run typecheck` (currently 0 errors)
-  - `npm test` (currently **491 passing: 90 core + 170 admin + 231 mobile**)
+  - `npm test` (currently **522 passing: 90 core + 201 admin + 231 mobile**)
   - `npm run build`
   - Preview server: `CATERCUBE_SESSION_SECRET='local-preview-sandbox-secret-32bytes-minimum!!' CATERCUBE_ALLOW_SANDBOX_AUTH=true npm run start -w @catercube/admin` (binds `0.0.0.0:3000`). **`CATERCUBE_ALLOW_SANDBOX_AUTH=true` is required for `next start`** — without it (and without `VERCEL_ENV=preview`) sandbox sign-in returns `403 SANDBOX_AUTH_DISABLED`. That refusal is the intended D-012 behaviour, not a bug.
   - Sign in as a client over HTTP: `curl -c /tmp/cj -X POST localhost:3000/api/v1/session -H 'Content-Type: application/json' -d '{"principalId":"demo_client_1"}'`
@@ -45,6 +45,41 @@ after the provider is approved.
 (`VERCEL_ENV === 'preview'`) because they are non-production, but previews are **publicly reachable**.
 Until production auth lands, enable Vercel Deployment Protection on preview URLs so the fixture identity
 chooser is not internet-open. This is a recorded gap, not a defect.
+
+## What Session 15 built — bearer access to the smallest read-only booking route
+
+- **Files:** `apps/admin/src/lib/request-access.ts` (NEW, pure decision core + the tested
+  outcome→HTTP table), `apps/admin/src/lib/request-access.test.ts` (NEW, 31 tests), rewritten
+  `apps/admin/src/lib/request-principal.ts` (thin Next wrapper), wired
+  `apps/admin/src/app/api/v1/bookings/route.ts` (`GET` only), shared `revocationStore` moved into
+  `identity-provider.ts` (fixes `/me`'s per-request store). **31 new tests; suite is 522 (90 + 201 +
+  231).**
+- **The rule, in one sentence: any `Authorization` header makes the request bearer-authoritative —
+  the cookie is never consulted, on failure or otherwise.** Outcomes: `authenticated` (same
+  `Principal` for both mechanisms), `unauthenticated` (no header, no cookie → each route keeps its
+  own pre-existing 401 body), `refused` (401 `INVALID_TOKEN`/`BEARER_REQUIRED`), `unassigned` (403
+  `UNASSIGNED` — verified but unknown/unmapped/suspended, **no scoped payload is built**),
+  `unavailable` (503, the same three codes as `/me`).
+- **Why the resolver was rewritten:** the old `resolveRequestPrincipal()` returned `null` on every
+  failure, which forces any caller into exactly the forbidden cookie fallthrough. It had zero
+  callers, so it was reshaped into the outcome union; the decision core is `next/*`-free and
+  unit-testable (the route module itself still cannot be imported by `node --test`).
+- **Authorization is unchanged:** the GET list uses the existing scoped projections
+  (`listScopedBookingsForPrincipal`/`listVendorsForPrincipal`); the 200 payload gained only an
+  informational `access: { mechanism, directory? }` block. `authorizeAction()` untouched.
+- **Mutation-checked:** invalid-bearer→cookie fallback (4 tests fail), cookie read despite a header
+  (3), unassigned silently enrolled (3), cookie outranking bearer (10), unassigned downgraded to a
+  200 data-shaped response (2). All caught; tree restored.
+- **Live HTTP evidence** (local server, mock data): client bearer → 200 `[DEMO-BK-101]`; vendor A →
+  200 `[DEMO-BK-101, DEMO-BK-102]`; vendor B → 200 `[]` (cross-tenant data absent); role-claim
+  elevation token → 200 `role=client`; cookie-only → 200 unchanged, `mechanism=sandbox_cookie`;
+  vendor-B bearer + client cookie → vendor B's empty list (cookie identity ignored); invalid/expired
+  bearer + valid cookie → 401 `INVALID_TOKEN` (no fallthrough); unmapped/suspended → 403
+  `UNASSIGNED`; no credential → the pre-existing 401 body; **POST with a valid bearer → 401** (writes
+  not migrated); gate-less server: bearer → 503 `DIRECTORY_NOT_CONFIGURED` while cookie → 200.
+- **Latent defect fixed:** `/api/v1/auth/me` created a fresh `SessionRevocationStore()` per request —
+  a revocation could never be observed across requests. One shared process-local store now backs
+  `/me`, the resolver and the booking route. (Durable revocation remains D-012 production work.)
 
 ## What Session 14 built — mobile session → authenticated API → server-resolved Principal (fixtures only)
 
@@ -409,7 +444,8 @@ Production auth is unchanged.
 1. **Next engineering steps (provider path approved; no owner decision needed).**
    - ~~Mobile live client~~ — **done**: `SessionProvider` implemented (S12) and wired into `App.tsx` (S13); `fetchWhoAmI` + `resolvePrincipal()` wired (S14). Still flag-off and mock-only.
    - ~~Mobile "who am I?"~~ — **done in Session 14**: `/api/v1/auth/me` + fixture directory + mobile client. **Booking routes are next (below).**
-   - **Wire `resolveRequestPrincipal` into the booking routes** — it exists (`apps/admin/src/lib/request-principal.ts`, bearer + cookie) and has **zero callers**. Wire `/api/v1/bookings*` so a phone can read and act on bookings with its access token; authorization must stay `authorizeAction()`; prove the existing negative-authz suite passes unchanged with bearer credentials. This is the natural Session 15 slice.
+   - ~~Wire `resolveRequestPrincipal` into the booking routes~~ — **started in Session 15**: the read-only `GET /api/v1/bookings` is wired (bearer-authoritative, cookie preserved). **Continue one route at a time**: `POST /api/v1/bookings` actions next, then `/api/v1/bookings/[id]/actions`, then payments — each must keep `authorizeAction()`, the never-fall-through rule, and the same test/evidence standard. **Routes still cookie-only:** `POST /api/v1/bookings`, `/api/v1/bookings/[id]/actions`, `/api/v1/bookings/[id]/payments`, `/api/v1/escalations`, `/api/v1/sandbox/reset`, `/api/v1/vendors/[id]/verify`, `/api/v1/session`, `/api/v1/auth/otp`.
+   - **Mobile `fetchBookings`** — mirror `fetchWhoAmI`: access-token-only, closed outcome set, source guards. The phone can resolve who it is but does not fetch its bookings yet.
    - **Implement the live `ProviderOtpClient` body** — the next safe provider-specific seam. It must call
      Supabase's `/auth/v1/otp` and `/auth/v1/verify`, and it must be tested against a **mock HTTP layer**,
      never a real endpoint. Do not invent a token exchange: return the provider session as-is.
@@ -476,9 +512,10 @@ Production auth is unchanged.
 
 ## Production-release blockers (must not be reported complete)
 - **D-012 production authentication**: no identity provider, no real OTP, and no production
-  directory. The bearer path now **exists** (access-token verification, `/api/v1/auth/me`, SecureStore
-  sessions on the phone) but resolves subjects only through a **gated non-production fixture
-  directory**, and booking routes still authenticate by cookie only. `productionAuthReady` is
+  directory. The bearer path now **exists** (access-token verification, `/api/v1/auth/me`, read-only
+  `GET /api/v1/bookings`, SecureStore sessions on the phone) but resolves subjects only through a
+  **gated non-production fixture directory**, and every write/payment route still authenticates by
+  cookie only. `productionAuthReady` is
   hard-coded `false`. Sandbox auth is temporary scaffolding, not a solution. Do not mark D-012
   complete because a plan or a fixture-mapped demo exists — verify the provider, real mappings,
   expiry/revocation/disabled-account/cross-tenant behaviour against real data, and removal of
@@ -487,7 +524,10 @@ Production auth is unchanged.
 - **Persistence**: `globalThis` in-memory state; not safe for multiple instances or restarts.
 
 ## Known limitations / honest gaps
-- **Booking routes are cookie-only.** A mobile client can learn who it is (`/api/v1/auth/me`) but cannot yet read or act on bookings with its access token — `resolveRequestPrincipal()` has zero callers. Next slice.
+- **Only one booking route accepts bearer credentials.** A phone can read its scoped bookings
+  (`GET /api/v1/bookings`) but cannot create, act on or pay for anything with its access token — all
+  write/payment routes remain cookie-only (see "Immediate next actions" for the exact list). The
+  mobile client also does not call the bookings endpoint yet.
 - **The `/me` check runs on session entry only.** A suspension or role change mid-session is enforced on the next launch, not live; there is no background re-check, and access-token expiry while the app is open surfaces as `unauthorized` without an automatic refresh-then-retry on this path.
 - **No headless browser in this sandbox** (`npx playwright install chromium` fails; only GitHub/npm/PyPI hosts are allowlisted). Visual/rendering verification is code-level plus static guards only. Do not claim screenshot review.
 - No iOS Simulator / Android Emulator. Native gestures, VoiceOver/TalkBack, safe areas and offline behaviour remain untested.

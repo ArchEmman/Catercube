@@ -1,5 +1,77 @@
 # CaterCube progress log
 
+## Current snapshot — 2026-12-04 (Session 15 — bearer access to the smallest read-only booking route)
+
+- **State:** `D-012` **OPEN**. Production auth **unchanged**. No provider credential, no real OTP, no
+  Production deploy. Real-provider flag still `false`. `productionAuthReady` still **`false`**.
+  HEAD at session start `09424a5` (Session 14), worktree clean, matches remote.
+
+- **Delivered: a verified phone can read its bookings.** `GET /api/v1/bookings` — the smallest
+  existing read-only route — now accepts `Authorization: Bearer <access token>` through the **shared
+  resolver** `resolveRequestPrincipal()`, alongside the unchanged cookie flow. Both mechanisms reach
+  the same `Principal`, and everything after resolution (scoped projections, `authorizeAction()` on
+  writes) is untouched.
+
+  - **`apps/admin/src/lib/request-access.ts` (NEW)** — the pure, unit-tested decision core (no
+    `next/*` imports): **any `Authorization` header makes the request bearer-authoritative — the
+    cookie is never consulted**, on failure or otherwise. Outcomes: `authenticated` (principal +
+    mechanism + directory label), `unauthenticated` (no header, no cookie), `refused` (401
+    `INVALID_TOKEN` / `BEARER_REQUIRED`), `unassigned` (403 `UNASSIGNED` — token verified but
+    unknown/unmapped/suspended), `unavailable` (503, same three codes as `/me`). The outcome→HTTP
+    table (`accessErrorResponse`) is tested, not re-derived in the route.
+  - **`apps/admin/src/lib/request-principal.ts` (rewritten)** — the Next wrapper: extracts the
+    header and, only when there is none, the cookie; delegates to the pure core. Previously it
+    returned `null` on *every* failure — which forced any caller into exactly the forbidden cookie
+    fallthrough. Zero callers existed, so the signature was reshaped freely into the outcome union.
+  - **`apps/admin/src/app/api/v1/bookings/route.ts`** — `GET(request)` resolves via the wrapper and
+    maps outcomes; the cookie-path 401 body is byte-identical to before; the 200 payload gains an
+    informational `access: { mechanism, directory? }` block (the fixture label travels with bearer
+    answers, as it does on `/me`). **POST is untouched** (still cookie-only).
+  - **Latent defect fixed:** `/api/v1/auth/me` created a fresh `SessionRevocationStore()` per
+    request, making revocations unobservable across requests. The store is now one shared
+    process-local instance (`revocationStore` in `identity-provider.ts`) used by `/me`, the resolver
+    and the booking route.
+  - **Resolver semantics matched to `/me`:** an injected verification config participates in the
+    provider configured-check (so tests can inject keys), while env-only deployments must stand on
+    `CATERCUBE_SUPABASE_JWKS` exactly as `/me` requires.
+
+- **Evidence (unit, mocks only — 31 new tests):** mapped client/vendor/field-worker each see only
+  their permitted bookings via `listScopedBookingsForPrincipal`; cookie≡bearer equivalence for the
+  same identity; expired/bad-signature/disallowed-algorithm/revoked-session all refused **with a
+  valid cookie injected** (the fallthrough proof); wrong scheme and empty bearer → `BEARER_REQUIRED`,
+  cookie ignored; unmapped/suspended → `unassigned` with no principal field; vendor B's list contains
+  none of vendor A's bookings (positive control: vendor A's list is non-empty); the ES256 full
+  env-derived chain (no injected config) authenticates; source guards ban demo references, role
+  literals and `console.*` in the new modules.
+
+- **Mutation checks:** invalid-bearer→cookie fallback (4 fail), cookie read despite a header
+  (3 fail), unassigned silently enrolled (3 fail), cookie outranking bearer (10 fail), unassigned
+  downgraded to a 200 data-shaped response (2 fail) — all caught; tree restored to 31/31.
+
+- **Live HTTP evidence** (local `next start`, ES256 keypair + fixture JWKS, mock data only): client
+  bearer → 200 `[DEMO-BK-101]`; vendor A → 200 `[DEMO-BK-101, DEMO-BK-102]`; vendor B → 200 `[]`;
+  role-claim elevation → 200 `role=client` `[DEMO-BK-101]`; cookie-only → 200 same client data,
+  `mechanism=sandbox_cookie`; vendor-B bearer + client cookie → 200 vendor B's empty list (cookie
+  identity ignored); invalid/expired bearer + valid cookie → 401 `INVALID_TOKEN`; unmapped/suspended
+  → 403 `UNASSIGNED`; no credential → the pre-existing 401 body; **POST `/api/v1/bookings` with a
+  valid bearer → 401** (writes not migrated); on a server without `CATERCUBE_ALLOW_FIXTURE_DIRECTORY`
+  the bearer → 503 `DIRECTORY_NOT_CONFIGURED` while the cookie still → 200.
+
+- **Verification:** `npm audit --audit-level=high` → 0; typecheck clean; `npm test` → **522 passing
+  (90 core + 201 admin + 231 mobile)**; `npm run build` compiles.
+
+- **Remaining gaps (honest list):**
+  - **Routes still cookie-only (bearer refuses nothing there — it is simply not read):**
+    `POST /api/v1/bookings` (`create`/`preview_safety`), `POST /api/v1/bookings/[id]/actions`,
+    `/api/v1/bookings/[id]/payments` (GET+POST), `/api/v1/escalations`, `/api/v1/sandbox/reset`,
+    `/api/v1/vendors/[id]/verify`, `/api/v1/session`, `/api/v1/auth/otp`. Migration order should be
+    next-slice work, one route at a time, each with the same fallthrough guards.
+  - The mobile client does not call `/api/v1/bookings` yet — `fetchWhoAmI`/`resolvePrincipal` exist,
+    and a `fetchBookings` wrapper over the same access-token-only rules is the natural next step.
+  - The `/me`/bookings check runs on request/launch only; no mid-session re-check.
+  - The directory remains fixture-only (no persistence, no admin enrol path, no production mappings).
+  - Native rendering/gestures/screen readers remain untested (react-native-web DOM evidence only).
+
 ## Current snapshot — 2026-12-04 (Session 14 — mobile session → authenticated API → server-resolved Principal, fixtures only)
 
 - **State:** `D-012` **OPEN**. Production auth **unchanged**. No provider credential, no real OTP, no

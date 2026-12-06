@@ -42,12 +42,13 @@
 
 import { NextResponse } from 'next/server';
 import {
-  SessionRevocationStore,
   buildJwtConfig,
   describeProvider,
+  revocationStore,
   verifyCredential,
   type InMemoryPrincipalDirectory,
-  type JwtVerificationConfig
+  type JwtVerificationConfig,
+  type SessionRevocationStore
 } from '@/lib/identity-provider.ts';
 import {
   outcomeForVerification,
@@ -139,7 +140,9 @@ export async function handleMe(request: Request, deps: MeDeps = {}): Promise<Res
     {
       config,
       directory: resolved.directory,
-      revocations: deps.revocations ?? new SessionRevocationStore()
+      // Shared process-local store: a revocation must be visible to every request, not just the
+      // one that revoked. (Per-request stores made revocation unobservable — a latent defect.)
+      revocations: deps.revocations ?? revocationStore
     },
     deps.nowEpochSeconds ?? Math.floor(Date.now() / 1000)
   );

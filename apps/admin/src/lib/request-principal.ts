@@ -1,103 +1,72 @@
 /**
- * D-012 — request-level principal resolution.
+ * D-012 — request-level principal resolution (Next-coupled wrapper).
  *
  * Bridges the two credential mechanisms onto the **same** `Principal`:
  *   - browsers  → `HttpOnly` HMAC-signed cookie (unchanged, see `session.ts` / `session-cookie.ts`)
  *   - native    → `Authorization: Bearer <provider access token>`
  *
- * Authorization is not performed here and is not changed by this file. Callers receive a `Principal`
- * and pass it to `authorizeAction()`, exactly as before. If this module ever needs to know a role,
- * something has gone wrong.
+ * The decision itself lives in `request-access.ts` (pure, unit-tested). This wrapper only extracts
+ * the two inputs — the `Authorization` header and, when there is none, the session cookie — and
+ * delegates. Authorization is not performed here and is not changed by this file: callers receive a
+ * principal and pass it to `authorizeAction()`, exactly as before. If this module ever needs to know
+ * a role, something has gone wrong.
  *
- * Deny by default:
- *   - unknown/absent credential → null
- *   - provider configured but token invalid → null (never falls back to the cookie)
- *   - provider not configured → the bearer path is simply unavailable; cookie sessions behave as today
+ * **Bearer-authoritative:** when an `Authorization` header is present the cookie is never read —
+ * not on failure, not on a deployment without a provider, never. See `request-access.ts` for why.
+ *
+ * Deny by default: with no credential at all the outcome is `unauthenticated`, and each caller maps
+ * that to its own pre-existing 401 body.
  */
 
-import { cookies } from 'next/headers';
+import { cookies } from 'next/headers.js';
 import type { Principal } from '@catercube/core';
-import { SESSION_COOKIE_NAME, verifySignedSessionToken } from '@/lib/session';
+import { SESSION_COOKIE_NAME, verifySignedSessionToken } from './session.ts';
+import type { DirectoryFixtureLabel } from './principal-directory.ts';
+import type { InMemoryPrincipalDirectory, JwtVerificationConfig, SessionRevocationStore } from './identity-provider.ts';
 import {
-  SessionRevocationStore,
-  describeProvider,
-  verifyCredential,
-  buildJwtConfig,
-  type InMemoryPrincipalDirectory,
-  type JwtVerificationConfig
-} from '@/lib/identity-provider';
+  resolveRequestAccess,
+  type RequestAccessOutcome,
+  type AuthMechanism
+} from './request-access.ts';
 
-/**
- * Which mechanism authenticated the request. Recorded so audit/telemetry can distinguish them and
- * so a test can prove the bearer path was taken — but it is **never** an authorization input.
- */
-export type AuthMechanism = 'sandbox_cookie' | 'bearer_token';
-
-export interface ResolvedRequestPrincipal {
-  principal: Principal;
-  mechanism: AuthMechanism;
-}
-
-/**
- * Process-local instances for the development integration. Production replaces these with a durable
- * directory and revocation store; both are interfaces so the swap is mechanical.
- */
-export const revocationStore = new SessionRevocationStore();
+export type { RequestAccessOutcome, AuthMechanism };
 
 /**
  * Resolve the caller from whichever credential is present.
  *
- * Order: bearer token first (an explicit, unambiguous intent), then the sandbox cookie. A bad bearer
- * token does **not** fall through to the cookie — a request that presents a credential which fails
- * verification is treated as unauthenticated rather than quietly downgraded.
+ * Returns a discriminated outcome — never a bare `Principal | null` — so a caller cannot
+ * accidentally treat "bearer failed" as "no credential" and fall through to the cookie.
  */
 export async function resolveRequestPrincipal(
   request: Request,
   deps: {
     cookiePrincipal?: Principal | null;
-    directory?: InMemoryPrincipalDirectory;
+    directory?: InMemoryPrincipalDirectory | null;
+    directoryLabel?: DirectoryFixtureLabel | null;
     jwtConfig?: JwtVerificationConfig | null;
     revocations?: SessionRevocationStore;
     nowEpochSeconds?: number;
     env?: Record<string, string | undefined>;
   } = {}
-): Promise<ResolvedRequestPrincipal | null> {
-  const env = deps.env ?? process.env;
+): Promise<RequestAccessOutcome> {
   const authHeader = request.headers.get('authorization');
 
-  if (authHeader) {
-    const match = /^Bearer\s+(.+)$/i.exec(authHeader.trim());
-    if (!match) return null;
-    const token = match[1]!.trim();
-
-    const provider = describeProvider(env);
-    // If the deployment has no provider, a bearer token cannot be trusted — refuse rather than
-    // pretend. The caller may still use the cookie path.
-    if (!provider.configured) return null;
-
-    const config = deps.jwtConfig ?? buildJwtConfig(env);
-    if (!config || !deps.directory) return null;
-
-    const result = verifyCredential(
-      token,
-      {
-        config,
-        directory: deps.directory,
-        revocations: deps.revocations ?? revocationStore
-      },
-      deps.nowEpochSeconds ?? Math.floor(Date.now() / 1000)
-    );
-
-    if (!result.ok || !result.principal) return null;
-    return { principal: result.principal, mechanism: 'bearer_token' };
-  }
-
-  // Cookie path — unchanged behaviour from before this session.
-  let principal = deps.cookiePrincipal;
-  if (principal === undefined) {
+  // Bearer-authoritative: with a header present the cookie is not even read. Without one, resolve
+  // the sandbox cookie exactly as every route did before this module existed.
+  let cookiePrincipal: Principal | null | undefined = deps.cookiePrincipal;
+  if (!authHeader && cookiePrincipal === undefined) {
     const cookieStore = await cookies();
-    principal = verifySignedSessionToken(cookieStore.get(SESSION_COOKIE_NAME)?.value);
+    cookiePrincipal = verifySignedSessionToken(cookieStore.get(SESSION_COOKIE_NAME)?.value);
   }
-  if (!principal) return null;
-  return { principal, mechanism: 'sandbox_cookie' };
+
+  return resolveRequestAccess({
+    authorizationHeader: authHeader,
+    cookiePrincipal,
+    directory: deps.directory,
+    directoryLabel: deps.directoryLabel,
+    jwtConfig: deps.jwtConfig,
+    revocations: deps.revocations,
+    nowEpochSeconds: deps.nowEpochSeconds,
+    env: deps.env
+  });
 }

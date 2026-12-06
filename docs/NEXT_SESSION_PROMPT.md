@@ -9,20 +9,17 @@ You are continuing work on **Catercube** (repo `ArchEmman/Catercube`, branch
 `docs/DECISIONS.md` first, then follow the standing playbooks (security-and-privacy, product-and-session
 workflow, architecture, testing).
 
-**State:** Session 14 connected the mobile session to the server API. `GET /api/v1/auth/me` verifies
-the bearer **access token** (existing verifier, ES256 JWKS) and resolves the subject through a
-**server-side, explicitly non-production fixture directory** gated by
-`CATERCUBE_ALLOW_FIXTURE_DIRECTORY` (declared-production deployments refuse it; every response carries
-the fixture label). The mobile client (`src/api-client.ts`) sends **only the access token**, maps
-responses to a closed outcome set, and keeps unknown/unmapped/suspended users on the pending-role
-screen with an explicit "not yet enrolled" answer. Token `role`/tenant claims are ignored — the
-directory is the only source of roles (tested, including over live HTTP). A pre-existing defect was
-found and fixed: `describeProvider(env)` consulted only an injected config no call site passes, so
-bearer authentication was permanently impossible; it now derives the config from env (regression test
-pins it). **The real-provider flag is `false`**, no Supabase project has ever been contacted, and the
-directory holds fixtures only. **`D-012` remains OPEN**: booking routes are still cookie-only
-(`resolveRequestPrincipal()` has zero callers), no live provider client traffic, no credential, no
-real OTP, no Production auth change. Payments stay sandbox-only.
+**State:** Session 15 opened read-only booking data to verified phones. `GET /api/v1/bookings`
+authenticates through the shared resolver (`resolveRequestPrincipal` → pure `request-access.ts`
+core): a valid bearer access token or the unchanged sandbox cookie reaches the same `Principal` and
+the same scoped projections. **A supplied bearer is authoritative — the cookie is never consulted**:
+invalid/expired/revoked → 401, unknown/unmapped/suspended → 403 `UNASSIGNED` with no data, a
+deployment that cannot verify → 503 (same codes as `/me`); all with the cookie untouched. `/me`
+(Session 14) and its fixture directory are unchanged; a latent `/me` defect (per-request revocation
+store) was fixed. **The real-provider flag is `false`**, no Supabase project has ever been contacted,
+and the directory holds fixtures only. **`D-012` remains OPEN**: every write/payment route is still
+cookie-only, the mobile client does not fetch bookings yet, no live provider traffic, no credential,
+no real OTP, no Production auth change. Payments stay sandbox-only.
 
 **Six facts that must not be re-learned:**
 1. **Never mint, store or compare an OTP code.** Supabase does that. A source-level test fails if
@@ -43,9 +40,15 @@ real OTP, no Production auth change. Payments stay sandbox-only.
    screen. The fixture directory is gated by `CATERCUBE_ALLOW_FIXTURE_DIRECTORY` and must never be
    served to a declared-production deployment. An unexpected `/me` body is `unavailable`, never an
    assignment.
+7. **A supplied bearer is authoritative on every migrated route.** If an `Authorization` header is
+   present, the session cookie is never read — not on failure, not on a misconfigured deployment,
+   never. New route migrations must reuse `resolveRequestAccess()`/`resolveRequestPrincipal()`, keep
+   `authorizeAction()`, and reproduce the fallthrough-proof tests (valid cookie injected + bad bearer
+   → 401) and mutation checks before shipping.
 
-**Known gaps:** no Supabase project has ever been contacted (flag off); **booking routes still accept
-cookies only** — a phone cannot read or act on bookings with its access token yet; the directory is
+**Known gaps:** no Supabase project has ever been contacted (flag off); **only `GET /api/v1/bookings`
+accepts bearer credentials** — every write/payment route is cookie-only and the mobile client does not
+fetch bookings yet (a `fetchBookings` wrapper over the same access-token-only rules is pending); the directory is
 fixture-only (no production mappings, no persistence, no admin enrol path); the `/me` check runs on
 session entry only (no mid-session re-check; expiry while open surfaces as `unauthorized` without
 refresh-then-retry on this path); native rendering, gestures, safe areas and screen readers are
@@ -70,10 +73,11 @@ or stop and ask.
 
 The provider path is **already approved**. The order for new work is:
 0. ~~Implement `SessionProvider` against Supabase~~ — **done (S12/S13)**. ~~Mobile "who am I?"~~ —
-   **done (S14)**: `/api/v1/auth/me` + gated fixture directory + access-token-only client. Still
-   flag-off and mock-only. Remaining unblocked work: wire `resolveRequestPrincipal()` into the
-   booking routes (next slice), decide the session-overflow strategy, move the send-spend limiter to
-   durable storage.
+   **done (S14)**. ~~Bearer read access to `GET /api/v1/bookings`~~ — **done (S15)**. Still flag-off
+   and mock-only. Remaining unblocked work: bearer on the write routes one at a time (`POST
+   /api/v1/bookings` actions → `[id]/actions` → payments, each keeping `authorizeAction()` + the
+   never-fall-through rule), mobile `fetchBookings`, decide the session-overflow strategy, move the
+   send-spend limiter to durable storage.
 1. **Phase 0** — confirm token lifetimes and who owns DLT registration.
 2. **Phase 1** — the `CredentialVerifier` port exists and `/api/v1/auth/me` proves the pattern; **wire
    it into the booking routes** so `resolveRequestPrincipal()` (bearer + cookie) is the single entry
