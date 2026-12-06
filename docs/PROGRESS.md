@@ -1,5 +1,49 @@
 # CaterCube progress log
 
+## Current snapshot — 2026-12-06 (Session 25 — mock-only end-to-end auth-contract audit: zero confirmed defects)
+
+- **Classification: security/readiness audit.** Playbooks read first and turned into acceptance
+  checks (security-and-privacy: recon → coverage ledger → deterministic local tests → attempt to
+  disprove → classified findings; TESTING_AND_RELEASE: allowed+denied actor authorization tests,
+  sandbox-only; product-and-session-workflow: honest evidence kinds, handoff sync).
+- **Scope:** the mobile sign-in/session flow (`api-client.ts` bearer-only, `secure-session.ts`
+  SecureStore lifecycle) and **every API route** (9 route files, 11 endpoints). Deliverables: a
+  machine-readable route inventory test and a live local HTTP matrix. **No implementation change
+  beyond the new test; no policy change; no staff/admin mapping added.**
+- **New test:** `apps/admin/src/lib/auth-contract-audit.test.ts` (23, registered in
+  `apps/admin/package.json`) — fs-enumerates every route file and requires the set to equal the
+  classified inventory (no route can appear, disappear, or change credential mode silently);
+  per-route credential-wiring guards with positive controls (seam routes resolve only through
+  `resolveRequestPrincipal`, session stays cookie-only, `/auth/me` stays bearer-only, OTP stays
+  provider-boundary and never mints codes); the consolidated bearer-authority matrix (expired,
+  bad-signature, revoked, wrong-scheme, malformed → refused with no principal attached even when a
+  valid admin cookie is present; unmapped/suspended → `unassigned`; forged `role: admin` claims
+  ignored; no directory subject maps to admin); the production-refusal matrix calling the real
+  gates (`resolveDirectoryForDeployment` refuses declared production even with the allow flag; the
+  session secret refuses deployed environments; payments are sandbox-only at the type level with
+  the synthetic in-process double; no payment-provider configuration read anywhere in the store);
+  repo hygiene (no tracked `.env`/key material, placeholder-only env template).
+- **Live HTTP evidence** (two isolated local servers, fixtures only — no deployed state touched):
+  sandbox server on :3112 ran the full matrix (valid bearer 200s with `mechanism=bearer_token` on
+  every bearer-accepted route; expired/bad-signature bearer **plus a valid admin cookie** → 401
+  `INVALID_TOKEN`, wrong scheme → 401 `BEARER_REQUIRED` — cookie never consulted; suspended → 403
+  `UNASSIGNED`; client2 vs client1 booking → indistinguishable 404 / exact `authorizeAction` 403;
+  vendor bearer + admin cookie on all three admin routes → 403 exact store texts with vendor state
+  unchanged after the verify denial; OTP → 503; admin-cookie flows intact incl. the reset restoring
+  pristine). A **production-declared** server (`VERCEL_ENV=production`, declared locally only)
+  refused sandbox sign-in 403 `SANDBOX_AUTH_DISABLED`, closed the fixture directory (503
+  `DIRECTORY_NOT_CONFIGURED` on bearer routes), and kept OTP 503 — production refusal proven live.
+- **Findings:** **zero confirmed authorization defects.** Observation (hygiene, not fixed — not a
+  demonstrated behavioral defect): dead unused imports (`cookies`, `SESSION_COOKIE_NAME`,
+  `verifySignedSessionToken`) in `apps/admin/src/app/api/v1/bookings/route.ts` with no call sites;
+  cleanup deferred to the next slice touching that file. One rejected finding (`git ls-files` run
+  from a subdirectory had suggested `.env.example` untracked — it is tracked). Three first-run
+  audit-harness defects (token helper, revocation store pass-through, DER parsing) honestly
+  recorded — each initially mimicked a contract violation and was disproved against existing suites.
+- **Verification:** audit 0; typecheck 0; `npm test` → **778 passing (90 core + 403 admin +
+  285 mobile)**; build OK. No Vercel/connector/deployment action taken; `productionAuthReady`
+  false; `D-012` OPEN.
+
 ## Current snapshot — 2026-12-06 (Session 24 — sandbox reset investigated: fail-closed, no bearer access)
 
 - **State:** `D-012` **OPEN**. Production auth **unchanged**. No provider credential, no real OTP,

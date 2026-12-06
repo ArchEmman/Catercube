@@ -150,6 +150,13 @@ Still open: **service coverage matrix and capacity limits (`D-005`)**, city roll
   explicit "may or may not have gone through" state, not a retry loop; and the acknowledgement's
   missing server-side duplicate guard is mitigated by single-flight UI until a server decision
   lands.
+- **Session 25 audited the whole auth contract and changed nothing.** The route inventory is now
+  machine-checked (a test enumerates every route file and pins its credential mode, so an
+  unclassified route cannot appear silently), and a live fixture-only matrix re-proved every
+  standing property end-to-end, including live production-refusal behaviour. Result: zero confirmed
+  authorization defects; the D-012 route survey (S24) is validated, not rewritten. The one durable
+  lesson: audit harnesses fail too — three first-run failures were the audit's own bugs mimicking
+  contract violations, each disproved against the existing suites before any conclusion.
 - **Session 24 completed the D-012 route survey.** Sandbox reset — the last admin-only route — was
   investigated and kept fail-closed like escalations and vendor verify: the destructive effect is
   verified sandbox-only (in-process fixture swap, no network/fs/env reach, no shared store exists),

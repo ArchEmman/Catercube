@@ -588,3 +588,42 @@ privileged operation and no legitimate server-side bearer admin mapping exists. 
 safe bearer access:** a server-side, production-gated directory that legitimately maps staff/admin
 subjects with owner-approved role assignment (D-012). The route already admits such a mapping with
 no further change.
+
+## Session 25 — mock-only end-to-end auth-contract audit (coverage ledger, zero confirmed defects)
+
+Classification: security/readiness audit. Scope: the mobile sign-in/session flow and every API route
+(9 route files, 11 endpoints). Method per the security playbook: static reconnaissance → coverage
+ledger → smallest deterministic local tests with synthetic principals → attempt to disprove →
+classified findings. No deployed system was probed; the live evidence ran on two isolated local
+servers over fixtures (one sandbox, one locally production-declared via `VERCEL_ENV` only).
+
+### Coverage ledger
+
+| Surface | Checked | Status |
+| --- | --- | --- |
+| Route inventory completeness | `auth-contract-audit.test.ts` fs-enumerates every route file; the set must equal the classified inventory | covered (drift guard) |
+| Credential wiring per route | seam routes resolve only via `resolveRequestPrincipal`; session cookie-only; `/auth/me` bearer-only; OTP provider-boundary, never mints codes; call-site guards with positive controls | covered |
+| Bearer authority / no fall-through | expired, bad-signature, revoked, wrong-scheme, malformed bearer **plus a valid admin cookie** → refused, no principal attached (unit matrix + live on /bookings and payments) | covered |
+| Unassigned / suspended | valid token with unknown/suspended subject → `unassigned` even with an admin cookie present (unit + live 403 pre-parse) | covered |
+| Cross-tenant / object scope | client2 vs client1 booking: indistinguishable 404 (payments), exact `authorizeAction` 403 (actions), vendorB other-tenant 404; list scoping | covered |
+| Admin routes grant no bearer access | vendor/client/suspended bearers + valid admin cookie → 403 exact store texts on escalations, verify, reset; vendor state byte-unchanged after the verify denial; no admin mapping in the directory (pinned); forged role claims ignored | covered |
+| Production refusal of fixtures | unit matrix on `resolveDirectoryForDeployment` + secret/OTP/payments gates; **live**: production-declared server → 403 `SANDBOX_AUTH_DISABLED`, 503 `DIRECTORY_NOT_CONFIGURED`, OTP 503 | covered |
+| Mobile session flow | `api-client.ts` sends only the access token (source-guarded); SecureStore lifecycle clears on refresh failure; live matrix ran access-token-only requests | covered (unit + live) |
+| Payments stay sandbox-only | `isSandboxOnly: true` type pin + runtime refusal; store uses the synthetic double and reads no provider config | covered |
+| Repo hygiene | no tracked `.env`/key material; placeholder-only env template; audit 0 | covered |
+
+### Findings
+
+- **Confirmed authorization defects: none.**
+- **Observation (needs-validation → hygiene, no security impact):** dead unused credential imports
+  in `apps/admin/src/app/api/v1/bookings/route.ts` (`cookies`, `SESSION_COOKIE_NAME`,
+  `verifySignedSessionToken`) with no call sites. Not fixed (not a demonstrated behavioral defect;
+  the audit mandate forbids non-defect changes). Cleanup deferred to the next slice touching the file.
+- **Rejected:** `.env.example` untracked (disproven — a subdirectory-scoped `git ls-files` misread).
+- **Audit-harness honesty:** three first-run failures were the audit's own bugs (token helper not
+  forwarding the signing secret; revocation store not passed; DER→raw parsing in the minter), each
+  initially mimicking a contract violation and disproved against existing suites.
+
+No claim of complete security is made; the residual known gaps (process-local revocation store,
+per-process rate limiter and idempotency index, no duplicate-acknowledgement guard) remain recorded
+above and in the handoff. `D-012` stays OPEN.

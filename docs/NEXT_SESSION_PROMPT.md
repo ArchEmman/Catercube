@@ -25,7 +25,10 @@ sandbox reset S24) were investigated and kept **fail-closed** (admin-only, no le
 admin mapping — the same prerequisite: a production-gated staff/admin directory), the session and
 OTP routes remain intentionally cookie-only by instruction, there is no mobile payment or create UI
 by design, no live provider traffic, no credential, no real OTP, no Production auth change.
-Payments stay sandbox-only.
+Payments stay sandbox-only. **Session 25 audited this whole contract (mock-only, end-to-end) and
+found zero authorization defects** — the route inventory is machine-checked by
+`src/lib/auth-contract-audit.test.ts` (route set must equal the classified inventory), and the
+handoff carries the full route matrix with live evidence.
 
 **Six facts that must not be re-learned:**
 1. **Never mint, store or compare an OTP code.** Supabase does that. A source-level test fails if
@@ -56,7 +59,9 @@ Payments stay sandbox-only.
 **Known gaps:** no Supabase project has ever been contacted (flag off); **every booking route and both
 payment routes accept bearer credentials, the mobile write affordance exists but is not yet verified
 on a native device, and all three admin capabilities (escalations, vendor verify, sandbox reset) are
-bearer-recognized but fail-closed (no legitimate admin mapping)**
+bearer-recognized but fail-closed (no legitimate admin mapping)**; the S25 audit also recorded one
+hygiene observation (dead unused credential imports in the bookings GET/POST route — no call sites,
+no security impact, clean up in the next slice touching that file)
 (`POST /api/v1/bookings/[id]/payments`, `/api/v1/vendors/[id]/verify`, `/api/v1/sandbox/reset`,
 `/api/v1/session`, `/api/v1/auth/otp`); re-acknowledgement has no duplicate guard (pinned; dedup is
 a semantics change needing a decision); there is no mobile create/write UI by design; the directory is
@@ -92,7 +97,9 @@ The provider path is **already approved**. The order for new work is:
    simulation-only verified first; the apply_event denial-ordering defect was found and fixed**.
    ~~Investigate vendor verify~~ — **done (S23): fail-closed**. ~~Investigate sandbox reset~~ —
    **done (S24): fail-closed, sandbox-only verified, same prerequisite**. The D-012 route-migration
-   programme is complete. Still flag-off and mock-only. Remaining unblocked work: native-device pass
+   programme is complete. ~~Mock-only end-to-end auth-contract audit~~ — **done (S25): zero
+   confirmed authorization defects; route matrix in the handoff; no implementation change beyond the
+   audit test**. Still flag-off and mock-only. Remaining unblocked work: native-device pass
    for the mobile write affordance; an owner decision on `apply_event`'s effective scope (recorded
    in the threat model); decide the session-overflow strategy; move the send-spend limiter to
    durable storage; the D-012 production directory/OTP work itself (blocked on the owner).

@@ -310,6 +310,24 @@ Append dated decisions. Distinguish owner-confirmed facts from agent recommendat
     state machine with no duplicate audit event. Re-acknowledgement remains permitted (pre-existing
     behavior, now pinned by a test and recorded as a known gap — deduplicating it is a semantics
     change needing a decision, not a slide-in).
+- **Auth-contract audit outcome: no policy change, zero confirmed defects (Session 25).**
+  - **What it was:** a mock-only, end-to-end audit of the mobile sign-in/session flow and every API
+    route, classified as a security/readiness audit. Playbooks became explicit acceptance checks
+    before any work. Evidence: a new machine-readable route-inventory test (the fs-enumerated route
+    set must equal the classified inventory, so credential mode cannot drift silently) plus a live
+    local HTTP matrix over fixtures only — never against deployed state.
+  - **Result:** every standing authorization property held (bearer authority with no cookie
+    fall-through for every bearer class; unassigned/suspended pre-parse denials; cross-tenant
+    scoping with indistinguishable 404s; all three admin routes still grant no bearer access;
+    session/OTP unchanged; production declarations refuse every fixture/mock path — proven live
+    with a locally production-declared server). **Zero confirmed defects; no code change beyond the
+    audit test.**
+  - **Recorded observations:** dead unused credential imports in the bookings route (hygiene, no
+    call sites, no security impact — cleanup deferred); one rejected finding (a subdirectory-scoped
+    `git ls-files` misread; disproven); three audit-harness defects honestly recorded.
+  - **Consequence:** `D-012` stays OPEN with the same owner-side prerequisites (provider account,
+    DLT + SMS, the production-gated staff/admin directory with owner-approved role assignment,
+    secret flow, deployment-fence decision).
 - **Sandbox reset stays fail-closed for bearer callers (Session 24).**
   - **Classification and STOP-gate:** a destructive privileged operation. Sandbox-only was verified
     before any change: the reset is an in-process fixture swap; the store reaches no network, no
