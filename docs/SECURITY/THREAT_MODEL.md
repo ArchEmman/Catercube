@@ -561,3 +561,30 @@ no legitimate server-side bearer admin mapping exists. **Prerequisite for safe b
 server-side, production-gated directory that legitimately maps staff/admin subjects with
 owner-approved role assignment (D-012). The route already admits such a mapping with no further
 change.
+
+## Session 24 — sandbox reset investigated: fail-closed, no bearer access granted (fixtures only)
+
+Classification: **destructive privileged operation**. The STOP-gate ran first: the reset is an
+in-process fixture swap (`globalThis.__catercubeSandboxState = createFreshState()`) — the store
+contains no network primitive, no filesystem access and no environment read; no shared or Production
+backing store exists (the per-process fixture store is the system's only state, a recorded
+limitation). The reset was exercised only against isolated local fixtures, never against deployed
+Preview or Production state. The dangerous failures: a failed bearer degrading to a valid admin
+cookie (triggering the wipe on someone else's session), token role claims deciding access, and any
+drift of the destructive effect behind a denial.
+
+| Threat | Control | Evidence |
+| --- | --- | --- |
+| Failed bearer falls back to a valid admin cookie and wipes state | Same bearer-authoritative rule — the shared resolver refuses before the cookie is read | expired/bad-sig/revoked/wrong-scheme bearer + valid admin cookie → 401 with **deliberately drifted state byte-unchanged** (unit + live); mutation: fallback → the reset destroys the drifted state on an expired token (caught) |
+| Token role claims decide access | Claims are ignored; identity resolves only through the server directory | forged `role: admin` claim → 403 route text (unit); live client/vendor/staff bearers → 403 route text |
+| Staff roles elevated to admin | The verbatim route-owned gate requires `admin`; supervisor/field-worker mappings exist but are not admin | all six mapped subjects → 403 exact text and no reset (unit + live) |
+| Fixture admin invented to make the slice "pass" | Explicitly forbidden by the slice rule; pinned as a property | `FIXTURE_DIRECTORY_RECORDS` contains no admin record (test) |
+| The destructive effect runs behind a denial | Every refusal precedes the gate and the gate precedes the single reset call; state byte-compared against a deliberately drifted snapshot so "unchanged" proves non-execution | unit tests per denial; live: the seeded deposit survived all five denial cases and was wiped only by the admin-cookie reset |
+| Reset reaches shared/Production state | Sandbox-only reach guard: no network/fs primitive in the store, no env read in the reset function | source guards with positive controls; live evidence is local-only |
+| Cookie flow broken (incl. `no-store`) | Byte-identical 401 body, exact route 403 text, exact `{ ok, bookings, vendors }` 200 key set with fixtures restored pristine | compatibility tests + live |
+
+**Fail-closed outcome and prerequisite:** no bearer access was granted — the route is a destructive
+privileged operation and no legitimate server-side bearer admin mapping exists. **Prerequisite for
+safe bearer access:** a server-side, production-gated directory that legitimately maps staff/admin
+subjects with owner-approved role assignment (D-012). The route already admits such a mapping with
+no further change.

@@ -8,7 +8,7 @@
     "build": "NEXT_TELEMETRY_DISABLED=1 next build",
     "start": "NEXT_TELEMETRY_DISABLED=1 next start -H 0.0.0.0 -p 3000",
     "typecheck": "tsc --noEmit",
-    "test": "node --test src/lib/admin-security.test.ts src/lib/identity-provider.test.ts src/lib/ui/static-guards.test.ts src/lib/payments-store.test.ts src/lib/principal-directory.test.ts src/lib/request-access.test.ts src/lib/booking-actions.test.ts src/lib/booking-create.test.ts src/lib/payments-read.test.ts src/lib/payments-write.test.ts src/lib/escalations-read.test.ts src/lib/vendor-verify.test.ts"
+    "test": "node --test src/lib/admin-security.test.ts src/lib/identity-provider.test.ts src/lib/ui/static-guards.test.ts src/lib/payments-store.test.ts src/lib/principal-directory.test.ts src/lib/request-access.test.ts src/lib/booking-actions.test.ts src/lib/booking-create.test.ts src/lib/payments-read.test.ts src/lib/payments-write.test.ts src/lib/escalations-read.test.ts src/lib/vendor-verify.test.ts src/lib/sandbox-reset.test.ts"
   },
   "dependencies": {
     "@catercube/core": "*",

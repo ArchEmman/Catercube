@@ -1,5 +1,67 @@
 # CaterCube progress log
 
+## Current snapshot — 2026-12-06 (Session 24 — sandbox reset investigated: fail-closed, no bearer access)
+
+- **State:** `D-012` **OPEN**. Production auth **unchanged**. No provider credential, no real OTP,
+  no Production deploy, no live charge. `productionAuthReady` still **`false`**. HEAD at session
+  start `d398ecc` (Session 23), worktree clean, matches remote.
+
+- **Investigation outcome: `POST /api/v1/sandbox/reset` stays fail-closed — no bearer access
+  granted** (the Session-20/23 pattern, third application).
+  - **Classification: destructive privileged operation.** It swaps the process-memory fixture store
+    for a freshly built one.
+  - **Sandbox-only verified BEFORE any change (the STOP-gate):** `resetSandboxState()` is
+    `globalThis.__catercubeSandboxState = createFreshState()` — fixture-built, in-process; the store
+    file contains **no network primitive, no filesystem access, and no environment read** anywhere;
+    no shared or Production backing store exists (the per-process fixture store is the system's only
+    state, a recorded limitation). A reset can never reach non-sandbox or shared state. The reset
+    was exercised **only against isolated local fixtures** — never against any deployed Preview or
+    Production state.
+  - **Authorization note (recorded, not changed):** unlike the other admin routes, this route's
+    admin gate lived in the route file (`role !== 'admin'` → 403); the store helper has always been
+    an unguarded fixture operation. The gate moved **verbatim** into the core and still runs before
+    the destructive effect — semantics byte-preserved.
+  - **Decision:** fail-closed — no fixture admin, no token-claim admin, no elevated role. The
+    fixture directory maps no admin subject.
+  - **What changed (fail-closed recognition, not access):** the route POST resolves through the
+    shared resolver as a thin wrapper; the decision lives in **`sandbox-reset.ts` (NEW)**. Any
+    `Authorization` header is authoritative — invalid/expired/revoked/wrong-scheme → 401 with the
+    cookie never read; unmapped/suspended → 403 `UNASSIGNED`; authenticated bearer callers hit the
+    verbatim admin gate (403 exact route text). No header → the byte-identical cookie flow,
+    including the `no-store` header on every response. **Every denial leaves the entire resettable
+    state byte-unchanged** — proven against deliberately drifted state (a seeded deposit), the
+    strongest no-reset form: a refusal demonstrably did not run the destructive effect.
+
+- **Tests (20 new):** cookie compatibility (byte-identical 401, exact `{ ok, bookings, vendors }`
+  200 key set with fixtures restored to pristine, exact route 403 text for a non-admin cookie with
+  **no reset**); the destructive effect itself pinned (admin reset restores pristine after drift, so
+  every denial test is meaningful); fail-closed bearer — expired/revoked/bad-sig/wrong-scheme bearer
+  **plus a valid admin cookie** → 401 with drifted state byte-unchanged; no widening — all six
+  mapped subjects → 403 exact text and no reset, unmapped/suspended → 403 `UNASSIGNED`, forged
+  `role: admin` claim → 403, the directory-maps-no-admin property; mutation proofs — cookie fallback
+  destroys the drifted state on an expired token and trusted-claims resolution does the same (both
+  caught); **sandbox-only reach guards** — no network/fs primitive anywhere in `store.ts`, no env
+  read in the reset function, the core has exactly one reset call, the route wires the resolver and
+  preserves `no-store`; positive controls.
+
+- **Live HTTP evidence** (isolated local server only): bearer client2 seeds a deposit (drift);
+  bearer client/vendorA → 403 exact text, expired/bad-sig → 401, suspended → 403 `UNASSIGNED`,
+  wrong scheme → 401 `BEARER_REQUIRED` — and **the drift survived every denial**; then the admin
+  cookie reset → 200 `ok=true bookings=2 vendors=2` and the seeded intent is gone (fixtures
+  restored).
+
+- **Verification:** audit 0; typecheck clean; `npm test` → **755 passing (90 core + 380 admin +
+  285 mobile)**; build OK.
+
+- **Remaining gaps (honest list):**
+  - **Intentionally cookie-only:** `/api/v1/session`, `/api/v1/auth/otp` (out of scope by
+    instruction, unchanged).
+  - **Bearer-recognized, access-denied (fail-closed):** `GET /api/v1/escalations`, `POST
+    /api/v1/vendors/[id]/verify`, `POST /api/v1/sandbox/reset` — all gated by the same D-012
+    prerequisite (a production-gated staff/admin directory with owner-approved role assignment).
+  - Revocation is process-local memory; re-acknowledgement still has no duplicate guard (pinned);
+    the `apply_event` effective-scope owner decision remains open.
+
 ## Current snapshot — 2026-12-06 (Session 23 — vendor verify investigated: fail-closed, no bearer access)
 
 - **State:** `D-012` **OPEN**. Production auth **unchanged**. No provider credential, no real OTP,

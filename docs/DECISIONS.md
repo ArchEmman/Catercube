@@ -310,6 +310,23 @@ Append dated decisions. Distinguish owner-confirmed facts from agent recommendat
     state machine with no duplicate audit event. Re-acknowledgement remains permitted (pre-existing
     behavior, now pinned by a test and recorded as a known gap — deduplicating it is a semantics
     change needing a decision, not a slide-in).
+- **Sandbox reset stays fail-closed for bearer callers (Session 24).**
+  - **Classification and STOP-gate:** a destructive privileged operation. Sandbox-only was verified
+    before any change: the reset is an in-process fixture swap; the store reaches no network, no
+    filesystem and no environment; no shared or Production backing store exists (the per-process
+    fixture store is the system's only state, a recorded limitation). The reset was exercised only
+    against isolated local fixtures — never against deployed Preview or Production state.
+  - **Authorization note (recorded, not changed):** this route's admin gate always lived in the
+    route file (the store helper is deliberately unguarded); the gate moved verbatim into the pure
+    core and still runs before the destructive effect. Authorization semantics are byte-preserved.
+  - **Fail-closed recognition without access (the S20/S23 pattern, third application):** bearers
+    resolve through the shared seam — a failed bearer can never fall back to an admin cookie — and
+    every authenticated bearer caller is denied by the verbatim gate (403, exact text). Every denial
+    leaves the full resettable state byte-unchanged, proven against deliberately drifted state (a
+    seeded sandbox deposit) so "unchanged" can only mean the reset did not run.
+  - **Prerequisite (same as escalations and vendor verify, still open):** a server-side,
+    production-gated directory mapping staff/admin subjects with owner-approved role assignment
+    (D-012).
 - **Vendor verification stays fail-closed for bearer callers (Session 23).**
   - **Classification and bar:** a privileged vendor-verification write — the status gates which
     caterers may receive bookings (client discovery filters on `VERIFIED_PILOT_PARTNER`), so the

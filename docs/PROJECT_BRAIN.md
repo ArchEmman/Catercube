@@ -150,6 +150,13 @@ Still open: **service coverage matrix and capacity limits (`D-005`)**, city roll
   explicit "may or may not have gone through" state, not a retry loop; and the acknowledgement's
   missing server-side duplicate guard is mitigated by single-flight UI until a server decision
   lands.
+- **Session 24 completed the D-012 route survey.** Sandbox reset — the last admin-only route — was
+  investigated and kept fail-closed like escalations and vendor verify: the destructive effect is
+  verified sandbox-only (in-process fixture swap, no network/fs/env reach, no shared store exists),
+  bearers are recognized through the shared seam, and no bearer caller can trigger the reset until
+  a legitimate staff/admin directory mapping exists. The route-migration programme now stands at:
+  every client-facing route accepts bearer; the three admin capabilities are fail-closed pending
+  the D-012 prerequisite; the session/OTP routes remain intentionally cookie-only.
 - **Session 23 investigated vendor verification and kept it fail-closed** (the Session-20 pattern,
   second application). The route moves the trust boundary that decides which caterers may receive
   bookings, it is admin-only, and the directory maps no admin subject — so bearers are recognized
