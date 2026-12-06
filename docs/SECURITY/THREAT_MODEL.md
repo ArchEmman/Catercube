@@ -415,3 +415,27 @@ payloads, and duplicate submissions corrupting the audit trail.
 **Known-unverified in this surface:** revocation store is process-local memory (per-process, shared
 across routes); no mobile write UI exists (by design — API boundary only); native rendering remains
 untested. Re-acknowledgement stays permitted (pre-existing; pinned; dedup needs a decision).
+
+## Session 18 — bearer authentication for booking create/preview (reviewed; fixtures only)
+
+The new surface is **booking creation from bearer-authenticated callers**. The dangerous failures: a
+failed bearer degrading to a cookie (creating bookings on someone else's session), identity or price
+claims in the body (booking scoped to another client, client-set pricing), and the create path
+drifting from its validation contract (field errors, size guards, terms).
+
+| Threat | Control | Evidence |
+| --- | --- | --- |
+| Failed bearer falls back to the cookie on CREATE | Same bearer-authoritative rule; refusal before body parsing | expired/bad-sig/revoked bearer + valid client cookie → 401, **store byte-unchanged** (no booking, no audit); mutation: fallback → create succeeds (caught) |
+| Booking scoped to another client via body `clientId` | `clientId` comes only from the resolved principal; the parser drops body identity | body `clientId: demo_client_2` + `role: admin` + `actorId` → 201 scoped to `demo_client_1` (unit + live) |
+| Client-set pricing | Price fields are dropped by the parser; pricing is server-computed in the store (untouched) | unit + live: claims incl. `totalPaise` ignored; quote `currency: INR` server-computed |
+| Non-client creates | The route's own client-only gate (verbatim) + the store's role check | vendor bearer → 403 with the exact text naming the role; mutation: elevated resolver → create succeeds (caught) |
+| Unassigned caller triggers creates/previews | 403 `UNASSIGNED` before body parsing; no booking data | unmapped/suspended → 403 pre-parse |
+| Validation-contract drift in the new core | The 413/400/`fieldErrors` contracts pinned against the exact pre-existing bodies; **a real drift (fieldErrors spread) was caught by the tests before shipping** | malformed JSON 400, unknown action 400, schema 400s distinct, 48h floor text in `fieldErrors.eventDateIso`, oversize 413 (header + raw) |
+| Preview side effects | `previewBookingSafety` persists nothing; store snapshot byte-identical before/after | unit test |
+| Duplicate bookings on retry | Request-key idempotency untouched | replay → 200 `created: false`, same id, one booking (unit + live) |
+| Cookie flow broken | Byte-identical 401 body and 201 contract on the cookie path | dedicated compatibility tests + live |
+| Token leakage | Same shared resolver; source guards (no logging, no demo refs, no payment functions) | source-guard tests |
+
+**Known-unverified in this surface:** revocation store is process-local memory; the submission
+throttle (429) is covered by the store-level suite, not re-pinned at this boundary; no mobile create
+UI exists (by design); native rendering remains untested.

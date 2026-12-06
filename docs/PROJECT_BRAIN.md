@@ -131,6 +131,12 @@ Still open: **service coverage matrix and capacity limits (`D-005`)**, city roll
   the transitions, the invariants and the audit records stay untouched; the audit actor is always
   the server-resolved principal and client-supplied identity claims are dropped. The write path from
   a phone is now *possible at the API* but has no mobile UI by design.
+- **Session 18 completed the booking routes.** `POST /api/v1/bookings` (`create` +
+  `preview_safety`) accepts bearer credentials under the same rules: identity and scope resolve
+  server-side (`clientId` is never taken from the body), pricing/terms/48-hour floor/verification/
+  acknowledgement/idempotency/audit are untouched, and preview still persists nothing. Every
+  booking route a phone needs now accepts bearer; payments and the admin-only routes remain
+  cookie-only, and there is deliberately no mobile create UI.
 - Allergy handling is deliberately conservative: structured allergens only, deterministic flags, explicit per-flag acknowledgement, and no claim that food is allergen-free. The lexicon needs professional review before production.
 
 ## Persistent context contract

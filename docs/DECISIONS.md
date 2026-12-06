@@ -310,6 +310,23 @@ Append dated decisions. Distinguish owner-confirmed facts from agent recommendat
     state machine with no duplicate audit event. Re-acknowledgement remains permitted (pre-existing
     behavior, now pinned by a test and recorded as a known gap — deduplicating it is a semantics
     change needing a decision, not a slide-in).
+- **Booking creation and safety preview accept bearer credentials (Session 18).**
+  - **The last booking route a phone needs is migrated.** `POST /api/v1/bookings` (`create` +
+    `preview_safety`) resolves through the shared seam: a supplied bearer is authoritative, the
+    cookie is never consulted on failure, and unmapped/suspended callers are refused (403
+    `UNASSIGNED`) before the body is parsed. With no header, the sandbox-cookie flow is
+    byte-identical — including the POST path's distinct 401 text and the `fieldErrors` response
+    contract, which the new core initially got wrong (it spread field errors at the top level) and
+    which a test caught before shipping.
+  - **Identity and scope stay server-side.** `clientId` is always the resolved principal's id — a
+    `clientId`, `role`, `actorId` or `tenantId` in the body is dropped by the verbatim parser and
+    never read. Pricing stays server-computed; client-supplied price fields are dropped.
+  - **Booking rules are untouched:** terms acceptance, the ≥48-hour floor, vendor verification,
+    safety acknowledgement, request-key idempotency (replay → 200 `created: false`, no duplicate),
+    the submission throttle, and audit behavior all remain in the store layer. `preview_safety`
+    still persists nothing (byte-identical store snapshot before/after).
+  - **Deliberately not migrated:** the payment, escalation, vendor-verification and sandbox-reset
+    routes remain cookie-only, and no mobile create UI exists — the slice is API-boundary only.
 - **Consequence until closed:** `apps/mobile` still runs on local synthetic fixtures in development and
   has never contacted a real project (flag off, mocks only, no credential). It can now reach
   `/api/v1/auth/me` and — through the same gated fixture directory — read its scoped bookings from

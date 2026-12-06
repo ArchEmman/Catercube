@@ -1,5 +1,85 @@
 # CaterCube progress log
 
+## Current snapshot — 2026-12-06 (Session 18 — bearer authentication for POST /api/v1/bookings)
+
+- **State:** `D-012` **OPEN**. Production auth **unchanged**. No provider credential, no real OTP, no
+  Production deploy. Real-provider flag still `false`. `productionAuthReady` still **`false`**.
+  HEAD at session start `ab6bb3b` (Session 17), worktree clean, matches remote.
+
+- **Classification: authenticated booking-write change** (auth boundary + creation rules + safety
+  validation + rate limiting). Playbooks applied and turned into acceptance checks before editing:
+  security-and-privacy (deny-by-default authz; server-side schemas; idempotency; no token logging;
+  negative cross-user/tenant tests; sandbox-only) and product-and-session-workflow (classify, gates,
+  records). **Not applicable, briefly:** the design/frontend/interaction/accessibility/visual skills
+  — this slice is API-boundary only with no screens touched (the task explicitly forbids a mobile
+  create UI), so there is nothing for them to review.
+
+- **Delivered: `POST /api/v1/bookings` (both `create` and `preview_safety`) authenticates through
+  the shared resolver.**
+  - **`booking-create-commands.ts` (NEW)** — `parseCreateBody`, its bounds (`MAX_BODY_BYTES`,
+    `MAX_MENU_SELECTIONS`, `MAX_ALLERGENS`, `MAX_PREFERENCES`, `MAX_CUSTOMIZATIONS`) and
+    `asStringArray` moved **verbatim** out of the route. Schema rules, array caps and length limits
+    are unchanged; any client field beyond those read (role, tenant, actor, assignment, price,
+    `clientId`) is dropped.
+  - **`booking-create.ts` (NEW)** — the pure decision core: non-authenticated outcomes map through
+    the shared `accessErrorResponse` table plus the POST path's long-standing
+    `{ error: 'Authentication required.' }`; the unchanged 413 size guard (header + raw length),
+    400 JSON parse, and 400 action dispatch; `preview_safety` client-only with the unchanged
+    `previewBookingSafety()` scoped to the resolved principal's id; `create` client-only with
+    `clientId` taken from the **resolved principal** (a `clientId` in the body is never read).
+    Pricing, terms version, the 48-hour floor, vendor verification, safety acknowledgement,
+    idempotency and audit are the store's, untouched. An optional `nowIso` forwards to the store for
+    deterministic tests (production keeps the real-clock default).
+  - **Route (slimmed to 112 lines)** — `resolveRequestPrincipal(request)` → core → `NextResponse`
+    with `no-store`. Any `Authorization` header is authoritative: invalid/expired/revoked → 401 with
+    the cookie never read; verification-incapable deployment → 503; unmapped/suspended → 403
+    `UNASSIGNED` **before the body is parsed**.
+  - **Contract defect caught during testing (and fixed):** the core initially spread store
+    `fieldErrors` at the top level of the body; the pre-existing `jsonError` contract nests them
+    under a `fieldErrors` key (`{ error, fieldErrors: { … } }`). The core now matches the contract
+    exactly — pinned by the live fieldErrors assertion.
+  - **Everything security-relevant is untouched:** pricing (server-computed; client price fields
+    dropped), terms acceptance, the ≥48-hour floor, vendor verification, safety acknowledgement,
+    request-key idempotency, the per-client submission throttle, and audit behavior.
+
+- **Tests (28 new, mocks only — API boundary only, no mobile changes):** cookie compatibility
+  (201 `{ created, booking }` contract, byte-identical 401 body, preview fields preserved); bearer
+  create with the audit actor = resolved principal; client-supplied `clientId`/`role`/`actorId`/
+  `tenantId`/price fields dropped (parser emits none of them); idempotent replay over bearer → 200
+  `created: false`, no duplicate; preview persists nothing (byte-identical store snapshot);
+  pre-existing booking rules bind bearer callers (unverified vendor → 422; 48h floor → 422 with the
+  unchanged `fieldErrors.eventDateIso` text); vendor denied on both paths with the exact pre-existing
+  texts naming the role; unmapped/suspended → 403 `UNASSIGNED` pre-parse; expired/revoked/bad-sig
+  bearer **with a valid client cookie present** → 401 and the store byte-unchanged; wrong scheme →
+  401 `BEARER_REQUIRED`; bearer-for-one-identity + cookie-for-another → the bearer identity is
+  denied, the cookie does not rescue it; malformed/absent body → 400; oversized (raw length and
+  header) → 413; unknown action → 400 with the exact text; distinct create/preview schema 400s;
+  preview unknown vendor → 404; parser bounds unchanged; source guards (no `console.*`, no demo
+  refs, no `authorizeAction` in the core, no payment functions reachable).
+- **Regression proofs (mutation checks):** a resolver that falls back to the cookie on refusal →
+  the expired-token create *succeeds* (caught by the 401/store-untouched tests); a resolver that
+  returns an elevated principal → a non-client create *succeeds* (caught by the role-denial tests).
+
+- **Live HTTP evidence** (real route, ES256 tokens, mock data; terms `pilot-2026-12-draft-3`):
+  cookie create → 201 `created=true … client=demo_client_1`; bearer create → 201 same contract;
+  body claiming `clientId=client2` + `role=admin` + price → 201 still scoped to `demo_client_1`;
+  idempotent replay → 200 `created=false` same id; vendor → 403 exact text; unmapped/suspended →
+  403 `UNASSIGNED`; expired/bad-sig + valid cookie → 401 `INVALID_TOKEN`; oversize raw body → 413;
+  preview → 200 with `normalizedAllergens` + terms; vendor preview → 403; unknown vendor preview →
+  404; unverified vendor → 422; 48h floor → 422 `fieldErrors.eventDateIso`; malformed JSON / unknown
+  action / bad schema → the exact 400s; no credential → 401; wrong scheme → 401 `BEARER_REQUIRED`.
+
+- **Verification:** audit 0; typecheck clean; `npm test` → **606 passing (90 core + 259 admin +
+  257 mobile)**; build OK.
+
+- **Remaining gaps (honest list):**
+  - **Routes still cookie-only:** `/api/v1/bookings/[id]/payments` (GET+POST), `/api/v1/escalations`,
+    `/api/v1/sandbox/reset`, `/api/v1/vendors/[id]/verify`, `/api/v1/session`, `/api/v1/auth/otp`.
+  - **Every booking route a phone needs now accepts bearer** — but there is still no mobile create
+    UI (deliberate), and payments remain cookie-only.
+  - Revocation is process-local memory; durable revocation and the production directory remain
+    D-012 work. Re-acknowledgement still has no duplicate guard (pinned, needs a decision).
+
 ## Current snapshot — 2026-12-04 (Session 17 — bearer authentication for the booking-write route)
 
 - **State:** `D-012` **OPEN**. Production auth **unchanged**. No provider credential, no real OTP, no

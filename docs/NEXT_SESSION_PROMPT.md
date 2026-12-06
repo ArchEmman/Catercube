@@ -17,10 +17,10 @@ items dropped), honest loading/empty/unassigned/error-retry states, fixture data
 synthetic, and **only the access token ever sent** (the refresh token is unreachable and
 source-guarded). Accessibility is asserted on rendered DOM (`.rendercheck/render-bookings.mjs`).
 **The real-provider flag is `false`**, no Supabase project has ever been contacted, and the directory
-holds fixtures only. **`D-012` remains OPEN**: the booking-create route and every payment/admin
-route are still cookie-only (the actions write route now accepts bearer — S17), there is no mobile
-write UI by design, no live provider traffic, no credential, no real OTP, no Production auth change.
-Payments stay sandbox-only.
+holds fixtures only. **`D-012` remains OPEN**: all three booking routes (list / actions / create+
+preview) now accept bearer credentials, but the payment and admin-only routes are still cookie-only,
+there is no mobile create or write UI by design, no live provider traffic, no credential, no real
+OTP, no Production auth change. Payments stay sandbox-only.
 
 **Six facts that must not be re-learned:**
 1. **Never mint, store or compare an OTP code.** Supabase does that. A source-level test fails if
@@ -48,10 +48,11 @@ Payments stay sandbox-only.
    semantics untouched, and reproduce the fallthrough-proof tests (valid cookie injected + bad bearer
    → 401, store untouched) and mutation checks before shipping.
 
-**Known gaps:** no Supabase project has ever been contacted (flag off); **only the booking read and
-action routes accept bearer credentials** — `POST /api/v1/bookings` and every payment/admin route are
-cookie-only; re-acknowledgement has no duplicate guard (pinned; dedup is a semantics change needing a
-decision); there is no mobile write UI by design; the directory is
+**Known gaps:** no Supabase project has ever been contacted (flag off); **every booking route accepts
+bearer credentials but the payment and admin-only routes do not** (`/api/v1/bookings/[id]/payments`,
+`/api/v1/escalations`, `/api/v1/vendors/[id]/verify`, `/api/v1/sandbox/reset`, `/api/v1/session`,
+`/api/v1/auth/otp`); re-acknowledgement has no duplicate guard (pinned; dedup is a semantics change
+needing a decision); there is no mobile create/write UI by design; the directory is
 fixture-only (no production mappings, no persistence, no admin enrol path); the `/me` check runs on
 session entry only (no mid-session re-check; expiry while open surfaces as `unauthorized` without
 refresh-then-retry on this path); native rendering, gestures, safe areas and screen readers are
@@ -77,11 +78,12 @@ or stop and ask.
 The provider path is **already approved**. The order for new work is:
 0. ~~Implement `SessionProvider` against Supabase~~ — **done (S12/S13)**. ~~Mobile "who am I?"~~ —
    **done (S14)**. ~~Bearer read access to `GET /api/v1/bookings`~~ — **done (S15)**. ~~Mobile
-   bookings screen~~ — **done (S16)**. ~~Bearer on the booking-write route~~ — **done (S17)**. Still
-   flag-off and mock-only. Remaining unblocked work: bearer on `POST /api/v1/bookings`
-   (`create`/`preview_safety`) then `/api/v1/bookings/[id]/payments`, each keeping `authorizeAction()`
-   + the never-fall-through rule + mutation checks; booking detail/action UI on mobile; decide the
-   session-overflow strategy; move the send-spend limiter to durable storage.
+   bookings screen~~ — **done (S16)**. ~~Bearer on the booking-write route~~ — **done (S17)**.
+   ~~Bearer on booking create/preview~~ — **done (S18)**. Still flag-off and mock-only. Remaining
+   unblocked work: bearer on `/api/v1/bookings/[id]/payments` then the admin-only routes (escalations,
+   vendor verify, sandbox reset), each keeping the never-fall-through rule + mutation checks; booking
+   detail/action UI on mobile; decide the session-overflow strategy; move the send-spend limiter to
+   durable storage.
 1. **Phase 0** — confirm token lifetimes and who owns DLT registration.
 2. **Phase 1** — the `CredentialVerifier` port exists and `/api/v1/auth/me` proves the pattern; **wire
    it into the booking routes** so `resolveRequestPrincipal()` (bearer + cookie) is the single entry
