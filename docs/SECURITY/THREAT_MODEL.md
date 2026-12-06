@@ -536,3 +536,28 @@ is the booking-read projection — owning client/vendor, assigned field roles, a
 strictly-bound sandbox events; whether event application should additionally require a
 payment-action role is flagged as an open decision. **Known-unverified:** durable revocation
 (process-local memory), native rendering.
+
+## Session 23 — vendor verify investigated: fail-closed, no bearer access granted (fixtures only)
+
+Classification: **privileged vendor-verification write** — the status gates which caterers may
+receive bookings (client discovery filters on `VERIFIED_PILOT_PARTNER`), so the write moves the
+trust boundary itself. The dangerous failures: a failed bearer degrading to a valid admin cookie
+(moving vendor trust on someone else's session), token role claims deciding access, staff roles
+being elevated to admin, and any drift in the verification state behind a denial.
+
+| Threat | Control | Evidence |
+| --- | --- | --- |
+| Failed bearer falls back to a valid admin cookie | Same bearer-authoritative rule — the shared resolver refuses before the cookie is read | expired/bad-sig/revoked/wrong-scheme bearer + valid admin cookie → 401, vendor catalog byte-unchanged (unit + live); mutation: fallback → the privileged write proceeds on an expired token (caught) |
+| Token role claims decide access | Claims are ignored; identity resolves only through the server directory | forged `role: admin` claim → 403 store text (unit); live client/vendor/staff bearers → 403 store text |
+| Staff roles elevated to admin | The untouched store gate requires `admin`; supervisor/field-worker mappings exist but are not admin | all six mapped subjects → 403 exact store text (unit + live) |
+| Fixture admin invented to make the slice "pass" | Explicitly forbidden by the slice rule; pinned as a property | `FIXTURE_DIRECTORY_RECORDS` contains no admin record (test) |
+| Verification state drifts behind a denial | Every denial precedes mutation; the vendor catalog (statuses + evidence notes) is byte-compared on every denial path | unit tests per denial; live: after a reset, the expired-bearer and vendor-bearer denials left coastal invisible to client discovery |
+| Unmapped/suspended caller probes the write | 403 `UNASSIGNED` before body parsing — even a malformed body | unit + live |
+| Audit semantics drift (fake audit trail added) | Preserved exactly: the store records no audit event for vendor verification — the evidence note IS the record; the empty-note 422 invariant is unchanged | verbatim parser + store untouched; tests pin the 422 text |
+| Cookie flow broken (incl. the no-cache-header posture) | Byte-identical 401 body, exact `{ vendor }` 200 key set, unchanged 400/422/404 texts in the same order | compatibility tests + live |
+
+**Fail-closed outcome and prerequisite:** no bearer access was granted — the route is admin-only and
+no legitimate server-side bearer admin mapping exists. **Prerequisite for safe bearer access:** a
+server-side, production-gated directory that legitimately maps staff/admin subjects with
+owner-approved role assignment (D-012). The route already admits such a mapping with no further
+change.

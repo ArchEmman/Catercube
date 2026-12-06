@@ -1,5 +1,65 @@
 # CaterCube progress log
 
+## Current snapshot — 2026-12-06 (Session 23 — vendor verify investigated: fail-closed, no bearer access)
+
+- **State:** `D-012` **OPEN**. Production auth **unchanged**. No provider credential, no real OTP,
+  no Production deploy, no live charge. `productionAuthReady` still **`false`**. HEAD at session
+  start `3418ff7` (Session 22), worktree clean, matches remote.
+
+- **Investigation outcome: `POST /api/v1/vendors/[id]/verify` stays fail-closed — no bearer access
+  granted** (the Session-20 escalations pattern, applied to the second admin-only route).
+  - **Classification: privileged vendor-verification write.** The verification status gates which
+    caterers may receive bookings — client discovery filters on `VERIFIED_PILOT_PARTNER`, so the
+    write moves the trust boundary itself. Store gate (`updateVendorVerificationByAdmin`, role !==
+    'admin' → 403 with its exact text) is defence in depth. **Audit semantics preserved exactly:**
+    the store records no audit event for vendor verification — the evidence note IS the evidence
+    record; nothing was added or changed.
+  - **Decision:** admin-only with no legitimate bearer admin mapping (the directory deliberately
+    maps no admin subject; supervisor/field-worker mappings are not admin). No fixture admin, no
+    token-claim admin, no elevated vendor/supervisor/field-worker role, nothing widened.
+  - **What changed (fail-closed recognition, not access):** the route POST resolves through the
+    shared resolver as a thin wrapper; the decision lives in **`vendor-verify.ts` (NEW)** with the
+    verbatim status allowlist. Any `Authorization` header is authoritative — invalid/expired/
+    revoked/wrong-scheme → 401 via the shared table with the cookie never read; unmapped/suspended
+    → 403 `UNASSIGNED` before body parsing; authenticated bearer callers hit the **unchanged store
+    admin gate** (403 exact text) because no mapping can produce an admin today. No header → the
+    byte-identical cookie flow, **including the route's no-cache-header posture** (deliberately
+    not "improved" — byte-preservation beats a nice-to-have header). Validation order unchanged
+    (auth → parse → schema → gate → note → vendor) and every denial happens before mutation.
+  - **Prerequisite for safe bearer access (reported, not built):** a server-side, production-gated
+    directory that legitimately maps staff/admin subjects — owner-approved role assignment, not
+    token claims (D-012). The route already admits such a mapping with no further change.
+
+- **Tests (21 new):** cookie compatibility (byte-identical 401, exact `{ vendor }` 200 key set with
+  the updated status + evidence note, exact store 403 text for a non-admin cookie, unchanged
+  400/422/404 texts in the same order, verbatim status allowlist); fail-closed bearer — expired/
+  revoked/bad-sig/wrong-scheme bearer **plus a valid admin cookie** → 401 with the vendor catalog
+  byte-unchanged; no widening — all six mapped subjects → 403 exact store text, unmapped/suspended
+  → 403 `UNASSIGNED` pre-parse (even a malformed body), forged `role: admin` claim → 403, the
+  directory-maps-no-admin property; **no state changes on ANY denial** — the vendor catalog
+  (statuses + evidence notes) byte-compared on every denial path; mutation proofs — cookie fallback
+  performs the privileged write on an expired token and trusted-claims resolution performs it
+  cross-credential (both caught); source guards (no other mutation reachable, no route-level authz,
+  no logging/fixture ids, positive controls).
+
+- **Live HTTP evidence** (real route, ES256): admin cookie verify → 200 (`demo_vendor_coastal` →
+  `VERIFIED_PILOT_PARTNER`, the write working as always); no credential → 401; bearer
+  client/vendorA/fieldWorker **+ valid admin cookie** → 403 store text (no fallback); suspended +
+  admin cookie → 403 `UNASSIGNED`; expired/bad-sig → 401; wrong scheme → 401 `BEARER_REQUIRED`;
+  then after a sandbox reset: expired bearer + admin cookie (401) and vendor bearer (403) left
+  `demo_vendor_coastal` **invisible to client discovery** — no verification state change from any
+  denial.
+
+- **Verification:** audit 0; typecheck clean; `npm test` → **735 passing (90 core + 360 admin +
+  285 mobile)**; build OK.
+
+- **Remaining gaps (honest list):**
+  - **Cookie-only:** `/api/v1/sandbox/reset` (admin), `/api/v1/session`, `/api/v1/auth/otp`.
+  - **Bearer-recognized, access-denied (fail-closed):** `GET /api/v1/escalations` and now `POST
+    /api/v1/vendors/[id]/verify` (both need the D-012 staff/admin directory prerequisite).
+  - Revocation is process-local memory; re-acknowledgement still has no duplicate guard (pinned);
+    the `apply_event` effective-scope owner decision remains open.
+
 ## Current snapshot — 2026-12-06 (Session 22 — bearer authentication for the payment POST; simulation-only confirmed)
 
 - **State:** `D-012` **OPEN**. Production auth **unchanged**. No provider credential, no real OTP,

@@ -150,6 +150,11 @@ Still open: **service coverage matrix and capacity limits (`D-005`)**, city roll
   explicit "may or may not have gone through" state, not a retry loop; and the acknowledgement's
   missing server-side duplicate guard is mitigated by single-flight UI until a server decision
   lands.
+- **Session 23 investigated vendor verification and kept it fail-closed** (the Session-20 pattern,
+  second application). The route moves the trust boundary that decides which caterers may receive
+  bookings, it is admin-only, and the directory maps no admin subject — so bearers are recognized
+  through the shared seam but no bearer caller can write; the prerequisite for granting access is
+  the same production staff/admin directory as escalations.
 - **Session 22 opened the payment POST to bearer credentials — after proving it simulation-only.**
   The audit confirmed the sandbox engine cannot reach a real provider (synthetic double only, and
   the core refuses anything not branded sandbox-only). The audit also surfaced a real pre-existing

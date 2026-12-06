@@ -310,6 +310,22 @@ Append dated decisions. Distinguish owner-confirmed facts from agent recommendat
     state machine with no duplicate audit event. Re-acknowledgement remains permitted (pre-existing
     behavior, now pinned by a test and recorded as a known gap — deduplicating it is a semantics
     change needing a decision, not a slide-in).
+- **Vendor verification stays fail-closed for bearer callers (Session 23).**
+  - **Classification and bar:** a privileged vendor-verification write — the status gates which
+    caterers may receive bookings (client discovery filters on `VERIFIED_PILOT_PARTNER`), so the
+    write moves the trust boundary itself. The store's admin gate is defence in depth and stays
+    untouched; the route adds bearer *recognition* through the shared seam (a failed bearer can
+    never fall back to an admin cookie) while every authenticated bearer caller is denied by the
+    untouched gate (403, exact text). Vendor verification state is byte-compared unchanged on every
+    denial path.
+  - **Audit semantics preserved:** the store records no audit event for vendor verification — the
+    evidence note IS the evidence record. Nothing was added, and the invariant that a verified
+    badge requires recorded evidence (422 on an empty note) is unchanged.
+  - **Byte-preservation over polish:** the route historically sends no `Cache-Control` header; the
+    wrapper preserves that exactly rather than silently "improving" it — response bytes are the
+    contract.
+  - **Prerequisite (same as escalations, still open):** a server-side, production-gated directory
+    mapping staff/admin subjects with owner-approved role assignment (D-012).
 - **The payment POST accepts bearer credentials after a verified simulation-only audit (Session 22).**
   - **The STOP-gate ran first and passed:** the only provider implementation is the in-process
     synthetic double, the core refuses any provider not branded `isSandboxOnly: true`, no network
