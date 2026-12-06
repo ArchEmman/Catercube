@@ -310,6 +310,23 @@ Append dated decisions. Distinguish owner-confirmed facts from agent recommendat
     state machine with no duplicate audit event. Re-acknowledgement remains permitted (pre-existing
     behavior, now pinned by a test and recorded as a known gap — deduplicating it is a semantics
     change needing a decision, not a slide-in).
+- **Escalations stays fail-closed for bearer callers (Session 20).**
+  - **Investigation first:** the route is admin-only cross-tenant operational aggregation (GET-only,
+    no mutation, no audit records) gated twice — cookie 401 then the store's `role !== 'admin'` →
+    403. The fixture directory deliberately maps **no admin subject**, and the legitimate staff
+    mappings that do exist (supervisor, field worker) are not admin: elevating them would widen
+    authorization. Per the slice's own rule, no fixture admin was added and no token role claim is
+    trusted.
+  - **Fail-closed recognition without access:** the route resolves through the shared seam, so a
+    supplied bearer is authoritative — invalid/expired/revoked → 401 with the cookie never read,
+    unmapped/suspended → 403 `UNASSIGNED`, and authenticated bearer callers are denied by the
+    untouched store admin gate (403, exact text). The route never inspects the credential mechanism;
+    if a production directory someday legitimately maps staff/admin subjects, the same code path
+    admits them with no route change.
+  - **Prerequisite for safe bearer access (open, recorded):** a server-side, production-gated
+    directory mapping staff/admin subjects to the admin principal with owner-approved role
+    assignment (D-012), plus an explicit owner decision on which staff roles may read the
+    cross-tenant queue. Until then, deny-closed is the correct posture.
 - **The payments READ route accepts bearer credentials (Session 19); the payment POST stays cookie-only.**
   - **Classification and bar:** authenticated access to sensitive payment data — denials must expose
     no payment state. The read core (`lib/payments-read.ts`) maps refusals through the shared table

@@ -1,5 +1,66 @@
 # CaterCube progress log
 
+## Current snapshot — 2026-12-06 (Session 20 — escalations investigated: fail-closed, no bearer access)
+
+- **State:** `D-012` **OPEN**. Production auth **unchanged**. No provider credential, no real OTP,
+  no Production deploy, no live charge. `productionAuthReady` still **`false`**. HEAD at session
+  start `67b59cd` (Session 19), worktree clean, matches remote.
+
+- **Investigation outcome: `GET /api/v1/escalations` stays fail-closed — no bearer access granted.**
+  - **Classification (from the route's actual methods and effects):** admin-only, cross-tenant
+    operational aggregation — GET-only, no body, no mutation, no audit records; the payload exposes
+    the existence and timing of every client's and vendor's bookings. Store gate is defence in
+    depth (`role !== 'admin'` → 403 with its exact text).
+  - **Decision branch:** the route is admin-only and **no legitimate server-side bearer admin
+    mapping exists** — the fixture directory deliberately maps no admin subject ("the app cannot
+    ask to be an admin"); supervisor/field-worker staff mappings exist but are not admin, and
+    elevating them would widen authorization. No fixture admin was added, no token role claim is
+    trusted, no authorization widened.
+  - **What changed (fail-closed recognition, not access):** the route GET resolves through the
+    shared resolver as a thin wrapper; the decision lives in **`escalations-read.ts` (NEW)**. Any
+    `Authorization` header is authoritative — invalid/expired/revoked/wrong-scheme → 401 via the
+    shared table with the cookie never read; unmapped/suspended → 403 `UNASSIGNED`; authenticated
+    bearer callers hit the **unchanged store admin gate** and are 403-denied today. No header →
+    the byte-identical cookie flow (`Authentication required.` 401, store 403, unchanged
+    `{ escalations, policy, isApprovedPolicy: false, checkedAt }` 200 shape with `no-store`).
+    Optional `nowIso`/`checkedAtIso` injectable clocks keep tests deterministic (production keeps
+    both real clocks).
+  - **Prerequisite for safe bearer access (reported, not built):** a server-side, production-gated
+    directory that legitimately maps staff/admin subjects to the admin principal — owner-approved
+    role assignment, not token claims (D-012) — plus an explicit owner decision on which staff
+    roles may read the cross-tenant queue. The route code already admits such a mapping with no
+    further change.
+
+- **Tests (20 new):** cookie compatibility (exact 200 key set, `isApprovedPolicy: false`, seeded
+  `DEMO-BK-102/BREACHED` at the fixed clock, byte-identical 401, exact store 403 text for a
+  non-admin cookie); fail-closed bearer — expired/revoked/bad-sig/wrong-scheme bearer **plus a
+  valid admin cookie** → 401 with booking state byte-unchanged; no widening — every mapped subject
+  (client/client2/vendorA/vendorB/supervisor/fieldWorker) → 403 exact store text, unmapped/
+  suspended → 403 `UNASSIGNED`, forged `role: admin` claim → still 403, and the pinned property
+  that the directory maps **no admin subject**; mutation proofs — cookie fallback leaks the queue
+  on an expired token and trusted-claims resolution reads it cross-tenant (both caught); source
+  guards — no mutation reachable, no route-level authz, no logging/fixture ids, positive controls.
+
+- **Live HTTP evidence** (real route, ES256 tokens): admin cookie → 200 (`queue=1:
+  DEMO-BK-102/BREACHED`, `approved=false`); no credential → 401; bearer client/vendorA/fieldWorker
+  **+ valid admin cookie** → 403 store text (no fallback); suspended + admin cookie → 403
+  `UNASSIGNED`; expired/bad-sig + admin cookie → 401; wrong scheme + admin cookie → 401
+  `BEARER_REQUIRED`; `cache-control: no-store` present.
+
+- **Verification:** audit 0; typecheck clean; `npm test` → **654 passing (90 core + 307 admin +
+  257 mobile)**; build OK.
+
+- **Remaining gaps (honest list):**
+  - **Bearer-recognized but access-denied (fail-closed):** `GET /api/v1/escalations` (this slice;
+    needs the D-012 staff/admin directory prerequisite).
+  - **Cookie-only (no bearer recognition yet):** `POST /api/v1/bookings/[id]/payments` (charge
+    execution — deliberately last), `/api/v1/sandbox/reset` (admin), `/api/v1/vendors/[id]/verify`
+    (admin), `/api/v1/session`, `/api/v1/auth/otp`. The two admin routes are candidates for the
+    same fail-closed recognition pattern; the payment POST is the one route a *client* bearer
+    could legitimately use once migrated.
+  - Revocation is process-local memory; durable revocation and the production directory remain
+    D-012 work. Re-acknowledgement still has no duplicate guard (pinned, needs a decision).
+
 ## Current snapshot — 2026-12-06 (Session 19 — bearer authentication for the payments READ route)
 
 - **State:** `D-012` **OPEN**. Production auth **unchanged**. No provider credential, no real OTP,

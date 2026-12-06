@@ -461,3 +461,28 @@ reads), an existence leak on out-of-scope bookings, and payment data appearing i
 
 **Known-unverified in this surface:** revocation store is process-local memory; the payment POST
 remains cookie-only (charge boundary deliberately deferred); native rendering remains untested.
+
+## Session 20 — escalations investigated: fail-closed, no bearer access granted (fixtures only)
+
+Classification: **admin-only, cross-tenant operational aggregation** (GET-only, no mutation, no
+audit records) — the queue exposes the existence and timing of every party's bookings, so the
+dangerous failures are: a failed bearer degrading to a valid admin cookie, token role claims
+deciding access, staff roles (supervisor/field worker) being elevated to admin, and any widening of
+the queue's audience.
+
+| Threat | Control | Evidence |
+| --- | --- | --- |
+| Failed bearer falls back to a valid admin cookie | Same bearer-authoritative rule — the shared resolver refuses before the cookie is read | expired/bad-sig/revoked/wrong-scheme bearer + valid admin cookie → 401, booking state byte-unchanged (unit + live); mutation: fallback → the cross-tenant queue leaks on an expired token (caught) |
+| Token role claims decide access | Claims are ignored; identity resolves only through the server directory | forged `role: admin` claim → 403 store text (unit); live client bearer → 403 store text |
+| Staff roles elevated to read the cross-tenant queue | The untouched store gate requires `admin`; supervisor/field-worker mappings exist but are not admin | every mapped subject (client, client2, vendorA, vendorB, supervisor, fieldWorker) → 403 exact store text (unit + live) |
+| Fixture admin invented to make the slice "pass" | Explicitly forbidden by the slice rule; pinned as a property | `FIXTURE_DIRECTORY_RECORDS` contains no admin record (test) |
+| Unmapped/suspended caller probes the queue | 403 `UNASSIGNED` before any queue build | unit + live (suspended + valid admin cookie) |
+| Read path mutates state | Read-only by construction: no mutation function reachable (source guard); the queue is derived from untouched state | source guards; booking-state snapshot byte-compared on denials |
+| Cookie flow broken | Byte-identical 401 body, exact store 403 text, exact 200 key set (`checkedAt`, `escalations`, `isApprovedPolicy: false`, `policy`) | compatibility tests + live (`queue=1: DEMO-BK-102/BREACHED`) |
+
+**Fail-closed outcome and prerequisite:** no bearer access was granted — the route is admin-only and
+no legitimate server-side bearer admin mapping exists (the directory deliberately maps none, and
+elevating staff roles would widen authorization). **Prerequisite for safe bearer access:** a
+server-side, production-gated directory that legitimately maps staff/admin subjects to the admin
+principal with owner-approved role assignment (D-012), plus an owner decision on which staff roles
+may read the cross-tenant queue. The route already admits such a mapping with no further change.

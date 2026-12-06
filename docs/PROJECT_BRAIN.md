@@ -142,6 +142,12 @@ Still open: **service coverage matrix and capacity limits (`D-005`)**, city roll
   untouched `booking:read` projection, denials expose no payment data, and no token can elevate to
   admin (the directory maps no admin subject). The payment POST — the only place a charge can be
   initiated — stays cookie-only by deliberate sequencing: reads first, charge execution last.
+- **Session 20 investigated the escalations route and kept it fail-closed.** The queue is admin-only
+  cross-tenant aggregation and the directory maps no admin subject, so no bearer access was granted
+  — the route now *recognizes* bearers through the shared seam (a failed bearer can never fall back
+  to an admin cookie) while every authenticated bearer caller is denied by the untouched store gate.
+  The prerequisite for granting access is a real staff/admin directory mapping with owner-approved
+  role assignment — a D-012 production item, not a fixture change.
 - Allergy handling is deliberately conservative: structured allergens only, deterministic flags, explicit per-flag acknowledgement, and no claim that food is allergen-free. The lexicon needs professional review before production.
 
 ## Persistent context contract

@@ -222,7 +222,7 @@ HMAC session cookie and enforce authorization server-side; the client UI is not 
 | `/api/v1/bookings/[id]/payments` | POST | Sandbox payment commands (`initiate_deposit`, `initiate_refund`, `apply_event`) — never a live charge | owner/admin per the untouched store command logic; **cookie only** — deliberately not migrated to bearer yet (charge boundary; Session 19) |
 | `/api/v1/vendors/[id]/verify` | POST | Record vendor verification status + evidence note | `admin` only |
 | `/api/v1/sandbox/reset` | POST | Restore synthetic fixtures | `admin` only |
-| `/api/v1/escalations` | GET | Vendor-response escalation queue (blame-free copy, `isApprovedPolicy: false`) | `admin` only — aggregates across caterers |
+| `/api/v1/escalations` | GET | Vendor-response escalation queue (blame-free copy, `isApprovedPolicy: false`) | `admin` only via the untouched store gate — aggregates across caterers. Credential: sandbox cookie; a supplied bearer is **recognized but access-denied fail-closed** (Session 20) — a failed bearer never falls back to the cookie, and no directory mapping can produce a bearer admin yet (prerequisite recorded in D-012) |
 
 Known structural limits: state lives in process memory (`globalThis`) so it is lost on restart and is not
 shared between instances; the rate limiter and idempotency index are per-process. Replacing the
