@@ -34,7 +34,13 @@ import {
   type SessionPhase
 } from './signin-flow.ts';
 import { SessionStorageError } from './secure-session.ts';
-import { fetchWhoAmI, type ApiClientOptions, type WhoAmIResult } from './api-client.ts';
+import {
+  fetchWhoAmI,
+  fetchBookings,
+  type ApiClientOptions,
+  type WhoAmIResult,
+  type BookingsResult
+} from './api-client.ts';
 
 export interface SessionShellDeps {
   manager: Pick<SecureSessionManager, 'restore' | 'save' | 'signOut' | 'load'>;
@@ -76,6 +82,13 @@ export interface SessionShell {
    * than inventing a role. The stored session is read fresh so the access token is the current one.
    */
   resolvePrincipal(): Promise<WhoAmIResult | null>;
+  /**
+   * Fetch the caller's scoped bookings from `GET /api/v1/bookings`.
+   *
+   * Same discipline as `resolvePrincipal()`: the stored session is read fresh so no caller can
+   * substitute a token, and `null` means no API is configured for this build.
+   */
+  fetchBookings(): Promise<BookingsResult | null>;
 }
 
 export function createSessionShell(deps: SessionShellDeps): SessionShell {
@@ -176,6 +189,16 @@ export function createSessionShell(deps: SessionShellDeps): SessionShell {
         return { kind: 'unauthorized', code: 'NO_SESSION' };
       }
       return fetchWhoAmI(session, deps.api);
+    },
+
+    async fetchBookings(): Promise<BookingsResult | null> {
+      if (!deps.api) return null;
+
+      const session = await manager.load();
+      if (!session) {
+        return { kind: 'unauthorized', code: 'NO_SESSION' };
+      }
+      return fetchBookings(session, deps.api);
     }
   };
 }

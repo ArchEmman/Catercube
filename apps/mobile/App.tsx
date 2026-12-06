@@ -45,10 +45,11 @@ import {
   PhoneEntry,
   RestoringSession,
   SessionEndedNotice,
-  SignedInPendingRole
+  SignedInPendingRole,
+  AssignedBookings
 } from './src/signin-screens';
 import { createMobileAuthRuntime, type MobileAuthRuntime } from './src/signin-runtime';
-import type { WhoAmIResult } from './src/api-client';
+import type { BookingsResult, WhoAmIResult } from './src/api-client';
 import { createSupabaseClientFactory } from './src/supabase-client-factory';
 
 // Mobile app targets Client, Vendor, Field Crew, and Supervisor roles.
@@ -108,6 +109,13 @@ export default function App() {
    */
   const [whoAmI, setWhoAmI] = useState<WhoAmIResult | null>(null);
   const [resolving, setResolving] = useState<boolean>(false);
+  /**
+   * The caller's scoped bookings from GET /api/v1/bookings (Session 15), fetched only after /me
+   * reports an assigned principal. Rendered exactly as the server returned it — never synthesized
+   * or widened. `null` means "not fetched yet".
+   */
+  const [apiBookings, setApiBookings] = useState<BookingsResult | null>(null);
+  const [bookingsLoading, setBookingsLoading] = useState<boolean>(false);
   const phaseRef = useRef<SessionPhase>(sessionPhase);
   phaseRef.current = sessionPhase;
 
@@ -167,6 +175,32 @@ export default function App() {
   }, [serverState, resolvePrincipal]);
 
   /**
+   * Load the caller's bookings once the server has assigned them a principal.
+   *
+   * Deliberately gated on `whoAmI`: an unassigned caller never triggers a bookings request at all,
+   * and a retry re-runs through the same shell method, which reads the stored session itself — no
+   * token is ever passed around the UI layer.
+   */
+  const loadBookings = useCallback(async () => {
+    const shell = auth.shell;
+    if (!shell) return;
+    setBookingsLoading(true);
+    try {
+      const result = await shell.fetchBookings();
+      setApiBookings(result);
+    } finally {
+      setBookingsLoading(false);
+    }
+  }, [auth.shell]);
+
+  const assigned = whoAmI?.kind === 'assigned' ? whoAmI : null;
+  useEffect(() => {
+    if (!assigned) return;
+    void loadBookings();
+    // Re-fetch only when the assigned principal identity changes (sign-out/in or re-resolve).
+  }, [assigned?.principal.id, loadBookings]);
+
+  /**
    * Run one sign-in event through the shell.
    *
    * The shell owns the reducer and the provider effects, so the component never decides what a
@@ -180,6 +214,7 @@ export default function App() {
       setSignIn(result.state);
       if (result.signedIn && result.subject) {
         setWhoAmI(null);
+        setApiBookings(null);
         setSessionPhase({
           kind: 'signed_in',
           subject: result.subject,
@@ -247,6 +282,8 @@ export default function App() {
     // Sign-in form and quote-preview input both belong to the previous session.
     setSignIn(initialSignInState());
     setWhoAmI(null);
+    setApiBookings(null);
+    setBookingsLoading(false);
     setResolving(false);
     setGuestCount(60);
   }
@@ -329,6 +366,20 @@ export default function App() {
            */
           sessionPhase.kind === 'restoring' ? (
             <RestoringSession />
+          ) : sessionPhase.kind === 'signed_in' && whoAmI?.kind === 'assigned' ? (
+            /*
+             * The server assigned this session a principal: show the bookings it returned for that
+             * principal and nothing else. There is no path from here to the demo chooser, and no
+             * write control — writes remain cookie-only web features.
+             */
+            <AssignedBookings
+              subject={sessionPhase.subject}
+              principalName={whoAmI.principal.name}
+              loading={bookingsLoading}
+              result={apiBookings}
+              onRetry={() => void loadBookings()}
+              onSignOut={signOut}
+            />
           ) : sessionPhase.kind === 'signed_in' ? (
             <SignedInPendingRole
               subject={sessionPhase.subject}

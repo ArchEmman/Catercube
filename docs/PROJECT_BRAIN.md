@@ -121,6 +121,11 @@ Still open: **service coverage matrix and capacity limits (`D-005`)**, city roll
   consulted, on failure or otherwise.** Both mechanisms land on the same `Principal` and the same
   scoped projections; unmapped/suspended callers get 403 with no data. Writes and payments remain
   cookie-only, one-route-at-a-time migration being the deliberate pace.
+- **Session 16 put that data on screen.** When `/me` assigns a principal, the app fetches the
+  bearer-protected bookings through the shell and renders a small read-only list with honest
+  loading/empty/unassigned/error states, the server's order and nothing synthesized, and fixture
+  data visibly labelled synthetic. The client never widens the list and never sends anything but the
+  access token. Booking detail/actions/payments on mobile wait on bearer support for those routes.
 - Allergy handling is deliberately conservative: structured allergens only, deterministic flags, explicit per-flag acknowledgement, and no claim that food is allergen-free. The lexicon needs professional review before production.
 
 ## Persistent context contract

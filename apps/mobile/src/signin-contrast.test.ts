@@ -65,7 +65,11 @@ const pairs: ReadonlyArray<readonly [string, string, string, number]> = [
   ['disabled primary label', c.textPrimary, c.border, 4.5],
   ['secondary button label', c.textPrimary, c.surface, 4.5],
   ['nested notice body', c.textSecondary, c.subtle, 4.5],
-  ['neutral banner text', c.textPrimary, c.subtle, 4.5]
+  ['neutral banner text', c.textPrimary, c.subtle, 4.5],
+  // Session 15/16 booking surfaces: the status pill and the booking card share the existing pairs.
+  ['booking status pill label', c.textOnBrand, c.brand, 4.5],
+  ['booking title on booking card', c.textPrimary, c.subtle, 4.5],
+  ['booking venue text on booking card', c.textSecondary, c.subtle, 4.5]
 ];
 
 describe('sign-in contrast (WCAG 2.2 AA)', () => {

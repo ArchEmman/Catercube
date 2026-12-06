@@ -372,3 +372,23 @@ against a live `next start` server.
 | Writes reachable with a bearer before migration | Only `GET /api/v1/bookings` was wired; `POST` still reads the cookie only | live: valid bearer + no cookie on POST → 401 |
 | Resolver drifts toward role logic or sandbox fallback | Source guards on the new modules: no role literals, no demo/store references, no logging; cookie read must sit behind the header-absence guard | 4 source-guard tests |
 | The wrapper's cookie read silently reintroduced on failure | Outside a request scope `cookies()` throws — tests prove it is not called when a header is present, and *is* reached when no header exists (positive control) | wrapper tests incl. assert.rejects |
+
+## Session 16 — the phone renders its bookings (reviewed; fixtures only)
+
+The new surface is **booking data on screen**. The dangerous failures: the client widening or
+synthesizing the server's list, an unassigned caller receiving data, fixture data presented as real,
+and the bookings request re-introducing a token-leak path.
+
+| Threat | Control | Evidence |
+| --- | --- | --- |
+| Client-side list widening or synthesis | `interpretBookings()` copies the server's items in order into a closed shape; a malformed item is dropped, never defaulted; no fixture ids or demo references exist in the client (source guard) | shape/order tests incl. field-for-field deep-equal; mutation-free source guards |
+| A server fault disguised as "no bookings" | A body without a bookings array is `unavailable`, never `loaded []`; an unparseable 200 is `unavailable` | 5-shape test |
+| Unassigned caller sees data | The request is gated on the `/me` assignment; the 403 outcome carries no `bookings` field; the render evidence asserts no booking rows in the unassigned state | client test + DOM assertion in `.rendercheck/render-bookings.mjs` |
+| Fixture data presented as real | The route's `access.directory.fixture` label surfaces as a visible "Synthetic data — not real events" notice on populated and empty states | render assertion + copy test |
+| Token leak via the new request path | Same single header builder as `/me`; no body; no query string; whole-request refresh-token assertion; source guards (`.refreshToken`, `console.*`) | tests assert the full outgoing request contains the access token and not the refresh token |
+| 401 body sneaking bookings past the client | Non-2xx outcomes never parse a body for data | 401-with-bookings-body test |
+| Inaccessible states | Render evidence asserts heading role, per-booking `aria-label`s, `Sign out`/`Try again` labels, polite live region; new contrast pairs pinned | `.rendercheck/render-bookings.mjs` (fails the run on any miss) + `signin-contrast.test.ts` |
+| Write actions reachable from the phone | The screen is read-only by construction — no write controls; writes remain cookie-only routes | no action affordances in any rendered state |
+
+**Known-unverified in this surface:** native layout, gestures, safe areas, dynamic type and screen
+readers (no emulator/device); the render evidence proves DOM structure and accessible names only.

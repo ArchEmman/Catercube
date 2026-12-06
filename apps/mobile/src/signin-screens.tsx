@@ -18,7 +18,12 @@ import {
   type SignInState
 } from './signin-flow.ts';
 import { AUTH_UNAVAILABLE_COPY } from './sandbox-gate.ts';
-import { whoAmICopy, type WhoAmIResult } from './api-client.ts';
+import {
+  bookingsCopy,
+  whoAmICopy,
+  type BookingsResult,
+  type WhoAmIResult
+} from './api-client.ts';
 
 /**
  * Sign-in surfaces for the native app.
@@ -387,7 +392,180 @@ function InlineError({ code, text }: { code?: ProviderErrorCode; text?: string }
   );
 }
 
+/**
+ * The bookings screen for a server-assigned principal (provider mode).
+ *
+ * Everything rendered here came from `GET /api/v1/bookings` — the Session-15 bearer-protected read
+ * route. The client neither widens nor synthesizes the list: an empty array is the honest empty
+ * state, an unassigned caller gets a no-data screen, and fixture-served data is labelled as
+ * synthetic. There are no write controls here: writes remain cookie-only web features, so this
+ * surface is read-only by construction.
+ */
+export function AssignedBookings({
+  subject,
+  principalName,
+  loading,
+  result,
+  onRetry,
+  onSignOut
+}: {
+  subject: string;
+  /** The server-resolved principal's display name, from the /me answer (never the token). */
+  principalName: string;
+  /** True while the bookings request is in flight. */
+  loading: boolean;
+  /** What GET /api/v1/bookings said, or null before the first answer. */
+  result: BookingsResult | null;
+  onRetry: () => void;
+  onSignOut: () => void;
+}) {
+  const loaded = result?.kind === 'loaded' ? result : null;
+  const populated = loaded !== null && loaded.bookings.length > 0;
+  const empty = loaded !== null && loaded.bookings.length === 0;
+  const unassigned = result?.kind === 'unassigned';
+  const unauthorized = result?.kind === 'unauthorized';
+  const unavailable = result?.kind === 'unavailable';
+
+  return (
+    <View style={styles.card}>
+      <Text style={styles.sectionTitle} accessibilityRole="header">
+        Your bookings
+      </Text>
+      <Text style={styles.bodySecondary}>Signed in as {principalName}.</Text>
+
+      {loading ? (
+        <View style={styles.busyRow}>
+          <ActivityIndicator color={tokens.colors.textPrimary} />
+          <Text style={styles.bodySecondary} accessibilityLiveRegion="polite">
+            Loading your bookings…
+          </Text>
+        </View>
+      ) : null}
+
+      {!loading && populated && loaded ? (
+        <View style={{ gap: tokens.spacing.sm }}>
+          {loaded.fixtureDirectory ? (
+            <View style={styles.nestedNotice}>
+              <Text style={styles.nestedTitle}>Synthetic data</Text>
+              <Text style={styles.bodySecondary}>
+                These bookings come from CaterCube&apos;s non-production fixture mapping. They are
+                not real events.
+              </Text>
+            </View>
+          ) : null}
+          {loaded.bookings.map((booking) => (
+            <View key={booking.id} style={styles.bookingCard} accessibilityLabel={
+              `Booking ${booking.id}, ${booking.guestCount} guests, status ${booking.status}`
+            }>
+              <View style={styles.rowBetween}>
+                <Text style={styles.cardHeading}>
+                  {booking.id} · {booking.guestCount} guests
+                </Text>
+                <View style={styles.pillDark}>
+                  <Text style={styles.pillDarkText}>{booking.status}</Text>
+                </View>
+              </View>
+              <Text style={styles.bodySecondary}>{booking.venueSummary}</Text>
+              <Text style={styles.caption}>Event date: {booking.eventDateIso.slice(0, 10)}</Text>
+            </View>
+          ))}
+          <Text style={styles.caption}>{bookingsCopy(loaded)}</Text>
+        </View>
+      ) : null}
+
+      {!loading && empty && loaded ? (
+        <View style={styles.nestedNotice}>
+          <Text style={styles.nestedTitle}>No assigned events</Text>
+          <Text style={styles.bodySecondary}>
+            The server returned no bookings for your account. Least-privilege authorization hides
+            bookings not owned by or assigned to you.
+          </Text>
+          {loaded.fixtureDirectory ? (
+            <Text style={styles.caption}>{bookingsCopy(loaded)}</Text>
+          ) : null}
+        </View>
+      ) : null}
+
+      {!loading && unassigned ? (
+        <View style={styles.nestedNotice}>
+          <Text style={styles.nestedTitle}>Not yet enrolled</Text>
+          <Text style={styles.bodySecondary}>{bookingsCopy(result!)}</Text>
+        </View>
+      ) : null}
+
+      {!loading && unauthorized ? (
+        <View style={styles.nestedNotice}>
+          <Text style={styles.nestedTitle}>Session ended</Text>
+          <Text style={styles.bodySecondary}>{bookingsCopy(result!)}</Text>
+        </View>
+      ) : null}
+
+      {!loading && unavailable ? (
+        <View style={styles.nestedNotice}>
+          <Text style={styles.nestedTitle}>Could not load your bookings</Text>
+          <Text style={styles.bodySecondary}>{bookingsCopy(result!)}</Text>
+          {result!.retryable ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Try again"
+              onPress={onRetry}
+              style={({ pressed }) => [styles.secondaryBtn, pressed && styles.secondaryBtnPressed]}
+            >
+              <Text style={styles.secondaryBtnText}>Try again</Text>
+            </Pressable>
+          ) : null}
+        </View>
+      ) : null}
+
+      <Text style={styles.caption}>Session reference: {subject}</Text>
+
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="Sign out"
+        onPress={onSignOut}
+        style={({ pressed }) => [styles.secondaryBtn, pressed && styles.secondaryBtnPressed]}
+      >
+        <Text style={styles.secondaryBtnText}>Sign out</Text>
+      </Pressable>
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
+  bookingCard: {
+    backgroundColor: tokens.colors.subtle,
+    borderRadius: tokens.radius.md,
+    padding: 12,
+    gap: 4
+  },
+  rowBetween: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    gap: 8
+  },
+  pillDark: {
+    backgroundColor: tokens.colors.brand,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: tokens.radius.pill
+  },
+  pillDarkText: {
+    color: tokens.colors.textOnBrand,
+    fontSize: 11,
+    fontWeight: '700'
+  },
+  cardHeading: {
+    fontSize: 15,
+    fontWeight: '700',
+    color: tokens.colors.textPrimary
+  },
+  bodyPrimary: {
+    fontSize: 14,
+    color: tokens.colors.textPrimary,
+    lineHeight: 20
+  },
   card: {
     backgroundColor: tokens.colors.surface,
     borderRadius: tokens.radius.lg,

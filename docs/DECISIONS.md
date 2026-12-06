@@ -272,6 +272,25 @@ Append dated decisions. Distinguish owner-confirmed facts from agent recommendat
   - **Latent defect fixed:** `/api/v1/auth/me` used a per-request `SessionRevocationStore`, so a
     revocation could never be observed across requests. All bearer routes now share one
     process-local store; a durable store remains D-012 production work.
+- **The phone renders what the server resolved — and nothing else (Session 16).**
+  - **The bookings request is gated on the server's assignment.** `/me` must answer `assigned`
+    before `GET /api/v1/bookings` is called at all; an unassigned caller never triggers the request,
+    and its screen has no data to show by construction.
+  - **The client renders the server's list exactly.** No synthesis, no widening, no client-side
+    filtering: server order is preserved, a malformed item is dropped (never defaulted into
+    existence), and a body without a bookings array is `unavailable` — never disguised as an honest
+    empty list. The cross-tenant absence vendor B sees is the server's scoped projection, not a
+    client filter.
+  - **Fixture data is labelled synthetic where the server says so.** The `access.directory.fixture`
+    label the route sends travels with the response and surfaces as a visible "Synthetic data — not
+    real events" notice on the populated and empty states.
+  - **Only the access token is sent; the surface is read-only by construction.** The refresh token
+    is unreachable from the request path (whole-request test), the request has no body, and the
+    screen has no write controls — writes remain cookie-only web features with `authorizeAction()`.
+  - **Accessibility is asserted on rendered DOM, not claimed.** Heading role, per-booking
+    `aria-label`s, sign-out/retry button labels, polite live region, no booking rows in the
+    unassigned state, synthetic label present — all checked in `.rendercheck/render-bookings.mjs`;
+    the new card/pill contrast pairs are pinned. Native behaviour remains untested (no emulator).
 - **Consequence until closed:** `apps/mobile` still runs on local synthetic fixtures in development and
   has never contacted a real project (flag off, mocks only, no credential). It can now reach
   `/api/v1/auth/me` and — through the same gated fixture directory — read its scoped bookings from

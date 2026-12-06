@@ -9,17 +9,17 @@ You are continuing work on **Catercube** (repo `ArchEmman/Catercube`, branch
 `docs/DECISIONS.md` first, then follow the standing playbooks (security-and-privacy, product-and-session
 workflow, architecture, testing).
 
-**State:** Session 15 opened read-only booking data to verified phones. `GET /api/v1/bookings`
-authenticates through the shared resolver (`resolveRequestPrincipal` → pure `request-access.ts`
-core): a valid bearer access token or the unchanged sandbox cookie reaches the same `Principal` and
-the same scoped projections. **A supplied bearer is authoritative — the cookie is never consulted**:
-invalid/expired/revoked → 401, unknown/unmapped/suspended → 403 `UNASSIGNED` with no data, a
-deployment that cannot verify → 503 (same codes as `/me`); all with the cookie untouched. `/me`
-(Session 14) and its fixture directory are unchanged; a latent `/me` defect (per-request revocation
-store) was fixed. **The real-provider flag is `false`**, no Supabase project has ever been contacted,
-and the directory holds fixtures only. **`D-012` remains OPEN**: every write/payment route is still
-cookie-only, the mobile client does not fetch bookings yet, no live provider traffic, no credential,
-no real OTP, no Production auth change. Payments stay sandbox-only.
+**State:** Sessions 15–16 connected the phone to the booking read path end-to-end. `GET
+/api/v1/bookings` authenticates through the shared resolver (bearer authoritative, cookie never
+consulted on failure); once `/me` assigns a principal, `App.tsx` fetches the bookings through the
+shell and renders a read-only list — the server's list exactly (no synthesis, no widening, malformed
+items dropped), honest loading/empty/unassigned/error-retry states, fixture data visibly labelled
+synthetic, and **only the access token ever sent** (the refresh token is unreachable and
+source-guarded). Accessibility is asserted on rendered DOM (`.rendercheck/render-bookings.mjs`).
+**The real-provider flag is `false`**, no Supabase project has ever been contacted, and the directory
+holds fixtures only. **`D-012` remains OPEN**: every write/payment route is still cookie-only, booking
+detail/actions/payments have no mobile UI, no live provider traffic, no credential, no real OTP, no
+Production auth change. Payments stay sandbox-only.
 
 **Six facts that must not be re-learned:**
 1. **Never mint, store or compare an OTP code.** Supabase does that. A source-level test fails if
@@ -47,8 +47,8 @@ no real OTP, no Production auth change. Payments stay sandbox-only.
    → 401) and mutation checks before shipping.
 
 **Known gaps:** no Supabase project has ever been contacted (flag off); **only `GET /api/v1/bookings`
-accepts bearer credentials** — every write/payment route is cookie-only and the mobile client does not
-fetch bookings yet (a `fetchBookings` wrapper over the same access-token-only rules is pending); the directory is
+accepts bearer credentials** — every write/payment route is cookie-only, so the mobile bookings
+screen is read-only and booking detail/actions/payments have no mobile UI; the directory is
 fixture-only (no production mappings, no persistence, no admin enrol path); the `/me` check runs on
 session entry only (no mid-session re-check; expiry while open surfaces as `unauthorized` without
 refresh-then-retry on this path); native rendering, gestures, safe areas and screen readers are
@@ -73,11 +73,12 @@ or stop and ask.
 
 The provider path is **already approved**. The order for new work is:
 0. ~~Implement `SessionProvider` against Supabase~~ — **done (S12/S13)**. ~~Mobile "who am I?"~~ —
-   **done (S14)**. ~~Bearer read access to `GET /api/v1/bookings`~~ — **done (S15)**. Still flag-off
-   and mock-only. Remaining unblocked work: bearer on the write routes one at a time (`POST
-   /api/v1/bookings` actions → `[id]/actions` → payments, each keeping `authorizeAction()` + the
-   never-fall-through rule), mobile `fetchBookings`, decide the session-overflow strategy, move the
-   send-spend limiter to durable storage.
+   **done (S14)**. ~~Bearer read access to `GET /api/v1/bookings`~~ — **done (S15)**. ~~Mobile
+   bookings screen~~ — **done (S16)**. Still flag-off and mock-only. Remaining unblocked work: bearer
+   on the write routes one at a time (`POST /api/v1/bookings` actions → `[id]/actions` → payments,
+   each keeping `authorizeAction()` + the never-fall-through rule), booking detail/action UI on
+   mobile once the writes accept bearer, decide the session-overflow strategy, move the send-spend
+   limiter to durable storage.
 1. **Phase 0** — confirm token lifetimes and who owns DLT registration.
 2. **Phase 1** — the `CredentialVerifier` port exists and `/api/v1/auth/me` proves the pattern; **wire
    it into the booking routes** so `resolveRequestPrincipal()` (bearer + cookie) is the single entry

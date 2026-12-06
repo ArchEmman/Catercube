@@ -1,5 +1,75 @@
 # CaterCube progress log
 
+## Current snapshot — 2026-12-04 (Session 16 — the phone fetches its bookings)
+
+- **State:** `D-012` **OPEN**. Production auth **unchanged**. No provider credential, no real OTP, no
+  Production deploy. Real-provider flag still `false`. `productionAuthReady` still **`false`**.
+  HEAD at session start `4165384` (Session 15), worktree clean, matches remote.
+
+- **Delivered: the authenticated mobile flow now renders the server's answer.** When `/me` assigns a
+  principal, `App.tsx` fetches `GET /api/v1/bookings` through the shell (`fetchBookings()`, which
+  reads the stored session itself) and renders a small read-only booking list. Demo mode is untouched
+  — a separate branch, no shared state (`apiBookings` vs the demo `bookings`).
+
+  - **`api-client.ts`** — `fetchBookings()`/`interpretBookings()`/`bookingsCopy()` follow the exact
+    `fetchWhoAmI` discipline: **only** `Authorization: Bearer <accessToken>` + `Accept`, no body, no
+    token in a URL, no logging, and the refresh token remains unreachable from the request path.
+    Outcomes: `loaded` (server's list, server's order, `fixtureDirectory` label), `unassigned` (403 —
+    carries **no** `bookings` field), `unauthorized`, `unavailable`. Strict interpretation: a body
+    with no array is `unavailable` (never disguised as an honest empty list), a malformed item is
+    **dropped, never defaulted into existence**, and fields not in the closed render shape are not
+    copied. An empty array is a real `loaded` answer (the empty state).
+  - **`AssignedBookings` (signin-screens.tsx)** — one component, six honest states: loading
+    (spinner + announced text), populated (booking cards with id · guests, status pill, venue, date),
+    empty ("No assigned events" + least-privilege explanation), unassigned ("Not yet enrolled", no
+    data), session ended, and error with retry when retryable. Fixture-served data is labelled
+    **"Synthetic data … not real events"** on both the populated and empty states. Reuses the
+    existing card/token styles and the sign-out button; **no write controls** — writes stay
+    cookie-only web features.
+  - **`App.tsx`** — the bookings request is gated on the `/me` answer: an unassigned caller never
+    triggers it, a retry re-runs through the shell (no token passes through the UI layer), and
+    sign-out/new sign-in resets the state. The provider-mode ternary grows one branch
+    (`assigned → AssignedBookings`); there is still no path from the provider surface to the demo
+    chooser.
+  - **Accessibility (render evidence)** — `.rendercheck/render-bookings.mjs` renders all six states
+    with react-native-web and asserts on the real DOM: `role="heading"` title, per-booking
+    `aria-label` ("Booking DEMO-BK-101, 120 guests, status REQUESTED"), `aria-label="Sign out"`,
+    `aria-label="Try again"` in the error state, polite live region on loading, **no booking rows in
+    the unassigned state**, and the synthetic label present wherever fixture data is shown. Contrast
+    pairs for the new card/pill styles are pinned in `signin-contrast.test.ts`. Single-column layout
+    at 420px with a 360px media query, as the sign-in evidence; native layout/gestures/safe areas
+    remain untested (no emulator).
+
+- **Tests (26 new, mocks only):** token hygiene on the bookings request (whole-request
+  refresh-token assertion + header set + no body + no query string); role-scoped pass-through
+  (client → `[DEMO-BK-101]`, vendor A → `[DEMO-BK-101, DEMO-BK-102]` in server order, vendor B →
+  `[]` — the cross-tenant absence is the server's decision, not a client filter); field-for-field
+  shape (no extra server fields copied); malformed items dropped; non-array body → `unavailable`;
+  403 → `unassigned` with no data; 401-with-bookings-body → `unauthorized`; 503/transport →
+  retryable; unparseable 200 → `unavailable`; copy assertions per state; source guards (no fixture
+  ids or demo references in the client, no `.refreshToken`, no `console.*`, closed outcome set);
+  shell `fetchBookings()` (no API → null, vanished session → unauthorized, stored token only).
+
+- **Live evidence (real client → real route):** client → `loaded ["DEMO-BK-101"] fixture=true`;
+  vendor A → both; vendor B → `[]`; unmapped/suspended → `unassigned` (no data); bad signature /
+  expired → `unauthorized`; `/me` → `assigned demo_client_1 client`. The client sent
+  `SHOULD-NEVER-BE-SENT` as the refresh token in the session object and the whole-request assertion
+  proves it never appears in any request.
+
+- **Verification:** `npm audit --audit-level=high` → 0; typecheck clean; `npm test` → **548 passing
+  (90 core + 201 admin + 231 mobile)**; `npm run build` compiles; render evidence 6/6 states pass
+  their DOM assertions.
+
+- **Remaining gaps (honest list):**
+  - **Routes still cookie-only:** `POST /api/v1/bookings`, `/api/v1/bookings/[id]/actions`,
+    `/api/v1/bookings/[id]/payments`, `/api/v1/escalations`, `/api/v1/sandbox/reset`,
+    `/api/v1/vendors/[id]/verify`, `/api/v1/session`, `/api/v1/auth/otp`.
+  - The bookings list is read-only by construction; booking detail screens, lifecycle actions and
+    payments on mobile all wait on bearer support for those routes.
+  - `/me`/bookings run on session entry; no mid-session re-check or background refresh.
+  - The directory remains fixture-only; native rendering/gestures/screen readers remain untested
+    (react-native-web DOM evidence only).
+
 ## Current snapshot — 2026-12-04 (Session 15 — bearer access to the smallest read-only booking route)
 
 - **State:** `D-012` **OPEN**. Production auth **unchanged**. No provider credential, no real OTP, no
