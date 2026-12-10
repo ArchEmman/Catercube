@@ -89,37 +89,38 @@ jobs:
           console.log('production profile OK: production label only, no demo flag');
           EOF
 
-      - name: Gitleaks (pinned binary, redacted output; findings fail the job)
+      - name: Download the pinned Gitleaks binary and verify its checksum
         run: |
           set -e
           cd /tmp
-          DOWNLOADED=''
-          for V in 8.21.2 8.18.4; do
-            if curl -fsSL -o gitleaks.tgz "https://github.com/gitleaks/gitleaks/releases/download/v${V}/gitleaks_${V}_linux_x64.tar.gz"; then
-              echo "Downloaded gitleaks v${V} (pinned) from GitHub Releases"
-              DOWNLOADED="${V}"
-              break
-            fi
-            rm -f gitleaks.tgz
-            echo "v${V} asset not available; trying the next pin"
-          done
-          if [ -z "$DOWNLOADED" ]; then
-            echo "::error::Gitleaks binary unavailable from GitHub Releases (both pinned versions failed). Reporting 'unavailable' honestly - NOT claiming a pass."
-            exit 1
-          fi
+          curl -fsSL -o checksums.txt "https://github.com/gitleaks/gitleaks/releases/download/v8.21.2/gitleaks_8.21.2_checksums.txt"
+          curl -fsSL -o gitleaks.tgz "https://github.com/gitleaks/gitleaks/releases/download/v8.21.2/gitleaks_8.21.2_linux_x64.tar.gz"
+          grep "gitleaks_8.21.2_linux_x64.tar.gz" checksums.txt | sha256sum -c -
           tar xzf gitleaks.tgz
-          cd "$GITHUB_WORKSPACE"
+          /tmp/gitleaks version
+          echo "Gitleaks v8.21.2 ready (checksum verified against the release checksums file)."
+
+      - name: Run Gitleaks (redacted output; findings fail the job as redacted annotations)
+        run: |
           set +e
-          /tmp/gitleaks detect --source . --redact --no-banner --report-path /tmp/gitleaks-report.txt
+          /tmp/gitleaks detect --source "$GITHUB_WORKSPACE" --redact --no-banner --report-path /tmp/gitleaks-report.txt
           CODE=$?
           set -e
+          echo "::notice::GITLEAKS_EXIT=$CODE"
           if [ "$CODE" -eq 0 ]; then
             echo "Gitleaks: PASS - 0 findings beyond the exact literals documented in .gitleaks.toml (redacted run)" | tee -a "$GITHUB_STEP_SUMMARY"
-          else
-            echo "Gitleaks: FINDINGS (exit $CODE) - redacted report below; values are masked by --redact" | tee -a "$GITHUB_STEP_SUMMARY"
-            cat /tmp/gitleaks-report.txt
-            exit 1
+            exit 0
           fi
+          echo "Gitleaks: FINDINGS (exit $CODE) - values masked by --redact" | tee -a "$GITHUB_STEP_SUMMARY"
+          if [ -s /tmp/gitleaks-report.txt ]; then
+            awk 'NF' /tmp/gitleaks-report.txt | head -30 | while IFS= read -r line; do
+              echo "::error::GL:: $line"
+            done
+          else
+            echo "::error::GL:: gitleaks exited $CODE without producing a report"
+          fi
+          exit 1
+
 
   eas-pilot-build:
     name: pilot-android APK via EAS (owner-gated environment)
