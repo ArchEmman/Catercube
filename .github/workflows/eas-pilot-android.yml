@@ -55,19 +55,27 @@ jobs:
           const eas = require('./apps/mobile/eas.json');
           const pilot = eas.build['pilot-android'];
           const prod = eas.build.production;
-          const secretShape = /(url|key|token|secret|password|auth)/i;
-          const env = pilot.env || {};
-          const bad = Object.keys(env).filter((k) => secretShape.test(k));
-          if (bad.length) {
-            console.error('pilot profile has secret-shaped env keys: ' + bad.join(', '));
+          const PILOT_ENV_KEYS = [
+            'EXPO_PUBLIC_DEPLOYMENT',
+            'EXPO_PUBLIC_DEMO_IDENTITIES_ENABLED',
+            'EXPO_PUBLIC_SUPABASE_AUTH_ENABLED',
+          ].sort();
+          const pilotKeys = Object.keys(pilot.env || {}).sort();
+          if (JSON.stringify(pilotKeys) !== JSON.stringify(PILOT_ENV_KEYS)) {
+            console.error('pilot profile env keys drifted from the approved set: ' + JSON.stringify(pilotKeys));
+            process.exit(1);
+          }
+          const prodKeys = Object.keys(prod.env || {}).sort();
+          if (JSON.stringify(prodKeys) !== JSON.stringify(['EXPO_PUBLIC_DEPLOYMENT'])) {
+            console.error('production profile env keys drifted from the approved set: ' + JSON.stringify(prodKeys));
             process.exit(1);
           }
           if (
-            env.EXPO_PUBLIC_DEPLOYMENT !== 'preview' ||
-            env.EXPO_PUBLIC_SUPABASE_AUTH_ENABLED !== 'false' ||
-            env.EXPO_PUBLIC_DEMO_IDENTITIES_ENABLED !== 'true'
+            pilot.env.EXPO_PUBLIC_DEPLOYMENT !== 'preview' ||
+            pilot.env.EXPO_PUBLIC_SUPABASE_AUTH_ENABLED !== 'false' ||
+            pilot.env.EXPO_PUBLIC_DEMO_IDENTITIES_ENABLED !== 'true'
           ) {
-            console.error('pilot profile env drifted from the approved values');
+            console.error('pilot profile env values drifted from the approved values');
             process.exit(1);
           }
           if (
@@ -77,8 +85,8 @@ jobs:
             console.error('production profile drifted - it must stay fail-closed (no demo flag)');
             process.exit(1);
           }
-          console.log('pilot profile OK: preview label, demo identities on, Supabase auth off, no secret-shaped keys');
-          console.log('production profile OK: production label, no demo flag');
+          console.log('pilot profile OK: exactly the three approved keys (preview label, demo identities on, Supabase auth off), no secret-shaped values');
+          console.log('production profile OK: production label only, no demo flag');
           EOF
 
       - name: Gitleaks (pinned binary, redacted output; findings fail the job)
