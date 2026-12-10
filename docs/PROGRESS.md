@@ -62,8 +62,13 @@
   authorization + repo connect with base dir `apps/mobile`). `eas.json` pilot-android profile
   gained `android.image: "latest"` (GitHub-build prerequisite; production untouched; suite
   re-run green, 811). **Distribution gate recorded (plan §7): APK unshared until build +
-  redacted Gitleaks scan + checksum + physical-device smoke test complete.** No Vercel
-  deployment triggered (project paused; verified via the Vercel connection after the pushes).
+  redacted Gitleaks scan + checksum + physical-device smoke test complete.** Vercel re-verified
+  via the connection after the pushes: the project is **no longer paused** (unpaused on the
+  owner's account, not by the agent) and Vercel's GitHub integration **auto-created preview
+  deployments** for the follow-up commits — all `READY`/`STAGED`, `target: null` (preview
+  environment per the deployment's OIDC claims), aliased only to the branch alias, **SSO
+  protection enabled** (`all_except_custom_domains`), Production Branch `main` untouched — the
+  agent never called the Vercel deployment API; this is the recorded every-push behaviour (D-016).
 
 ## Current snapshot — 2026-12-06 (Session 27 — mobile sign-in migrated to Supabase email OTP; MSG91 direction superseded)
 
