@@ -14,7 +14,8 @@
     "pilot-android": {
       "distribution": "internal",
       "android": {
-        "buildType": "apk"
+        "buildType": "apk",
+        "image": "latest"
       },
       "autoIncrement": "versionCode",
       "env": {

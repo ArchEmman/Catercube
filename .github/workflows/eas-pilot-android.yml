@@ -1,40 +1,68 @@
 name: EAS pilot Android build
 
-# Dispatch-only. Requires the owner's single authorization first: an Expo access token saved as
-# the repository secret EXPO_TOKEN (created in Expo's own web interface and saved in GitHub's own
-# web interface - never shared in chat). The agent triggers and monitors this workflow from the
-# development sandbox via gh; GitHub-hosted runners can reach the Expo services that the sandbox
-# network cannot. It automates exactly the runbook in docs/PILOT_RELEASE_PLAN.md section 5.
+# Dispatch-only and PARKED (2026-12-06 owner instruction): the owner has NOT been asked to
+# authorize EAS or create an EXPO_TOKEN yet. This workflow never runs on push, never commits or
+# pushes to any branch, and never touches Vercel. It is the agent-run fallback if the Expo
+# dashboard path (docs/PILOT_RELEASE_PLAN.md section 5b) is ever replaced by CI.
+#
+# Audit fixes applied vs the first version (2026-12-06):
+#   1. no automatic branch commits/pushes (the eas-init commit-back step is removed; the project
+#      ID is carried in the repository VARIABLE EXPO_PROJECT_ID, which is not a secret);
+#   2. the EAS token is scoped to exactly the EAS CLI steps that need it (never job-wide, never
+#      printed; honest note: Expo access tokens are account-wide, so this is injection
+#      discipline, not reduced token permissions);
+#   3. execution is restricted to the approved code branch by a guard step, with a concurrency
+#      group; permissions are contents: read;
+#   4. build records/artifacts are fetched by an EXPLICIT EAS build ID from this run's own
+#      submission or the dispatch input - never by "latest" (eas-cli 28.2.0 has no build:get,
+#      so eas build:list output is filtered by exact ID equality).
 
 on:
   workflow_dispatch:
     inputs:
       mode:
-        description: "build = link (first run) + build + fetch APK; status = poll latest build, fetch APK when finished"
+        description: "build = submit the pilot-android EAS build and wait; status = fetch the record for an explicit build ID (and the APK when FINISHED)"
         required: true
-        default: "build"
+        default: "status"
         type: choice
         options:
           - build
           - status
+      build_id:
+        description: "Explicit EAS build ID (UUID, from the EAS build page or a prior run summary). Required for mode=status."
+        required: false
+        default: ""
 
 permissions:
-  contents: write
+  contents: read
+
+concurrency:
+  group: eas-pilot-android-${{ github.ref_name }}
+  cancel-in-progress: false
 
 jobs:
   eas-pilot-android:
     runs-on: ubuntu-latest
     timeout-minutes: 180
-    env:
-      EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
-      EXPO_NO_TELEMETRY: "1"
-      CI: "1"
     steps:
-      - name: Guard - the owner authorization must exist first
-        if: ${{ env.EXPO_TOKEN == '' }}
+      - name: Restrict execution to the approved code branch
         run: |
-          echo "::error::EXPO_TOKEN is not set. Authorize EAS first: create an access token at https://expo.dev/settings/access-tokens and save it as the repository secret EXPO_TOKEN at https://github.com/ArchEmman/Catercube/settings/secrets/actions. Never share the token in chat."
-          exit 1
+          APPROVED='arena/93c462e8-catercube'
+          echo "Dispatched on ref: $GITHUB_REF_NAME"
+          if [ "$GITHUB_REF_NAME" != "$APPROVED" ]; then
+            echo "::error::Refused: this workflow may run only on the approved branch '$APPROVED'."
+            exit 1
+          fi
+
+      - name: Guard - owner authorization must exist first (presence check only; never printed)
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+        run: |
+          if [ -z "$EXPO_TOKEN" ]; then
+            echo "::error::EXPO_TOKEN is not set - stopping by design. Authorization is NOT requested yet (owner instruction, 2026-12-06). When the owner decides to authorize: create an access token in Expo's own web interface (expo.dev, settings) and save it as the GitHub repository secret EXPO_TOKEN in GitHub's own web interface. Never share it in chat."
+            exit 1
+          fi
+          echo "EXPO_TOKEN present (value never printed)."
 
       - uses: actions/checkout@v4
         with:
@@ -44,46 +72,78 @@ jobs:
         with:
           node-version: 20
 
-      - name: Install EAS CLI
+      - name: Install EAS CLI (pinned)
         run: npm install -g eas-cli@28.2.0
 
-      - name: Link the Expo project (eas init, first run only)
-        if: ${{ github.event.inputs.mode == 'build' }}
+      - name: Link the project locally (no commit, no push)
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+          EXPO_PROJECT_ID: ${{ vars.EXPO_PROJECT_ID }}
         working-directory: apps/mobile
         run: |
-          if grep -q '"projectId"' app.json; then
-            echo "Already linked (extra.eas.projectId present); skipping eas init."
+          if [ -n "$EXPO_PROJECT_ID" ]; then
+            eas init --id "$EXPO_PROJECT_ID" --non-interactive
           else
+            echo "::notice::Repository variable EXPO_PROJECT_ID is not set; this run creates the project. Save the ID printed below as the repo variable EXPO_PROJECT_ID to avoid duplicate projects on later runs."
             eas init --non-interactive
-            git config user.name "catercube-ci"
-            git config user.email "actions@users.noreply.github.com"
-            git add app.json
-            git commit -m "chore(eas): link Expo project (eas init) [ci]"
-            git push origin HEAD:"$GITHUB_REF_NAME"
+            ID=$(node -e "console.log(require('./app.json').expo.extra.eas.projectId)")
+            {
+              echo "### EAS project created"
+              echo "PROJECT_ID=$ID"
+              echo "Save it as the repository variable EXPO_PROJECT_ID (GitHub settings - variables, not secrets)."
+            } >> "$GITHUB_STEP_SUMMARY"
           fi
 
-      - name: Build the pilot-android APK (waits for the EAS cloud build)
+      - name: Submit the pilot-android build and wait (mode=build)
         if: ${{ github.event.inputs.mode == 'build' }}
-        working-directory: apps/mobile
-        run: eas build --platform android --profile pilot-android --non-interactive
-
-      - name: Collect the build record and the APK (when finished)
-        if: always()
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
         working-directory: apps/mobile
         run: |
-          eas build:list --platform android --limit 5 --non-interactive --json > build.json
-          jq '[.[] | select(.profile == "pilot-android")][0] | {id, status, profile, appVersion, appBuildVersion, gitCommitHash, buildUrl: .artifacts.buildUrl, error: .error}' build.json | tee build-summary.json | tee -a "$GITHUB_STEP_SUMMARY"
-          STATUS=$(jq -r '[.[] | select(.profile == "pilot-android")][0].status' build.json)
+          set -o pipefail
+          eas build --platform android --profile pilot-android --non-interactive --wait --json | tee build-submission.json
+          BUILD_ID=$(jq -r '(if type == "array" then .[0] else . end).id' build-submission.json)
+          if [ -z "$BUILD_ID" ] || [ "$BUILD_ID" = "null" ]; then
+            echo "::error::Could not read the submitted build ID from the eas build JSON output."
+            exit 1
+          fi
+          echo "BUILD_ID=$BUILD_ID" >> "$GITHUB_ENV"
+          echo "Submitted EAS build ID: $BUILD_ID"
+
+      - name: Resolve the explicit build ID (mode=status)
+        if: ${{ github.event.inputs.mode == 'status' }}
+        run: |
+          if [ -z "${{ github.event.inputs.build_id }}" ]; then
+            echo "::error::mode=status requires the explicit build_id input (the UUID from the EAS build page or a prior run summary)."
+            exit 1
+          fi
+          echo "BUILD_ID=${{ github.event.inputs.build_id }}" >> "$GITHUB_ENV"
+
+      - name: Fetch the build record by the explicit build ID (exact-ID filter, never "latest")
+        if: always()
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+        working-directory: apps/mobile
+        run: |
+          if [ -z "${BUILD_ID:-}" ]; then
+            echo "No build ID resolved in this run (a guard or submission stopped it); nothing to fetch."
+            exit 0
+          fi
+          eas build:list --platform android --limit 50 --json --non-interactive \
+            | jq -e --arg id "$BUILD_ID" '[.[] | select(.id == $id)][0] // error("No build found with the explicit ID " + $id)' \
+            | tee build-summary.json
+          jq '{id, status, profile, appVersion, appBuildVersion, gitCommitHash, buildUrl: .artifacts.buildUrl, error: .error}' build-summary.json >> "$GITHUB_STEP_SUMMARY"
+          STATUS=$(jq -r '.status' build-summary.json)
           if [ "$STATUS" = "FINISHED" ]; then
-            URL=$(jq -r '[.[] | select(.profile == "pilot-android")][0].artifacts.buildUrl' build.json)
+            URL=$(jq -r '.artifacts.buildUrl' build-summary.json)
             curl -fL -o pilot.apk "$URL"
             sha256sum pilot.apk | tee pilot.apk.sha256
             ls -lh pilot.apk
           else
-            echo "Latest pilot-android build status: $STATUS. Re-run this workflow in 'status' mode later to fetch the APK."
+            echo "Build $BUILD_ID status: $STATUS. Re-run in status mode with the same build_id to fetch the APK when it finishes."
           fi
 
-      - name: Upload the build record and APK (if present)
+      - name: Upload the build record and APK (if fetched)
         if: always()
         uses: actions/upload-artifact@v4
         with:
