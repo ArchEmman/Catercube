@@ -69,6 +69,34 @@
   environment per the deployment's OIDC claims), aliased only to the branch alias, **SSO
   protection enabled** (`all_except_custom_domains`), Production Branch `main` untouched — the
   agent never called the Vercel deployment API; this is the recorded every-push behaviour (D-016).
+- **Follow-up 3 (owner AUTHORIZED the Actions path — no terminal available):** push-triggered,
+  branch-restricted pipeline implemented in `.github/workflows/eas-pilot-android.yml`:
+  - **Preflight job:** branch guard; integrity check asserting **exact approved key sets** on
+    both EAS profiles (pilot: preview label + demo identities on + Supabase auth off, nothing
+    else; production: production label only — fail-closed); **real Gitleaks** v8.21.2 with a
+    **checksum-verified** pinned download and `--redact`.
+  - **Build job (owner-gated):** waits on repository VARIABLE `EAS_PILOT_ENABLED=true` AND the
+    reviewer-gated GitHub Actions **environment `eas-pilot`** (owner browser: create env +
+    required reviewer + add `EXPO_TOKEN` as an ENVIRONMENT secret; token created at expo.dev).
+    Token is injected only into the EAS CLI steps, never job-wide, never printed. `eas init`
+    runs on the runner (never committed); `eas build --platform android --profile pilot-android
+    --non-interactive --wait --json` **stops on any charge/upgrade prompt**; record fetched by
+    the **EXPLICIT build ID** (exact-ID filter, never latest); **the APK and its download URL
+    are never uploaded to artifacts or printed** (public repository) — the APK stays in Expo's
+    authenticated build area for the owner's browser; only build ID/status/version/versionCode/
+    source SHA/SHA-256 digest are surfaced.
+  - **Gitleaks: PASSED via CI (run `48675577736`)** — exactly one finding, the documented
+    planted fake-JWT positive control at `pilot-release-profile.test.ts:153`, emitted as a
+    redacted warning annotation; no undocumented findings. Native `[[allowlists]]` with
+    `[extend] useDefault` proven not to apply in gitleaks 8.21.2 (runs `48674817169`,
+    `48675110588`, `48675319995`); classification moved into the workflow and the evidence is
+    documented in `.gitleaks.toml`.
+  - **Vercel:** previews auto-create per push — verified again for `6fe2b12`
+    (`dpl_2h1EuwgtLn5WS9F7BMkKYGQMZT7C`, `READY/STAGED`, `target: null`, OIDC
+    `environment: preview`, branch-alias only, SSO-protected, `main` untouched).
+  - **Distribution gate state:** Gitleaks DONE; **build, checksum, physical-device smoke test
+    pending** the owner's three browser actions (environment, `EXPO_TOKEN` environment secret,
+    deployment-gate approval). Roadmap unchanged.
 
 ## Current snapshot — 2026-12-06 (Session 27 — mobile sign-in migrated to Supabase email OTP; MSG91 direction superseded)
 
