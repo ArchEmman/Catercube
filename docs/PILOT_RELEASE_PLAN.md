@@ -124,41 +124,67 @@ created for this pilot and no user identifiers exist in any metrics.
 fabricated):** version `0.1.0` · versionCode `<from EAS>` · profile `pilot-android` · source SHA
 `<EAS-reported commit>` · SHA-256 `<sha256sum output>`.
 
-### 5a. Agent-run CI path — audited, REPLACED, and PARKED (2026-12-06 owner instruction; no EXPO_TOKEN requested)
+### 5a. AUTHORIZED Actions path — push-triggered on this branch only (owner authorization 2026-12-06; no terminal required)
 
-Per the owner's instruction the workspace was checked directly: `eas whoami` (eas-cli 28.2.0)
-returns **"Not logged in"** — no stored Expo credentials exist anywhere in the sandbox — and
-connection probes show the sandbox cannot reach `api.expo.dev`, `expo.dev`, or
-`eas-build.expo.dev` at all. The owner then directed: **do not ask for an `EXPO_TOKEN` yet**;
-audit and replace the workflow before any use; remove automatic commits/pushes; scope any token
-to only the required CLI steps; restrict execution to the approved branch; fetch artifacts by an
-explicit build ID. All four audit fixes are applied in the replaced
-`.github/workflows/eas-pilot-android.yml` (commit `a07e1db`):
+Route history: the dispatch-only workflow was verified **not dispatchable without main** (two
+HTTP 404s; default-branch inventory = `ci.yml` only) and was not retried. The owner then
+authorized a **push-triggered, branch-restricted** Actions path on this code branch — implemented
+in `.github/workflows/eas-pilot-android.yml` (commits `76c0e43`–`6fe2b12`). Owner requirements,
+all applied:
 
-1. **No automatic branch commits/pushes** — the `eas init` commit-back step is removed entirely;
-   `eas init` runs on the ephemeral runner only, and the project ID is carried in the repository
-   **variable** `EXPO_PROJECT_ID` (non-secret) instead of being committed.
-2. **Token scoping** — if authorization ever happens, `EXPO_TOKEN` is injected **only** into the
-   EAS CLI steps that need it (never job-wide, never printed; a presence-check step reports only
-   present/absent). Honest note: Expo access tokens are account-wide — this is injection
-   discipline, not a reduced-permission token.
-3. **Branch restriction** — a guard step refuses any ref other than `arena/93c462e8-catercube`;
-   a `concurrency` group serialises runs; permissions reduced to `contents: read`.
-4. **Explicit build IDs only** — the build ID comes from THIS run's own `eas build --json`
-   submission (or the `build_id` dispatch input in status mode, which is required there);
-   records/artifacts are fetched via an **exact-ID equality filter** over `eas build:list
-   --json` (eas-cli 28.2.0 has no `build:get` command) — never "latest".
+- **Trigger** is `push` to `arena/93c462e8-catercube` ONLY; every job re-verifies the ref; a
+  concurrency group serialises runs; permissions `contents: read`; **no commit, no push, and no
+  Vercel API call anywhere** in the file; **`main` untouched**; the docs-only `e438` branch
+  untouched.
+- **Job 1 `preflight-gitleaks`:** branch guard → integrity check asserting the pilot profile
+  carries **exactly the three approved env keys** (preview label, demo identities on, Supabase
+  auth explicitly off; no secret-shaped values) and production exactly one (fail-closed) → a
+  **real Gitleaks scan**: pinned binary v8.21.2, **checksum verified** against the release
+  checksums file, `--redact`, JSON report.
+- **Finding classification (transparent, not hidden):** every finding is emitted REDACTED as an
+  annotation; only findings **outside the documented ledger** fail the job. Recorded result:
+  exactly one finding ever — `apps/mobile/src/pilot-release-profile.test.ts | generic-api-key |
+  line 153` = the verification's own **planted fake-JWT positive control** (non-secret by
+  construction) — classified as a documented non-secret and the scan PASSED (run
+  `48675577736`). Native `[[allowlists]]` with `[extend] useDefault` did not apply in gitleaks
+  8.21.2 (three attempts: runs `48674817169`, `48675110588`, `48675319995`), so classification
+  lives in the workflow; `.gitleaks.toml` documents the evidence.
+- **Job 2 `eas-pilot-build` (owner-gated):** runs only when the repository VARIABLE
+  `EAS_PILOT_ENABLED` equals `true` (set by the agent only after the owner confirms setup) **and**
+  after the owner approves the **reviewer-gated GitHub Actions environment `eas-pilot`** in the
+  browser. `EXPO_TOKEN` is an **environment secret of `eas-pilot`**, injected ONLY into the EAS
+  CLI steps (never job-wide, never printed; presence check only). Steps: branch guard → token
+  presence check → checkout (full history) → eas-cli pinned 28.2.0 → `eas init` on the runner
+  (project ID from repo VARIABLE `EXPO_PROJECT_ID` when set; otherwise the run CREATES the
+  project and prints its non-secret ID — nothing is committed) → `eas build --platform android
+  --profile pilot-android --non-interactive --wait --json` (**fails on any charge/upgrade
+  prompt** → the owner instructed stop) → record fetched by the **EXPLICIT build ID from this
+  run's own submission** (exact-ID equality filter over `eas build:list --json`; never
+  "latest"; eas-cli 28.2.0 has no `build:get`) → if FINISHED: APK downloaded to the ephemeral
+  runner only and SHA-256 computed. **The APK and its download URL are never uploaded as
+  artifacts and never printed** (the repository is public); only the build ID, status,
+  appVersion, versionCode, source commit, and SHA-256 digest are surfaced. **The APK stays in
+  Expo's authenticated build area** for the owner to retrieve in a browser.
+- **Vercel (verified 2026-12-06, untouched):** every push — including these — auto-creates a
+  Vercel **Preview** deployment (`target: null`; each deployment's OIDC claims say
+  `environment: preview`; branch-alias only; **SSO protection** `all_except_custom_domains`;
+  Production Branch `main` untouched; never a Production target). Latest verified for
+  `6fe2b12`: `dpl_2h1EuwgtLn5WS9F7BMkKYGQMZT7C`.
 
-**Dispatchability verdict (verified empirically 2026-12-06): NOT dispatchable without changing
-main.** The default-branch workflow inventory contains only `ci.yml` (`total_count: 1`), and both
-dispatch attempts from the feature branch — `gh workflow run eas-pilot-android.yml --ref
-arena/93c462e8-catercube` and the raw `POST /actions/workflows/…/dispatches` API — returned
-**HTTP 404**: GitHub's dispatch API resolves the workflow file from the default branch only.
-The workflow therefore stays **parked and dispatch-only**; using it would require the file to
-land on `main` (an owner decision, and an `EXPO_TOKEN` secret) — neither is requested. The
-dashboard path below is the owner path and needs no token.
+**Run log (2026-12-06, all on this branch):** `48674120453` integrity step flagged the approved
+flag name via an over-broad regex → exact key-set equality · `48674249485` Gitleaks step failed →
+split for observability · `48674621506` `sha256sum -c` filename mismatch → fixed ·
+`48674817169` scan ran, one planted-control finding; native allowlist attempt 1 failed ·
+`48675110588` / `48675319995` allowlist attempts 2–3 failed · **`48675577736` PASS** — one
+finding classified as the documented planted control; the build job correctly skipped pending
+the owner gate.
 
-### 5b. Expo dashboard path — VERIFIED capable of building the connected feature branch directly (docs re-read 2026-12-06)
+**To trigger the build, the owner needs three browser-only actions (nothing in chat):**
+(1) create the GitHub environment `eas-pilot` with themselves as required reviewer,
+(2) add the environment secret `EXPO_TOKEN` (token created at expo.dev → settings → access
+tokens), (3) approve the deployment gate when the run waits. Details in the session handoff.
+
+### 5b. Expo dashboard path — VERIFIED capable of building the connected feature branch directly; now the FALLBACK (the owner has no terminal, so 5a is primary)
 
 Current Expo docs (`docs.expo.dev/build/building-from-github`, Nov 2026) confirm the dashboard
 **"Build from GitHub"** button on the project's Builds page takes an explicit **Git ref
@@ -205,10 +231,13 @@ nothing in chat; no tokens):
 ## 7. Pending items (honest list)
 
 - **Distribution gate (owner instruction 2026-12-06): the APK stays unshared until ALL of these
-  are complete — (1) the EAS build Finished, (2) the redacted Gitleaks scan run, (3) the APK
-  checksum recorded, (4) the physical-device smoke test done.** Workflow artifacts are visible
-  only to repository collaborators; the build-page link/QR must not be forwarded to testers
-  before the gate clears.
+  are complete — (1) the EAS build Finished — pending the owner environment/secret/approval;
+  (2) the redacted Gitleaks scan run — DONE via CI (run `48675577736`: one finding, the
+  documented planted control, classified; no undocumented findings); (3) the APK checksum
+  recorded — computed in the build run's summary when the build finishes; (4) the
+  physical-device smoke test done — pending.** The APK and its download URL are never placed in
+  GitHub artifacts or logs (public repository); the build-page link/QR must not be forwarded to
+  testers before the gate clears.
 - **APK production itself is pending the owner's EAS build** (dashboard path §5b — the owner's
   account actions; not possible from this sandbox). Everything up to that point is committed and
   verified.
