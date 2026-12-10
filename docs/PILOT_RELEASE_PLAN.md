@@ -120,9 +120,42 @@ created for this pilot and no user identifiers exist in any metrics.
    walk one booking journey offline (airplane mode) — the demo must work fully offline; if anything
    requires the network, stop and report.
 
-**APK record (to be filled by the owner after the EAS build — deliberately blank here, never
+**APK record (to be filled from the EAS build record/artifacts — deliberately blank here, never
 fabricated):** version `0.1.0` · versionCode `<from EAS>` · profile `pilot-android` · source SHA
 `<EAS-reported commit>` · SHA-256 `<sha256sum output>`.
+
+### 5a. Agent-run CI path (prepared 2026-12-06 — awaiting the owner's single authorization)
+
+Per the owner's instruction the workspace was checked directly: `eas whoami` (eas-cli 28.2.0)
+returns **"Not logged in"** — no stored Expo credentials exist anywhere in the sandbox — and
+connection probes show the sandbox cannot reach `api.expo.dev`, `expo.dev`, or
+`eas-build.expo.dev` at all, so the build cannot execute from the sandbox's own network even
+after authorization. The prepared executor is therefore a **dispatch-only GitHub Actions
+workflow** (`.github/workflows/eas-pilot-android.yml`, eas-cli pinned to the verified 28.2.0):
+GitHub-hosted runners can reach Expo, and the agent triggers and monitors runs from the sandbox
+via `gh` — the owner never runs build commands.
+
+The workflow automates exactly the runbook above: fails fast if the authorization is missing →
+`eas init` project linking on the first run (committed back to the branch) → `eas build
+--platform android --profile pilot-android --non-interactive` (waits for the EAS cloud build) →
+fetches the build record (status, appVersion, versionCode, gitCommitHash, buildUrl) → downloads
+the APK and computes its SHA-256 → uploads the record and APK as run artifacts for the release
+identity below. A `status` mode re-polls an in-flight build and fetches the APK when it finishes
+(free-plan queue: 45–90+ minutes; the job allows 180).
+
+**The owner's single account action (both halves happen in Expo's and GitHub's own web
+interfaces — never in chat, never pasted to the agent):**
+
+1. Sign in at `https://expo.dev` (free account if none exists yet) → **Settings → Access
+   Tokens → Create token** and copy it.
+2. Open `https://github.com/ArchEmman/Catercube/settings/secrets/actions` → **New repository
+   secret** → Name `EXPO_TOKEN`, paste the token, save.
+
+After that the agent runs the workflow in `build` mode, monitors the run, and fills the APK
+record below from the artifacts. **Keystore pause point:** EAS generates the Android keystore on
+first build; if the non-interactive flow refuses to generate it, the agent pauses and the owner
+generates it once in the Expo dashboard (project → Configuration → Android credentials →
+Generate new keystore), then the agent re-runs. No credentials ever transit chat.
 
 ## 6. Install / update instructions (testers — mirrored in the tester guide)
 

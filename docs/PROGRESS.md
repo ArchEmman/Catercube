@@ -44,6 +44,8 @@
   verification pending** (no device here; never claimed). `docs/PILOT_RELEASE_PLAN.md` created, plus
   `docs/PILOT_TESTER_GUIDE.md` and `docs/PILOT_FEEDBACK_FORM.md` consistent with the actual build.
 
+- **Follow-up (same day, owner instruction):** checked EAS auth in the workspace: `eas whoami` (eas-cli 28.2.0) → **Not logged in** (no stored Expo credentials; `~/.expo` absent, no `EXPO_TOKEN` env) and `api.expo.dev`/`expo.dev`/`eas-build.expo.dev` are all unreachable from the sandbox — the build cannot execute from its own network even after authorization. Prepared a **dispatch-only GitHub Actions workflow** (`.github/workflows/eas-pilot-android.yml`, eas-cli pinned 28.2.0, `build`/`status` modes, `EXPO_TOKEN` guard, 180-min job) that automates the §5 runbook end-to-end: `eas init` link (committed back to the branch) → non-interactive `pilot-android` build (waits) → build record (appVersion/versionCode/gitCommitHash/buildUrl) → APK download + SHA-256 → run artifacts. **Owner single action:** create an Expo access token at expo.dev settings and save it as the repository secret `EXPO_TOKEN` in GitHub settings — both in their own web interfaces, never in chat. The agent then triggers and monitors via `gh` and fills the plan §5 record; keystore pause if non-interactive generation is refused (owner generates once in the Expo dashboard, agent re-runs). No Vercel deployment involved.
+
 ## Current snapshot — 2026-12-06 (Session 27 — mobile sign-in migrated to Supabase email OTP; MSG91 direction superseded)
 
 - **Owner decision executed (`D-024`):** Preview sign-in now uses **Supabase email OTP**; the

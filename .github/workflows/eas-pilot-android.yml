@@ -1,0 +1,95 @@
+name: EAS pilot Android build
+
+# Dispatch-only. Requires the owner's single authorization first: an Expo access token saved as
+# the repository secret EXPO_TOKEN (created in Expo's own web interface and saved in GitHub's own
+# web interface - never shared in chat). The agent triggers and monitors this workflow from the
+# development sandbox via gh; GitHub-hosted runners can reach the Expo services that the sandbox
+# network cannot. It automates exactly the runbook in docs/PILOT_RELEASE_PLAN.md section 5.
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "build = link (first run) + build + fetch APK; status = poll latest build, fetch APK when finished"
+        required: true
+        default: "build"
+        type: choice
+        options:
+          - build
+          - status
+
+permissions:
+  contents: write
+
+jobs:
+  eas-pilot-android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    env:
+      EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+      EXPO_NO_TELEMETRY: "1"
+      CI: "1"
+    steps:
+      - name: Guard - the owner authorization must exist first
+        if: ${{ env.EXPO_TOKEN == '' }}
+        run: |
+          echo "::error::EXPO_TOKEN is not set. Authorize EAS first: create an access token at https://expo.dev/settings/access-tokens and save it as the repository secret EXPO_TOKEN at https://github.com/ArchEmman/Catercube/settings/secrets/actions. Never share the token in chat."
+          exit 1
+
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Install EAS CLI
+        run: npm install -g eas-cli@28.2.0
+
+      - name: Link the Expo project (eas init, first run only)
+        if: ${{ github.event.inputs.mode == 'build' }}
+        working-directory: apps/mobile
+        run: |
+          if grep -q '"projectId"' app.json; then
+            echo "Already linked (extra.eas.projectId present); skipping eas init."
+          else
+            eas init --non-interactive
+            git config user.name "catercube-ci"
+            git config user.email "actions@users.noreply.github.com"
+            git add app.json
+            git commit -m "chore(eas): link Expo project (eas init) [ci]"
+            git push origin HEAD:"$GITHUB_REF_NAME"
+          fi
+
+      - name: Build the pilot-android APK (waits for the EAS cloud build)
+        if: ${{ github.event.inputs.mode == 'build' }}
+        working-directory: apps/mobile
+        run: eas build --platform android --profile pilot-android --non-interactive
+
+      - name: Collect the build record and the APK (when finished)
+        if: always()
+        working-directory: apps/mobile
+        run: |
+          eas build:list --platform android --limit 5 --non-interactive --json > build.json
+          jq '[.[] | select(.profile == "pilot-android")][0] | {id, status, profile, appVersion, appBuildVersion, gitCommitHash, buildUrl: .artifacts.buildUrl, error: .error}' build.json | tee build-summary.json | tee -a "$GITHUB_STEP_SUMMARY"
+          STATUS=$(jq -r '[.[] | select(.profile == "pilot-android")][0].status' build.json)
+          if [ "$STATUS" = "FINISHED" ]; then
+            URL=$(jq -r '[.[] | select(.profile == "pilot-android")][0].artifacts.buildUrl' build.json)
+            curl -fL -o pilot.apk "$URL"
+            sha256sum pilot.apk | tee pilot.apk.sha256
+            ls -lh pilot.apk
+          else
+            echo "Latest pilot-android build status: $STATUS. Re-run this workflow in 'status' mode later to fetch the APK."
+          fi
+
+      - name: Upload the build record and APK (if present)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: eas-pilot-android
+          if-no-files-found: ignore
+          path: |
+            apps/mobile/build-summary.json
+            apps/mobile/pilot.apk
+            apps/mobile/pilot.apk.sha256
