@@ -150,6 +150,13 @@ Still open: **service coverage matrix and capacity limits (`D-005`)**, city roll
   explicit "may or may not have gone through" state, not a retry loop; and the acknowledgement's
   missing server-side duplicate guard is mitigated by single-flight UI until a server decision
   lands.
+- **Session 28 turned the sandbox app into a distributable pilot artifact — on paper first.** The
+  pilot lives entirely in a build profile: `pilot-android` (EAS internal distribution, APK,
+  demo-only flags, no provider configuration) alongside an explicit fail-closed `production` profile.
+  The durable lesson: a demo-only artifact can be *proven* local-only — with the provider gate off,
+  the runtime has no shell, so the API entry points do not exist; tests assert the SDK factory is
+  never invoked. The sandbox still cannot compile Android binaries, so the release step is an owner
+  runbook with credentials that never touch chat. The Android+iOS MVP goal is unchanged.
 - **Session 27 moved Preview sign-in from SMS to email.** The owner superseded the MSG91 direction
   one session after it was chosen: the mobile flow now does Supabase **email** OTP, with the adapter
   as thin as ever (no code is generated, stored or compared by the app). Two facts now live in code:

@@ -1,5 +1,49 @@
 # CaterCube progress log
 
+## Current snapshot — 2026-12-06 (Session 28 — private Android pilot APK: profile built and verified; APK pending owner EAS build)
+
+- **Classification: private mobile release/build task** (owner decisions: Android-only, private APK,
+  ~10 invited testers, target by the 25th, no store launch, demo/usability only; the full Android+iOS
+  MVP roadmap is unchanged; MSG91/DLT stays superseded). Recorded as `D-025`.
+- **Reconciled & inspected:** branch reset to `8af04ea` (the sandbox-restore quirk again); read the
+  handoff and all skills. **`docs/PILOT_RELEASE_PLAN.md` did not exist** and **the five new skill
+  PDFs are absent** from `docs/product/originals/` — the task's stated fallback controls were applied
+  verbatim (Gitleaks redacted scan, ZAP only on authorised local targets, k6 one-VU first, no Sentry
+  telemetry, no Grafana service).
+- **Build system verified:** current Expo docs (Dec 2026) — EAS internal distribution with
+  `android.buildType: "apk"` produces a signed installable APK; EAS generates the keystore (owner
+  approves in CLI). **`eas.json` created** with a dedicated **`pilot-android`** profile (internal +
+  APK + autoIncrement + pilot flags: demo identities on, Supabase auth explicitly `false`,
+  deployment `preview`, **no Supabase URL/key, no secrets**) and an explicit `production` profile
+  (store bundle, production label, demo refused). `app.json` gained `android.versionCode: 1`.
+- **Scope enforcement (new `pilot-release-profile.test.ts`, 16 tests, registered):** profile
+  isolation (APK-only, secret-free env with positive controls), fail-closed production behaviour
+  (production label/binary refuses demo identities even with the flag leaked), **no provider/demo
+  fallback** (pilot env → `demo_only` with provider `null` and shell `null` — the API entry points do
+  not exist; the SDK client factory is a recording stub with invocation count asserted zero, even
+  with leaked URL/key), and **demo-mode local-only proof** (source guards: demo bookings come from
+  fixtures; `selectPrincipal`/`applyMutation` contain no `fetch`/shell/API call, with positive
+  controls). Demo labels verified unchanged ("Sandbox only · no live sign-in", synthetic identities,
+  "Total Estimate" + configured-rate notice).
+- **Verification ledger (exact results):** audit `0 vulnerabilities`; typecheck 0; **`npm test` →
+  811 passing (90 core + 403 admin + 318 mobile)**; `npm run build` OK; render checks: 14 sign-in
+  states + 6 bookings states; contrast passes on actual tokens (8.92/18.43/6.8); mode-check pins
+  "production build + stale demo flag → `not_configured`".
+- **Gitleaks: NOT run — unavailable (stated plainly):** the binary download redirects to a host
+  outside the allowed network set; no Go toolchain; the npm namesake is not the real tool (not
+  installed). **Compensating redacted manual scan** over 148 tracked/untracked source+config files:
+  5 candidates, all inspected and **disproven** as documented test/dev constants (CI ephemeral
+  secret labelled do-not-use-in-prod; the public local dev secret that deployments refuse; two test
+  placeholders; the scanner's planted control). Reported as file:line:pattern only. The owner should
+  run real `gitleaks detect --redact` before distribution.
+- **ZAP/k6: not applicable** — the APK's demo flow makes zero network calls (no server included;
+  proof in the tests). **Sentry/Grafana: not added.**
+- **Honest status:** the **APK is pending the owner's EAS build** (this sandbox has no JDK/Android
+  SDK; `dl.google.com`/`services.gradle.org` are unreachable; EAS needs the owner's Expo account —
+  exact runbook in `docs/PILOT_RELEASE_PLAN.md` §5, credentials never via chat). **Physical-device
+  verification pending** (no device here; never claimed). `docs/PILOT_RELEASE_PLAN.md` created, plus
+  `docs/PILOT_TESTER_GUIDE.md` and `docs/PILOT_FEEDBACK_FORM.md` consistent with the actual build.
+
 ## Current snapshot — 2026-12-06 (Session 27 — mobile sign-in migrated to Supabase email OTP; MSG91 direction superseded)
 
 - **Owner decision executed (`D-024`):** Preview sign-in now uses **Supabase email OTP**; the

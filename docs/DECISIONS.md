@@ -1004,3 +1004,36 @@ redacted from customer views (`authz.ts`) — it is not a payout instruction.
   app's own throttle copy is honest.
 - **No custom OTP logic:** the adapter still only translates; it never generates, stores or compares
   a code. No real email was sent; nothing deployed; **`D-012` OPEN**; `productionAuthReady` false.
+
+### D-025 — First private Android pilot APK: dedicated EAS internal-distribution profile, demo-only, store-free (2026-12-06, owner decisions)
+
+- **Decision:** The owner set the pilot scope: **Android-only, private APK, ~10 invited testers,
+  target by the 25th; no public store launch now; a limited demo/usability build, not a live service;
+  the full Android+iOS MVP remains the roadmap goal.** MSG91/DLT stays superseded (`D-024`).
+- **Classification:** private mobile release/build task. Build system: **Expo EAS internal
+  distribution** (verified against current docs, Dec 2026): `distribution: "internal"` +
+  `android.buildType: "apk"` → signed installable APK; EAS generates the Android keystore (owner
+  approves in the CLI; credentials live in Expo's service, never in Git or chat). No Play Store step
+  exists anywhere in the profile.
+- **Profile isolation:** a dedicated **`pilot-android`** profile carries the pilot flags — demo
+  identities enabled, **Supabase auth explicitly not enabled**, deployment labelled `preview`, and
+  **no Supabase URL, no publishable key, no secret-shaped value** (pinned by tests that report
+  locations, never values). The `production` profile pins the opposite (store bundle, production
+  label, demo refused). Defaults and Production behaviour unchanged.
+- **Scope enforcement (pinned by 16 new tests):** the pilot env resolves to `demo_only` with **no
+  provider, no shell** — the API entry points do not exist on the runtime; the SDK client factory is
+  never invoked (recording stub, count asserted zero) even with leaked URL/key; the demo UI mutates
+  local synthetic state only (source guards prove no `fetch`/API call in the demo branch). **ZAP and
+  k6 are not applicable** — no server is part of the artifact. **Sentry/Grafana not added** per the
+  small-cohort guidance. **Gitleaks unavailable** in the sandbox (stated plainly, not claimed as a
+  pass); compensating redacted manual scan over 148 files: 5 candidates, all disproven as documented
+  test/dev constants.
+- **Boundaries kept:** no real sign-in, no real bookings, no live server calls, no payments, no
+  admin/vendor-verification surface, no messaging, no cross-device sync, no real personal/event
+  data. Demo labels (synthetic identities, estimates, sandbox notices) preserved and unchanged. The
+  full MVP architecture is untouched — the pilot lives entirely in the build profile.
+- **Honest status:** the **APK itself is pending the owner's EAS build** (account + network; this
+  sandbox has no JDK/Android SDK and the required hosts are unreachable — verified). Physical-device
+  verification is **pending** (no device here; never claimed). App version `0.1.0`, `versionCode: 1`
+  (auto-incrementing), package `com.catercube.pilot`; the owner records the artifact SHA-256 and
+  source commit after the build (placeholders deliberately blank in `PILOT_RELEASE_PLAN.md` §5).

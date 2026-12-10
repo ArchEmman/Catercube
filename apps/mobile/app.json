@@ -20,7 +20,8 @@
         "foregroundImage": "./assets/brand/catercube-icon.png",
         "backgroundColor": "#0d0d0b"
       },
-      "package": "com.catercube.pilot"
+      "package": "com.catercube.pilot",
+      "versionCode": 1
     },
     "extra": {
       "pilotCountry": "IN",
