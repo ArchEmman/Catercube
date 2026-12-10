@@ -1,28 +1,13 @@
-# Gitleaks configuration for the CaterCube repository (extends the default rule set).
-# Policy (docs/skills/security-and-privacy.md): secrets scans checked, false positives
-# DOCUMENTED, not hidden. Each allowlist entry below targets one exact literal that was
-# found, inspected, and disproven as a non-secret during the S28 compensating scan and is
-# recorded in docs/PILOT_RELEASE_PLAN.md (verification ledger). Only those exact literals
-# are allowed - any OTHER finding in the same files still fails the scan.
+# Gitleaks configuration (pinned binary v8.21.2, run with --redact in CI).
+#
+# Allowlisting is deliberately NOT done in this file: gitleaks 8.21.2 did not apply custom
+# [[allowlists]] alongside [extend] useDefault (verified empirically across three runs -
+# 48674817169, 48675110588, 48675319995 - with secret-level regexes, line-level matches, and
+# unanchored path regexes; the single planted-control finding persisted in all three).
+# The documented classification of the ONE expected finding lives instead in
+# .github/workflows/eas-pilot-android.yml ("Run Gitleaks and classify..." step), where every
+# finding is emitted REDACTED as an annotation and only findings OUTSIDE the documented
+# ledger fail the job - false positives documented, not hidden (security skill policy).
 
 [extend]
 useDefault = true
-
-[[allowlists]]
-description = "CI-only ephemeral session secret, explicitly labelled do-not-use-in-prod (.github/workflows/ci.yml)"
-paths = ['''\.github/workflows/ci\.ya?ml''']
-matches = ['''ci-ephemeral-test-secret-do-not-use-in-prod-32b''']
-
-[[allowlists]]
-description = "Public dev default constant, refused on deployments (apps/admin/src/lib/session.ts DEFAULT_DEV_SECRET)"
-paths = ['''apps/admin/src/lib/session\.ts''']
-matches = ['''catercube-local-sandbox-dev-secret-not-for-prod-32b''']
-
-[[allowlists]]
-description = "Test placeholder, non-secret by contract (mobile API/booking tests)"
-paths = ['''apps/mobile/src/(api-client|booking-actions-mobile)\.test\.ts''']
-matches = ['''refresh-token-SECRET-do-not-send''']
-
-[[allowlists]]
-description = "The pilot profile verification's own planted positive control (pilot-release-profile.test.ts) - the ONLY finding gitleaks reports there is the fake control itself; the file is allowlisted by path alone for determinism"
-paths = ['''apps/mobile/src/pilot-release-profile\.test\.ts''']
