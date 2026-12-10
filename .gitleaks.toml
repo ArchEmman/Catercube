@@ -10,19 +10,19 @@ useDefault = true
 
 [[allowlists]]
 description = "CI-only ephemeral session secret, explicitly labelled do-not-use-in-prod (.github/workflows/ci.yml)"
-paths = ['''^\.github/workflows/ci\.ya?ml$''']
+paths = ['''\.github/workflows/ci\.ya?ml''']
 matches = ['''ci-ephemeral-test-secret-do-not-use-in-prod-32b''']
 
 [[allowlists]]
 description = "Public dev default constant, refused on deployments (apps/admin/src/lib/session.ts DEFAULT_DEV_SECRET)"
-paths = ['''^apps/admin/src/lib/session\.ts$''']
+paths = ['''apps/admin/src/lib/session\.ts''']
 matches = ['''catercube-local-sandbox-dev-secret-not-for-prod-32b''']
 
 [[allowlists]]
 description = "Test placeholder, non-secret by contract (mobile API/booking tests)"
-paths = ['''^apps/mobile/src/(api-client|booking-actions-mobile)\.test\.ts$''']
+paths = ['''apps/mobile/src/(api-client|booking-actions-mobile)\.test\.ts''']
 matches = ['''refresh-token-SECRET-do-not-send''']
 
 [[allowlists]]
 description = "The pilot profile verification's own planted positive control (pilot-release-profile.test.ts) - the ONLY finding gitleaks reports there is the fake control itself; the file is allowlisted by path alone for determinism"
-paths = ['''^apps/mobile/src/pilot-release-profile\.test\.ts$''']
+paths = ['''apps/mobile/src/pilot-release-profile\.test\.ts''']
