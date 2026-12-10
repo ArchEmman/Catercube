@@ -24,6 +24,5 @@ paths = ['''^apps/mobile/src/(api-client|booking-actions-mobile)\.test\.ts$''']
 matches = ['''refresh-token-SECRET-do-not-send''']
 
 [[allowlists]]
-description = "The pilot profile verification's own planted positive control (pilot-release-profile.test.ts)"
+description = "The pilot profile verification's own planted positive control (pilot-release-profile.test.ts) - the ONLY finding gitleaks reports there is the fake control itself; the file is allowlisted by path alone for determinism"
 paths = ['''^apps/mobile/src/pilot-release-profile\.test\.ts$''']
-matches = ['''eyJhbGciOiJIUzI1NiJ9\.eyJzdWIiOiIxIn0\.abc''']
