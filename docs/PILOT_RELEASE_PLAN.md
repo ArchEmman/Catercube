@@ -124,38 +124,73 @@ created for this pilot and no user identifiers exist in any metrics.
 fabricated):** version `0.1.0` · versionCode `<from EAS>` · profile `pilot-android` · source SHA
 `<EAS-reported commit>` · SHA-256 `<sha256sum output>`.
 
-### 5a. Agent-run CI path (prepared 2026-12-06 — awaiting the owner's single authorization)
+### 5a. Agent-run CI path — audited, REPLACED, and PARKED (2026-12-06 owner instruction; no EXPO_TOKEN requested)
 
 Per the owner's instruction the workspace was checked directly: `eas whoami` (eas-cli 28.2.0)
 returns **"Not logged in"** — no stored Expo credentials exist anywhere in the sandbox — and
 connection probes show the sandbox cannot reach `api.expo.dev`, `expo.dev`, or
-`eas-build.expo.dev` at all, so the build cannot execute from the sandbox's own network even
-after authorization. The prepared executor is therefore a **dispatch-only GitHub Actions
-workflow** (`.github/workflows/eas-pilot-android.yml`, eas-cli pinned to the verified 28.2.0):
-GitHub-hosted runners can reach Expo, and the agent triggers and monitors runs from the sandbox
-via `gh` — the owner never runs build commands.
+`eas-build.expo.dev` at all. The owner then directed: **do not ask for an `EXPO_TOKEN` yet**;
+audit and replace the workflow before any use; remove automatic commits/pushes; scope any token
+to only the required CLI steps; restrict execution to the approved branch; fetch artifacts by an
+explicit build ID. All four audit fixes are applied in the replaced
+`.github/workflows/eas-pilot-android.yml` (commit `a07e1db`):
 
-The workflow automates exactly the runbook above: fails fast if the authorization is missing →
-`eas init` project linking on the first run (committed back to the branch) → `eas build
---platform android --profile pilot-android --non-interactive` (waits for the EAS cloud build) →
-fetches the build record (status, appVersion, versionCode, gitCommitHash, buildUrl) → downloads
-the APK and computes its SHA-256 → uploads the record and APK as run artifacts for the release
-identity below. A `status` mode re-polls an in-flight build and fetches the APK when it finishes
-(free-plan queue: 45–90+ minutes; the job allows 180).
+1. **No automatic branch commits/pushes** — the `eas init` commit-back step is removed entirely;
+   `eas init` runs on the ephemeral runner only, and the project ID is carried in the repository
+   **variable** `EXPO_PROJECT_ID` (non-secret) instead of being committed.
+2. **Token scoping** — if authorization ever happens, `EXPO_TOKEN` is injected **only** into the
+   EAS CLI steps that need it (never job-wide, never printed; a presence-check step reports only
+   present/absent). Honest note: Expo access tokens are account-wide — this is injection
+   discipline, not a reduced-permission token.
+3. **Branch restriction** — a guard step refuses any ref other than `arena/93c462e8-catercube`;
+   a `concurrency` group serialises runs; permissions reduced to `contents: read`.
+4. **Explicit build IDs only** — the build ID comes from THIS run's own `eas build --json`
+   submission (or the `build_id` dispatch input in status mode, which is required there);
+   records/artifacts are fetched via an **exact-ID equality filter** over `eas build:list
+   --json` (eas-cli 28.2.0 has no `build:get` command) — never "latest".
 
-**The owner's single account action (both halves happen in Expo's and GitHub's own web
-interfaces — never in chat, never pasted to the agent):**
+**Dispatchability verdict (verified empirically 2026-12-06): NOT dispatchable without changing
+main.** The default-branch workflow inventory contains only `ci.yml` (`total_count: 1`), and both
+dispatch attempts from the feature branch — `gh workflow run eas-pilot-android.yml --ref
+arena/93c462e8-catercube` and the raw `POST /actions/workflows/…/dispatches` API — returned
+**HTTP 404**: GitHub's dispatch API resolves the workflow file from the default branch only.
+The workflow therefore stays **parked and dispatch-only**; using it would require the file to
+land on `main` (an owner decision, and an `EXPO_TOKEN` secret) — neither is requested. The
+dashboard path below is the owner path and needs no token.
 
-1. Sign in at `https://expo.dev` (free account if none exists yet) → **Settings → Access
-   Tokens → Create token** and copy it.
-2. Open `https://github.com/ArchEmman/Catercube/settings/secrets/actions` → **New repository
-   secret** → Name `EXPO_TOKEN`, paste the token, save.
+### 5b. Expo dashboard path — VERIFIED capable of building the connected feature branch directly (docs re-read 2026-12-06)
 
-After that the agent runs the workflow in `build` mode, monitors the run, and fills the APK
-record below from the artifacts. **Keystore pause point:** EAS generates the Android keystore on
-first build; if the non-interactive flow refuses to generate it, the agent pauses and the owner
-generates it once in the Expo dashboard (project → Configuration → Android credentials →
-Generate new keystore), then the agent re-runs. No credentials ever transit chat.
+Current Expo docs (`docs.expo.dev/build/building-from-github`, Nov 2026) confirm the dashboard
+**"Build from GitHub"** button on the project's Builds page takes an explicit **Git ref
+(branch/commit/tag), platform, build profile, and per-build base directory** — so the connected
+feature branch can be built directly, and **the button does not use an `EXPO_TOKEN` at all**.
+Verified prerequisites and the resulting owner steps (everything in the owner's own interfaces;
+nothing in chat; no tokens):
+
+1. `npm install -g eas-cli` on the owner's machine; `eas login` (credentials stay on their
+   machine). Check out `arena/93c462e8-catercube`; from `apps/mobile/`: `eas init` then
+   `eas build --platform android --profile pilot-android`, approving **"Generate a new Android
+   Keystore?" with Yes**. This single run satisfies the documented prerequisite of **one
+   successful build from a computer per platform** before GitHub builds are offered, and it
+   resolves the keystore pause point entirely outside the agent. If the CLI ever shows a price,
+   credits, or an upgrade prompt, stop and report here (free plan).
+2. Reply in chat with the **project ID** printed by `eas init` — a non-secret UUID, safe to
+   share; it is recorded in the APK record below (and would become the repo variable if the CI
+   path is ever adopted).
+3. On expo.dev: Account settings → Connections → GitHub → install & authorize the **Expo GitHub
+   App** for `ArchEmman/Catercube` (needs Owner/Admin on the Expo account; the OAuth/app
+   consents are the owner's), then project settings → GitHub → **connect the repository** with
+   base directory `apps/mobile` (monorepo — settable globally and per build).
+4. Any build (including the bootstrap one's repeats or updated APKs): dashboard Builds page →
+   **Build from GitHub** → Git ref `arena/93c462e8-catercube`, Platform **Android**, Profile
+   **pilot-android**, Base directory `apps/mobile` → **Build**.
+5. `versionCode` note: the profile uses `autoIncrement: versionCode` with
+   `cli.appVersionSource: "local"`; GitHub-initiated builds cannot write the bump back to the
+   repo, so **before each additional build**, bump `android.versionCode` in
+   `apps/mobile/app.json` on the branch (agent task on request; first build needs nothing).
+6. `eas.json` prerequisite applied: profiles used with GitHub must specify the builder `image`
+   — `android.image: "latest"` added to `pilot-android` only (production profile untouched;
+   suite re-run green).
 
 ## 6. Install / update instructions (testers — mirrored in the tester guide)
 
@@ -169,8 +204,14 @@ Generate new keystore), then the agent re-runs. No credentials ever transit chat
 
 ## 7. Pending items (honest list)
 
-- **APK production itself is pending the owner's EAS build** (account + network — not possible from
-  this sandbox; documented above). Everything up to that point is committed and verified.
+- **Distribution gate (owner instruction 2026-12-06): the APK stays unshared until ALL of these
+  are complete — (1) the EAS build Finished, (2) the redacted Gitleaks scan run, (3) the APK
+  checksum recorded, (4) the physical-device smoke test done.** Workflow artifacts are visible
+  only to repository collaborators; the build-page link/QR must not be forwarded to testers
+  before the gate clears.
+- **APK production itself is pending the owner's EAS build** (dashboard path §5b — the owner's
+  account actions; not possible from this sandbox). Everything up to that point is committed and
+  verified.
 - **Physical-device verification is pending** — no Android device exists in this sandbox; the task
   requirement is recorded and must be executed by the owner/testers. Never claimed as done.
 - **Store submission:** none, by decision. iOS: out of scope for this pilot.

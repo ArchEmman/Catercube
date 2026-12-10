@@ -45,6 +45,25 @@
   `docs/PILOT_TESTER_GUIDE.md` and `docs/PILOT_FEEDBACK_FORM.md` consistent with the actual build.
 
 - **Follow-up (same day, owner instruction):** checked EAS auth in the workspace: `eas whoami` (eas-cli 28.2.0) → **Not logged in** (no stored Expo credentials; `~/.expo` absent, no `EXPO_TOKEN` env) and `api.expo.dev`/`expo.dev`/`eas-build.expo.dev` are all unreachable from the sandbox — the build cannot execute from its own network even after authorization. Prepared a **dispatch-only GitHub Actions workflow** (`.github/workflows/eas-pilot-android.yml`, eas-cli pinned 28.2.0, `build`/`status` modes, `EXPO_TOKEN` guard, 180-min job) that automates the §5 runbook end-to-end: `eas init` link (committed back to the branch) → non-interactive `pilot-android` build (waits) → build record (appVersion/versionCode/gitCommitHash/buildUrl) → APK download + SHA-256 → run artifacts. **Owner single action:** create an Expo access token at expo.dev settings and save it as the repository secret `EXPO_TOKEN` in GitHub settings — both in their own web interfaces, never in chat. The agent then triggers and monitors via `gh` and fills the plan §5 record; keystore pause if non-interactive generation is refused (owner generates once in the Expo dashboard, agent re-runs). No Vercel deployment involved.
+- **Follow-up 2 (owner audit instruction — `EXPO_TOKEN` request WITHDRAWN):** the EAS workflow
+  was audited and **replaced** before any use: automatic branch commits/pushes removed (project
+  ID now a repo **variable**, not a commit), token scoping narrowed to exactly the EAS CLI steps
+  (with the honest note that Expo tokens are account-wide), execution restricted to the approved
+  branch by a guard + concurrency group, permissions `contents: read`, and artifacts fetched by
+  an **explicit EAS build ID** (exact-ID equality filter over `eas build:list`; eas-cli 28.2.0
+  has no `build:get`; status mode requires the `build_id` input). **Dispatchability verified
+  empirically: NOT dispatchable without changing main** — `gh workflow run` and the raw dispatch
+  API both return HTTP 404 for a workflow file that exists only on the feature branch; the
+  default-branch inventory is `ci.yml` only. The workflow stays parked; **no authorization is
+  requested**. Verified instead that the **Expo dashboard builds the connected feature branch
+  directly** ("Build from GitHub": Git ref/platform/profile/per-build base directory; the button
+  uses **no token**) — owner steps recorded as plan §5b (one bootstrap CLI build from the owner's
+  machine — the documented prerequisite, also creating the keystore — then GitHub-app
+  authorization + repo connect with base dir `apps/mobile`). `eas.json` pilot-android profile
+  gained `android.image: "latest"` (GitHub-build prerequisite; production untouched; suite
+  re-run green, 811). **Distribution gate recorded (plan §7): APK unshared until build +
+  redacted Gitleaks scan + checksum + physical-device smoke test complete.** No Vercel
+  deployment triggered (project paused; verified via the Vercel connection after the pushes).
 
 ## Current snapshot — 2026-12-06 (Session 27 — mobile sign-in migrated to Supabase email OTP; MSG91 direction superseded)
 
