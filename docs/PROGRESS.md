@@ -13,7 +13,7 @@
 - **Build system verified:** current Expo docs (Dec 2026) — EAS internal distribution with
   `android.buildType: "apk"` produces a signed installable APK; EAS generates the keystore (owner
   approves in CLI). **`eas.json` created** with a dedicated **`pilot-android`** profile (internal +
-  APK + autoIncrement + pilot flags: demo identities on, Supabase auth explicitly `false`,
+  APK + `autoIncrement: false` (eas-cli 28.2.0 schema requires a boolean; the `"versionCode"` string failed validation in run `48688288641` — versionCode is bumped manually per build) + pilot flags: demo identities on, Supabase auth explicitly `false`,
   deployment `preview`, **no Supabase URL/key, no secrets**) and an explicit `production` profile
   (store bundle, production label, demo refused). `app.json` gained `android.versionCode: 1`.
 - **Scope enforcement (new `pilot-release-profile.test.ts`, 16 tests, registered):** profile

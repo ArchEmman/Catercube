@@ -29,7 +29,8 @@ Store step exists in this profile.**
 | Profile name | `pilot-android` | Dedicated to this pilot; isolated from all other profiles |
 | `distribution` | `internal` | Private APK distribution to invited testers; never a store artifact |
 | `android.buildType` | `apk` | Installable on a device without Play |
-| `autoIncrement` | `versionCode` | Update installs over the previous pilot build (`app.json` starts at `versionCode: 1`) |
+| `autoIncrement` | `false` | eas-cli 28.2.0 requires a boolean (the `"versionCode"` string failed schema validation in run `48688288641`); with `appVersionSource: "local"` the build number is managed by bumping `android.versionCode` in `app.json` on the branch before each additional build — the fix is validated against the CLI's own `BuildProfileSchema` offline |
+
 | `EXPO_PUBLIC_DEPLOYMENT` | `preview` | Labels the build a sandbox so the demo gate may open |
 | `EXPO_PUBLIC_DEMO_IDENTITIES_ENABLED` | `true` | The only sign-in surface: the synthetic demo chooser |
 | `EXPO_PUBLIC_SUPABASE_AUTH_ENABLED` | `false` | Supabase auth explicitly off — real sign-in unreachable |
@@ -210,7 +211,7 @@ nothing in chat; no tokens):
 4. Any build (including the bootstrap one's repeats or updated APKs): dashboard Builds page →
    **Build from GitHub** → Git ref `arena/93c462e8-catercube`, Platform **Android**, Profile
    **pilot-android**, Base directory `apps/mobile` → **Build**.
-5. `versionCode` note: the profile uses `autoIncrement: versionCode` with
+5. `versionCode` note: `autoIncrement` is `false` (boolean per the eas-cli 28.2.0 schema; the `"versionCode"` string was rejected in run `48688288641`) with
    `cli.appVersionSource: "local"`; GitHub-initiated builds cannot write the bump back to the
    repo, so **before each additional build**, bump `android.versionCode` in
    `apps/mobile/app.json` on the branch (agent task on request; first build needs nothing).

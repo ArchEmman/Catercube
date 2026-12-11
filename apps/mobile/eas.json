@@ -17,7 +17,7 @@
         "buildType": "apk",
         "image": "latest"
       },
-      "autoIncrement": "versionCode",
+      "autoIncrement": false,
       "env": {
         "EXPO_PUBLIC_DEPLOYMENT": "preview",
         "EXPO_PUBLIC_DEMO_IDENTITIES_ENABLED": "true",

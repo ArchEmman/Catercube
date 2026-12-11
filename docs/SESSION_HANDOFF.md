@@ -56,7 +56,8 @@ render evidence re-rendered. MSG91/SMS superseded; findings kept for a revert.
 **S28 (`D-025`):** the private Android pilot profile —
 - **`apps/mobile/eas.json` (NEW):** `pilot-android` = `distribution: internal` +
   `android.buildType: apk` (installable signed APK, never a store artifact) + `autoIncrement:
-  versionCode` + env `EXPO_PUBLIC_DEPLOYMENT=preview`, `EXPO_PUBLIC_DEMO_IDENTITIES_ENABLED=true`,
+  false` (boolean — eas-cli 28.2.0 schema; the `"versionCode"` string was rejected in run
+  `48688288641`; versionCode is bumped manually in `app.json` per build) + env `EXPO_PUBLIC_DEPLOYMENT=preview`, `EXPO_PUBLIC_DEMO_IDENTITIES_ENABLED=true`,
   `EXPO_PUBLIC_SUPABASE_AUTH_ENABLED=false` — **no Supabase URL/key or secret-shaped value**;
   `production` = store bundle + production label + no demo flag (fail-closed default pinned).
 - **`app.json`:** `android.versionCode: 1` (package `com.catercube.pilot`). No other default changed.
