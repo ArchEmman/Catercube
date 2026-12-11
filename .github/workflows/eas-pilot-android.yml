@@ -196,40 +196,60 @@ jobs:
         env:
           EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
           EXPO_PROJECT_ID: ${{ vars.EXPO_PROJECT_ID }}
+          EXPO_ACCOUNT: ${{ vars.EXPO_ACCOUNT }}
         working-directory: apps/mobile
         run: |
           set -e
-          if [ -n "$EXPO_PROJECT_ID" ]; then
-            eas init --id "$EXPO_PROJECT_ID" --non-interactive
-          else
-            # Bare "eas init --non-interactive" fails: the account cannot be selected without a
-            # prompt (verified in run 48678573127). The documented non-interactive form is
-            # "eas init --account <name> --non-interactive". The account name is discovered from
-            # the token itself via "eas whoami" (plain output = the username, a public value,
-            # never a credential). Verified locally against eas-cli 28.2.0: with no token,
-            # "eas whoami" prints "Not logged in" and exits 1; the --json form prints
-            # {"status": "signed-out"} - which is why the earlier .username lookup came up empty.
+          INIT_CODE=1
+          try_init () {  # $1 = account name; sets INIT_CODE, appends app.json projectId on success
             set +e
-            WHO=$(eas whoami 2>/tmp/whoami.err)
-            WCODE=$?
-            set -e
-            sed -n '1,10p' /tmp/whoami.err | while IFS= read -r l; do echo "::notice::WHOAMI:: $l"; done
-            if [ "$WCODE" -ne 0 ] || [ -z "$WHO" ] || [ "$WHO" = "Not logged in" ]; then
-              echo "::error::EXPO_TOKEN did not authenticate (eas whoami exit $WCODE, output: $WHO). The token may be invalid, revoked, or scoped to accounts that do not include this project. Regenerate it at expo.dev (Settings -> Access tokens) and update the eas-pilot environment secret in GitHub, then re-approve."
-              exit 1
-            fi
-            USERNAME="$WHO"
-            echo "Expo account resolved from the token (public username, non-secret): $USERNAME"
-            set +e
-            eas init --account "$USERNAME" --force --non-interactive --json > /tmp/eas-init.json 2> /tmp/eas-init.err
-            CODE=$?
+            eas init --account "$1" --force --non-interactive --json > /tmp/eas-init.json 2> /tmp/eas-init.err
+            INIT_CODE=$?
             set -e
             sed -n '1,15p' /tmp/eas-init.err | while IFS= read -r l; do echo "::error::EAS_INIT:: $l"; done
-            if [ "$CODE" -ne 0 ]; then
-              echo "::error::eas init failed (exit $CODE). If this is an account/organization mismatch, create the project in the Expo dashboard and share its non-secret project ID (Project settings -> ID); the workflow links via --id."
+            if [ "$INIT_CODE" -eq 0 ]; then
+              cat /tmp/eas-init.json
+            fi
+          }
+          if [ -n "$EXPO_PROJECT_ID" ]; then
+            eas init --id "$EXPO_PROJECT_ID" --non-interactive
+            INIT_CODE=0
+          else
+            # Account selection, in order of authority (verified against eas-cli 28.2.0 in runs
+            # 48678573127/48687212927/48689414593):
+            #   1. EXPO_ACCOUNT environment VARIABLE (owner-controlled, non-secret);
+            #   2. the token's own identity via plain "eas whoami" (the bare username);
+            #   3. on Expo's "You do not have access to ... Accounts you have permissions to
+            #      create projects in: X" error, RETRY with X parsed from EAS's own output -
+            #      robot-token identities (e.g. "CaterCube (robot)") cannot own projects even
+            #      when the same token holds Admin on the real account.
+            set +e
+            WHO=$(eas whoami 2>/dev/null)
+            WCODE=$?
+            set -e
+            if [ "$WCODE" -ne 0 ] || [ -z "$WHO" ] || [ "$WHO" = "Not logged in" ]; then
+              echo "::error::EXPO_TOKEN did not authenticate (eas whoami exit $WCODE, output: $WHO). Regenerate it at expo.dev (Settings -> Access tokens) and update the eas-pilot environment secret, then re-run."
               exit 1
             fi
-            cat /tmp/eas-init.json
+            echo "Token identity (whoami, public): $WHO"
+            if [ -n "$EXPO_ACCOUNT" ]; then
+              echo "Using the EXPO_ACCOUNT variable (owner-controlled): $EXPO_ACCOUNT"
+              try_init "$EXPO_ACCOUNT"
+            else
+              echo "Attempting with the token identity first..."
+              try_init "$WHO"
+              if [ "$INIT_CODE" -ne 0 ]; then
+                PERMITTED=$(sed -n 's/.*create projects in: //p' /tmp/eas-init.err | head -1 | cut -d',' -f1 | xargs)
+                if [ -n "$PERMITTED" ]; then
+                  echo "Retrying with the account EAS reports as permitted for project creation: $PERMITTED"
+                  try_init "$PERMITTED"
+                fi
+              fi
+            fi
+            if [ "$INIT_CODE" -ne 0 ]; then
+              echo "::error::All eas init attempts failed. Fixes (either works): add an environment VARIABLE EXPO_ACCOUNT=<your Expo account name> or EXPO_PROJECT_ID=<project id> to the eas-pilot environment in GitHub (Settings -> Environments -> eas-pilot -> Add variable), then re-run failed jobs."
+              exit 1
+            fi
           fi
           node -e "const p=require('./app.json').expo; const id=((p.extra||{}).eas||{}).projectId; if (!id) { console.error('eas init did not record a project ID in app.json'); process.exit(1); } console.log('Linked EAS project ID (non-secret identifier):', id);"
 
