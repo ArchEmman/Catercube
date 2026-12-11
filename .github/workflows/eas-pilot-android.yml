@@ -205,14 +205,20 @@ jobs:
             # Bare "eas init --non-interactive" fails: the account cannot be selected without a
             # prompt (verified in run 48678573127). The documented non-interactive form is
             # "eas init --account <name> --non-interactive". The account name is discovered from
-            # the token itself via "eas whoami" (a public username, never a credential), and
-            # --force lets EAS create-or-link without further prompts (also covers an existing
-            # same-slug project, e.g. one created earlier in the dashboard).
-            USERNAME=$(eas whoami --json | jq -r '.username // empty')
-            if [ -z "$USERNAME" ]; then
-              echo "::error::Could not resolve the Expo account from EXPO_TOKEN (eas whoami)."
+            # the token itself via "eas whoami" (plain output = the username, a public value,
+            # never a credential). Verified locally against eas-cli 28.2.0: with no token,
+            # "eas whoami" prints "Not logged in" and exits 1; the --json form prints
+            # {"status": "signed-out"} - which is why the earlier .username lookup came up empty.
+            set +e
+            WHO=$(eas whoami 2>/tmp/whoami.err)
+            WCODE=$?
+            set -e
+            sed -n '1,10p' /tmp/whoami.err | while IFS= read -r l; do echo "::notice::WHOAMI:: $l"; done
+            if [ "$WCODE" -ne 0 ] || [ -z "$WHO" ] || [ "$WHO" = "Not logged in" ]; then
+              echo "::error::EXPO_TOKEN did not authenticate (eas whoami exit $WCODE, output: $WHO). The token may be invalid, revoked, or scoped to accounts that do not include this project. Regenerate it at expo.dev (Settings -> Access tokens) and update the eas-pilot environment secret in GitHub, then re-approve."
               exit 1
             fi
+            USERNAME="$WHO"
             echo "Expo account resolved from the token (public username, non-secret): $USERNAME"
             set +e
             eas init --account "$USERNAME" --force --non-interactive --json > /tmp/eas-init.json 2> /tmp/eas-init.err
@@ -233,7 +239,15 @@ jobs:
         working-directory: apps/mobile
         run: |
           set -o pipefail
-          eas build --platform android --profile pilot-android --non-interactive --wait --json | tee /tmp/build-submission.json
+          set +e
+          eas build --platform android --profile pilot-android --non-interactive --wait --json > /tmp/build-submission.json 2> /tmp/build.err
+          CODE=$?
+          set -e
+          if [ "$CODE" -ne 0 ]; then
+            sed -n '1,25p' /tmp/build.err | while IFS= read -r l; do echo "::error::EAS_BUILD:: $l"; done
+            echo "::error::eas build failed (exit $CODE). A charge/upgrade prompt or an account/plan error fails the run by design (owner instruction: stop and report)."
+            exit 1
+          fi
           node -e "
             const raw = require('fs').readFileSync('/tmp/build-submission.json','utf8').trim();
             const j = JSON.parse(raw);
