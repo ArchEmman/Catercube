@@ -153,7 +153,11 @@ jobs:
   eas-pilot-build:
     name: pilot-android APK via EAS (owner-gated environment)
     needs: preflight-gitleaks
-    if: ${{ vars.EAS_PILOT_ENABLED == 'true' }}
+    # The EAS_PILOT_ENABLED repository-variable gate was removed once the owner confirmed the
+    # environment/secret setup (2026-12-06 "Done"): the reviewer-gated 'eas-pilot' environment is
+    # now the sole gate - required-reviewer approval AND the EXPO_TOKEN environment secret. The
+    # guard below still fails cleanly (presence check only) if the secret were missing. The
+    # variable was also unmanageable from the agent's token (403 verified).
     runs-on: ubuntu-latest
     timeout-minutes: 180
     environment: eas-pilot
