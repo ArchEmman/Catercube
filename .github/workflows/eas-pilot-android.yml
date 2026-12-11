@@ -198,13 +198,34 @@ jobs:
           EXPO_PROJECT_ID: ${{ vars.EXPO_PROJECT_ID }}
         working-directory: apps/mobile
         run: |
+          set -e
           if [ -n "$EXPO_PROJECT_ID" ]; then
             eas init --id "$EXPO_PROJECT_ID" --non-interactive
           else
-            echo "::notice::Repository variable EXPO_PROJECT_ID is not set - this run CREATES the EAS project. Record the ID printed below (a non-secret identifier)."
-            eas init --non-interactive
+            # Bare "eas init --non-interactive" fails: the account cannot be selected without a
+            # prompt (verified in run 48678573127). The documented non-interactive form is
+            # "eas init --account <name> --non-interactive". The account name is discovered from
+            # the token itself via "eas whoami" (a public username, never a credential), and
+            # --force lets EAS create-or-link without further prompts (also covers an existing
+            # same-slug project, e.g. one created earlier in the dashboard).
+            USERNAME=$(eas whoami --json | jq -r '.username // empty')
+            if [ -z "$USERNAME" ]; then
+              echo "::error::Could not resolve the Expo account from EXPO_TOKEN (eas whoami)."
+              exit 1
+            fi
+            echo "Expo account resolved from the token (public username, non-secret): $USERNAME"
+            set +e
+            eas init --account "$USERNAME" --force --non-interactive --json > /tmp/eas-init.json 2> /tmp/eas-init.err
+            CODE=$?
+            set -e
+            sed -n '1,15p' /tmp/eas-init.err | while IFS= read -r l; do echo "::error::EAS_INIT:: $l"; done
+            if [ "$CODE" -ne 0 ]; then
+              echo "::error::eas init failed (exit $CODE). If this is an account/organization mismatch, create the project in the Expo dashboard and share its non-secret project ID (Project settings -> ID); the workflow links via --id."
+              exit 1
+            fi
+            cat /tmp/eas-init.json
           fi
-          node -e "const p=require('./app.json').expo; const id=((p.extra||{}).eas||{}).projectId; console.log('Linked EAS project ID:', id || '(not written)');"
+          node -e "const p=require('./app.json').expo; const id=((p.extra||{}).eas||{}).projectId; if (!id) { console.error('eas init did not record a project ID in app.json'); process.exit(1); } console.log('Linked EAS project ID (non-secret identifier):', id);"
 
       - name: Build the pilot-android APK (waits for the EAS cloud build; fails on any charge/upgrade prompt)
         env:
