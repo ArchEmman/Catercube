@@ -1,0 +1,692 @@
+import React from 'react';
+import { StyleSheet, Text, TextInput, View, Pressable } from 'react-native';
+import { formatInrFromPaise, type SafetyFlag, type VendorCatalogRecord } from '@catercube/core';
+import {
+  BOOKING_TERMS_TEXT,
+  DIETARY_PREFERENCE_OPTIONS,
+  KNOWN_ALLERGEN_LABELS,
+  builderQuote,
+  builderSafetyReview,
+  builderReady,
+  eventDateIsoFromDraft,
+  type EventBuilderDraft
+} from './event-builder';
+import { eventTimelineModel } from './event-builder';
+import { formatEventDate } from './first-journey';
+import { tokens } from './tokens';
+
+/**
+ * S29 event-builder screens (see `docs/SKILL_LEDGER_S29_EVENT_BUILDER.md`).
+ *
+ * Presentational only: draft in, JSX + callbacks out. Every control works or explains why it is
+ * unavailable; status/feedback copy states the simulated truth ("requested, not confirmed").
+ * All colours are existing tokens; touch targets ≥ `tokens.touchTargetMin`.
+ */
+
+function Chip({
+  label,
+  selected,
+  onPress,
+  selectedStyle
+}: {
+  label: string;
+  selected: boolean;
+  onPress: () => void;
+  selectedStyle?: object;
+}): React.JSX.Element {
+  return (
+    <Pressable
+      accessibilityRole="checkbox"
+      accessibilityState={{ checked: selected }}
+      accessibilityLabel={label}
+      onPress={onPress}
+      style={({ pressed }) => [
+        builderStyles.chip,
+        selected ? [builderStyles.chipSelected, selectedStyle] : null,
+        pressed && builderStyles.chipPressed
+      ]}
+    >
+      <Text style={[builderStyles.chipText, selected ? builderStyles.chipTextSelected : null]}>
+        {selected ? '✓ ' : ''}
+        {label}
+      </Text>
+    </Pressable>
+  );
+}
+
+function FieldError({ message }: { message: string | undefined }): React.JSX.Element | null {
+  if (!message) return null;
+  return <Text style={builderStyles.fieldError}>{message}</Text>;
+}
+
+export function PlanEventCard({
+  draft,
+  vendors,
+  onDraft,
+  onSubmit,
+  submitting,
+  error,
+  fieldErrors
+}: {
+  draft: EventBuilderDraft;
+  vendors: readonly VendorCatalogRecord[];
+  onDraft: (patch: Partial<EventBuilderDraft>) => void;
+  onSubmit: () => void;
+  submitting: boolean;
+  error?: string | null;
+  fieldErrors?: Readonly<Record<string, string>> | null;
+}): React.JSX.Element {
+  const vendor = vendors.find((v) => v.id === draft.vendorId) ?? null;
+  const quote = vendor ? builderQuote(draft, vendors) : null;
+  const review = builderSafetyReview(draft, vendors);
+  const dateLabel = formatEventDate(eventDateIsoFromDraft(draft, new Date().toISOString()));
+  const ready = builderReady(draft) && !submitting;
+
+  return (
+    <View style={builderStyles.card}>
+      <Text style={builderStyles.title}>Plan a new event</Text>
+      <Text style={builderStyles.body}>
+        Build the request step by step. This is a simulated pilot: the request stays on this device,
+        uses the same rules as the real product, and the caterer decides next.
+      </Text>
+
+      <View style={builderStyles.section}>
+        <Text style={builderStyles.sectionTitle}>1 · Choose the caterer</Text>
+        {vendors.map((option) => (
+          <Pressable
+            key={option.id}
+            accessibilityRole="radio"
+            accessibilityState={{ selected: draft.vendorId === option.id }}
+            accessibilityLabel={`Choose ${option.displayName.replace(' (Synthetic Fixture)', '')}`}
+            onPress={() => onDraft({ vendorId: option.id })}
+            style={({ pressed }) => [
+              builderStyles.vendorRow,
+              draft.vendorId === option.id && builderStyles.vendorRowSelected,
+              pressed && builderStyles.chipPressed
+            ]}
+          >
+            <View style={builderStyles.vendorText}>
+              <Text style={builderStyles.vendorName}>
+                {option.displayName.replace(' (Synthetic Fixture)', '')}
+              </Text>
+              <Text style={builderStyles.body}>
+                {option.cuisines.join(' · ')} · serves {option.minGuests}–{option.maxGuests} guests
+              </Text>
+            </View>
+            <Text
+              style={builderStyles.vendorMark}
+              accessibilityElementsHidden
+              importantForAccessibility="no"
+            >
+              {draft.vendorId === option.id ? '✓' : ''}
+            </Text>
+          </Pressable>
+        ))}
+      </View>
+
+      {vendor ? (
+        <>
+          <View style={builderStyles.section}>
+            <Text style={builderStyles.sectionTitle}>2 · Pick the dishes</Text>
+            <Text style={builderStyles.body}>
+              Per-plate price and allergen information come from the caterer's declared menu.
+            </Text>
+            {vendor.menuItems.map((item) => {
+              const selected = draft.selectedItemIds.includes(item.id);
+              return (
+                <Pressable
+                  key={item.id}
+                  accessibilityRole="checkbox"
+                  accessibilityState={{ checked: selected }}
+                  accessibilityLabel={`Select ${item.name}`}
+                  onPress={() =>
+                    onDraft({
+                      selectedItemIds: selected
+                        ? draft.selectedItemIds.filter((id) => id !== item.id)
+                        : [...draft.selectedItemIds, item.id],
+                      acknowledgedFlagIds: []
+                    })
+                  }
+                  style={({ pressed }) => [
+                    builderStyles.dishRow,
+                    selected && builderStyles.dishRowSelected,
+                    pressed && builderStyles.chipPressed
+                  ]}
+                >
+                  <View style={builderStyles.dishText}>
+                    <Text style={builderStyles.dishName}>
+                      {item.name} · {formatInrFromPaise(item.perGuestPaise)}/plate
+                    </Text>
+                    <Text style={builderStyles.body}>
+                      {item.dietaryType === 'non_veg'
+                        ? 'Non-vegetarian'
+                        : item.dietaryType === 'jain_adaptable'
+                          ? 'Vegetarian · Jain-adaptable'
+                          : 'Vegetarian'}
+                      {item.declaredAllergens.length > 0
+                        ? ` · contains: ${item.declaredAllergens.join(', ')}`
+                        : ' · no declared allergens'}
+                    </Text>
+                    {item.customizationOptions.length > 0 ? (
+                      <Text style={builderStyles.body}>
+                        Options: {item.customizationOptions.join(', ')}
+                      </Text>
+                    ) : null}
+                  </View>
+                  <Text
+                    style={builderStyles.vendorMark}
+                    accessibilityElementsHidden
+                    importantForAccessibility="no"
+                  >
+                    {selected ? '✓' : ''}
+                  </Text>
+                </Pressable>
+              );
+            })}
+            <FieldError message={fieldErrors?.menuSelections} />
+          </View>
+
+          <View style={builderStyles.section}>
+            <Text style={builderStyles.sectionTitle}>3 · Guests and day</Text>
+            <View style={builderStyles.stepperRow}>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Decrease guest count by 10"
+                onPress={() =>
+                  onDraft({ guestCount: Math.max(vendor.minGuests, draft.guestCount - 10) })
+                }
+                style={builderStyles.stepperButton}
+              >
+                <Text style={builderStyles.stepperButtonText}>− 10</Text>
+              </Pressable>
+              <Text style={builderStyles.stepperValue}>{draft.guestCount} guests</Text>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Increase guest count by 10"
+                onPress={() =>
+                  onDraft({ guestCount: Math.min(vendor.maxGuests, draft.guestCount + 10) })
+                }
+                style={builderStyles.stepperButton}
+              >
+                <Text style={builderStyles.stepperButtonText}>+ 10</Text>
+              </Pressable>
+            </View>
+            <View style={builderStyles.stepperRow}>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="One day earlier"
+                onPress={() => onDraft({ daysAhead: Math.max(3, draft.daysAhead - 1) })}
+                style={builderStyles.stepperButton}
+              >
+                <Text style={builderStyles.stepperButtonText}>− 1 day</Text>
+              </Pressable>
+              <Text style={builderStyles.stepperValue}>{draft.daysAhead} days ahead</Text>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="One day later"
+                onPress={() => onDraft({ daysAhead: Math.min(60, draft.daysAhead + 1) })}
+                style={builderStyles.stepperButton}
+              >
+                <Text style={builderStyles.stepperButtonText}>+ 1 day</Text>
+              </Pressable>
+            </View>
+            <Text style={builderStyles.body}>
+              {dateLabel}
+              {quote ? ` · ${formatInrFromPaise(quote.clientTotalPaise)} estimate` : ''}
+            </Text>
+            <FieldError message={fieldErrors?.guestCount} />
+            <FieldError message={fieldErrors?.eventDateIso} />
+          </View>
+
+          <View style={builderStyles.section}>
+            <Text style={builderStyles.sectionTitle}>4 · Where</Text>
+            <TextInput
+              accessibilityLabel="Venue description"
+              accessibilityHint="Where the crew should set up and serve"
+              value={draft.venueSummary}
+              onChangeText={(value) => onDraft({ venueSummary: value })}
+              placeholder="e.g. Community hall, 3rd cross, Indiranagar (synthetic)"
+              placeholderTextColor={tokens.colors.textSecondary}
+              multiline
+              style={builderStyles.input}
+            />
+            <FieldError message={fieldErrors?.venueSummary} />
+          </View>
+
+          <View style={builderStyles.section}>
+            <Text style={builderStyles.sectionTitle}>5 · Allergies and dietary needs</Text>
+            <Chip
+              label="Guests with allergies expected"
+              selected={draft.hasAllergies}
+              onPress={() =>
+                onDraft({
+                  hasAllergies: !draft.hasAllergies,
+                  allergens: draft.hasAllergies ? [] : draft.allergens
+                })
+              }
+            />
+            {draft.hasAllergies ? (
+              <View style={builderStyles.chipWrap}>
+                {KNOWN_ALLERGEN_LABELS.map((label) => (
+                  <Chip
+                    key={label}
+                    label={label}
+                    selected={draft.allergens.includes(label)}
+                    onPress={() =>
+                      onDraft({
+                        allergens: draft.allergens.includes(label)
+                          ? draft.allergens.filter((a) => a !== label)
+                          : [...draft.allergens, label]
+                      })
+                    }
+                  />
+                ))}
+              </View>
+            ) : null}
+            <FieldError message={fieldErrors?.allergens} />
+            <FieldError message={fieldErrors?.hasAllergies} />
+            <View style={builderStyles.chipWrap}>
+              {DIETARY_PREFERENCE_OPTIONS.map((label) => (
+                <Chip
+                  key={label}
+                  label={label}
+                  selected={draft.dietaryPreferences.includes(label)}
+                  onPress={() =>
+                    onDraft({
+                      dietaryPreferences: draft.dietaryPreferences.includes(label)
+                        ? draft.dietaryPreferences.filter((p) => p !== label)
+                        : [...draft.dietaryPreferences, label]
+                    })
+                  }
+                />
+              ))}
+            </View>
+            <FieldError message={fieldErrors?.dietaryPreferences} />
+            <TextInput
+              accessibilityLabel="Notes for the caterer and serving team"
+              accessibilityHint="Free-text safety notes; selecting allergens is still required"
+              value={draft.freeTextNotes}
+              onChangeText={(value) => onDraft({ freeTextNotes: value })}
+              placeholder="e.g. Strict nut-free preparation; separate serving spoons"
+              placeholderTextColor={tokens.colors.textSecondary}
+              multiline
+              style={builderStyles.input}
+            />
+            <FieldError message={fieldErrors?.freeTextNotes} />
+          </View>
+
+          <View style={builderStyles.section}>
+            <Text style={builderStyles.sectionTitle}>6 · Safety review</Text>
+            {review.flags.length === 0 ? (
+              <Text style={builderStyles.body}>
+                No dietary conflicts detected so far. The review runs again when you send the
+                request.
+              </Text>
+            ) : (
+              review.flags.map((flag: SafetyFlag) => (
+                <View key={flag.id} style={builderStyles.flagRow}>
+                  <Text style={builderStyles.flagText}>
+                    {flag.severity === 'critical' ? '⚠ ' : ''}
+                    {flag.message}
+                  </Text>
+                  {flag.requiresClientAcknowledgement ? (
+                    <Chip
+                      label="I have read this"
+                      selected={draft.acknowledgedFlagIds.includes(flag.id)}
+                      onPress={() =>
+                        onDraft({
+                          acknowledgedFlagIds: draft.acknowledgedFlagIds.includes(flag.id)
+                            ? draft.acknowledgedFlagIds.filter((id) => id !== flag.id)
+                            : [...draft.acknowledgedFlagIds, flag.id]
+                        })
+                      }
+                    />
+                  ) : null}
+                </View>
+              ))
+            )}
+            <FieldError message={fieldErrors?.safetyAcknowledgement} />
+          </View>
+
+          {quote ? (
+            <View style={builderStyles.section}>
+              <Text style={builderStyles.sectionTitle}>7 · Quote (estimate, not a bill)</Text>
+              <Text style={builderStyles.quoteTotal}>
+                Total estimate: {formatInrFromPaise(quote.clientTotalPaise)}
+              </Text>
+              <Text style={builderStyles.body}>{quote.isConfiguredRateNotice}</Text>
+              <Text style={builderStyles.body}>
+                Menu subtotal {formatInrFromPaise(quote.menuSubtotalPaise)} · logistics{' '}
+                {formatInrFromPaise(quote.logisticsPaise)} · serving team{' '}
+                {formatInrFromPaise(quote.servingTeamPaise)} · equipment{' '}
+                {formatInrFromPaise(quote.equipmentPaise)} · tax estimate{' '}
+                {formatInrFromPaise(quote.taxPaise)}
+              </Text>
+            </View>
+          ) : null}
+
+          <View style={builderStyles.section}>
+            <Text style={builderStyles.sectionTitle}>8 · Pilot terms</Text>
+            <Text style={builderStyles.termsText}>{BOOKING_TERMS_TEXT}</Text>
+            <Chip
+              label="I accept the pilot booking terms"
+              selected={draft.acceptedTerms}
+              onPress={() => onDraft({ acceptedTerms: !draft.acceptedTerms })}
+            />
+            <FieldError message={fieldErrors?.acceptedTermsVersion} />
+          </View>
+
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={
+              ready
+                ? 'Send the booking request to the caterer (simulated)'
+                : 'Complete every step above to enable sending the request'
+            }
+            accessibilityHint="Creates the request on this device only; the caterer still has to accept"
+            disabled={!ready}
+            onPress={onSubmit}
+            style={({ pressed }) => [
+              builderStyles.submitButton,
+              !ready && builderStyles.submitButtonDisabled,
+              pressed && ready && builderStyles.chipPressed
+            ]}
+          >
+            <Text
+              style={[
+                builderStyles.submitButtonText,
+                !ready && builderStyles.submitButtonTextDisabled
+              ]}
+            >
+              {submitting ? 'Sending…' : 'Send request to caterer'}
+            </Text>
+          </Pressable>
+          {error ? <Text style={builderStyles.fieldError}>{error}</Text> : null}
+          <Text style={builderStyles.body}>
+            Sending does not contact anyone: the request is stored on this device and marked
+            REQUESTED until the caterer responds in this preview.
+          </Text>
+        </>
+      ) : (
+        <Text style={builderStyles.body}>Pick a caterer above to start choosing dishes.</Text>
+      )}
+    </View>
+  );
+}
+
+/** The simulated request timeline shown on a host's booking card. */
+export function EventTimeline({ status }: { status: string }): React.JSX.Element | null {
+  const stages = eventTimelineModel(status as Parameters<typeof eventTimelineModel>[0]);
+  if (stages.length === 0) return null;
+  return (
+    <View
+      style={builderStyles.timeline}
+      accessibilityLabel={`Request timeline: ${stages
+        .map((s) => `${s.label} (${s.state})`)
+        .join(', ')}`}
+    >
+      {stages.map((stage, index) => (
+        <View key={stage.status} style={builderStyles.timelineRow}>
+          <Text
+            style={[
+              builderStyles.timelineDot,
+              stage.state === 'done' && builderStyles.timelineDotDone,
+              stage.state === 'current' && builderStyles.timelineDotCurrent
+            ]}
+            accessibilityElementsHidden
+            importantForAccessibility="no"
+          >
+            {stage.state === 'done' ? '✓' : stage.state === 'current' ? '●' : '○'}
+          </Text>
+          <Text
+            style={[
+              builderStyles.timelineLabel,
+              stage.state === 'current' && builderStyles.timelineLabelCurrent,
+              stage.state === 'pending' && builderStyles.timelineLabelPending
+            ]}
+          >
+            {stage.label}
+            {stage.state === 'current' ? ' — now' : ''}
+          </Text>
+          {index < stages.length - 1 ? (
+            <View
+              style={builderStyles.timelineConnector}
+              accessibilityElementsHidden
+              importantForAccessibility="no"
+            />
+          ) : null}
+        </View>
+      ))}
+    </View>
+  );
+}
+
+const builderStyles = StyleSheet.create({
+  card: {
+    backgroundColor: tokens.colors.surface,
+    borderColor: tokens.colors.border,
+    borderRadius: tokens.radius.lg,
+    borderWidth: 1,
+    gap: tokens.spacing.sm,
+    padding: tokens.spacing.md
+  },
+  title: {
+    color: tokens.colors.textPrimary,
+    fontSize: 18,
+    fontWeight: '700'
+  },
+  body: {
+    color: tokens.colors.textSecondary,
+    fontSize: 13,
+    lineHeight: 19
+  },
+  section: {
+    borderTopColor: tokens.colors.border,
+    borderTopWidth: 1,
+    gap: tokens.spacing.sm,
+    marginTop: tokens.spacing.xs,
+    paddingTop: tokens.spacing.sm
+  },
+  sectionTitle: {
+    color: tokens.colors.textPrimary,
+    fontSize: 15,
+    fontWeight: '700'
+  },
+  vendorRow: {
+    alignItems: 'center',
+    borderColor: tokens.colors.border,
+    borderRadius: tokens.radius.md,
+    borderWidth: 1,
+    flexDirection: 'row',
+    gap: tokens.spacing.sm,
+    minHeight: tokens.touchTargetMin,
+    paddingHorizontal: tokens.spacing.sm,
+    paddingVertical: tokens.spacing.xs
+  },
+  vendorRowSelected: {
+    borderColor: tokens.colors.borderStrong,
+    backgroundColor: tokens.colors.subtle
+  },
+  vendorText: {
+    flex: 1
+  },
+  vendorName: {
+    color: tokens.colors.textPrimary,
+    fontSize: 14,
+    fontWeight: '700'
+  },
+  vendorMark: {
+    color: tokens.colors.textPrimary,
+    fontSize: 16,
+    fontWeight: '700'
+  },
+  dishRow: {
+    alignItems: 'center',
+    borderColor: tokens.colors.border,
+    borderRadius: tokens.radius.md,
+    borderWidth: 1,
+    flexDirection: 'row',
+    gap: tokens.spacing.sm,
+    minHeight: tokens.touchTargetMin,
+    paddingHorizontal: tokens.spacing.sm,
+    paddingVertical: tokens.spacing.xs
+  },
+  dishRowSelected: {
+    borderColor: tokens.colors.borderStrong,
+    backgroundColor: tokens.colors.subtle
+  },
+  dishText: {
+    flex: 1
+  },
+  dishName: {
+    color: tokens.colors.textPrimary,
+    fontSize: 14,
+    fontWeight: '600'
+  },
+  stepperRow: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    gap: tokens.spacing.sm
+  },
+  stepperButton: {
+    alignItems: 'center',
+    backgroundColor: tokens.colors.surface,
+    borderColor: tokens.colors.borderStrong,
+    borderRadius: tokens.radius.md,
+    borderWidth: 1,
+    flex: 1,
+    justifyContent: 'center',
+    minHeight: tokens.touchTargetMin,
+    paddingHorizontal: tokens.spacing.sm
+  },
+  stepperButtonText: {
+    color: tokens.colors.textPrimary,
+    fontSize: 13,
+    fontWeight: '600'
+  },
+  stepperValue: {
+    color: tokens.colors.textPrimary,
+    flex: 1.4,
+    fontSize: 14,
+    fontWeight: '700',
+    textAlign: 'center'
+  },
+  input: {
+    backgroundColor: tokens.colors.subtle,
+    borderColor: tokens.colors.border,
+    borderRadius: tokens.radius.md,
+    borderWidth: 1,
+    color: tokens.colors.textPrimary,
+    fontSize: 14,
+    minHeight: tokens.touchTargetMin,
+    padding: tokens.spacing.sm
+  },
+  chipWrap: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: tokens.spacing.xs
+  },
+  chip: {
+    alignItems: 'center',
+    borderColor: tokens.colors.border,
+    borderRadius: tokens.radius.pill,
+    borderWidth: 1,
+    justifyContent: 'center',
+    minHeight: tokens.touchTargetMin - 10,
+    paddingHorizontal: tokens.spacing.sm,
+    paddingVertical: 4
+  },
+  chipSelected: {
+    backgroundColor: tokens.colors.brand,
+    borderColor: tokens.colors.brand
+  },
+  chipPressed: {
+    backgroundColor: tokens.colors.subtle
+  },
+  chipText: {
+    color: tokens.colors.textPrimary,
+    fontSize: 12,
+    fontWeight: '600'
+  },
+  chipTextSelected: {
+    color: tokens.colors.textOnBrand
+  },
+  flagRow: {
+    gap: tokens.spacing.xs
+  },
+  flagText: {
+    color: tokens.colors.textPrimary,
+    fontSize: 13,
+    lineHeight: 18
+  },
+  quoteTotal: {
+    color: tokens.colors.textPrimary,
+    fontSize: 16,
+    fontWeight: '700'
+  },
+  termsText: {
+    color: tokens.colors.textSecondary,
+    fontSize: 11,
+    lineHeight: 15
+  },
+  fieldError: {
+    color: tokens.colors.danger,
+    fontSize: 12,
+    lineHeight: 16
+  },
+  submitButton: {
+    alignItems: 'center',
+    backgroundColor: tokens.colors.brand,
+    borderRadius: tokens.radius.md,
+    justifyContent: 'center',
+    minHeight: tokens.touchTargetMin,
+    paddingHorizontal: tokens.spacing.lg
+  },
+  submitButtonDisabled: {
+    backgroundColor: tokens.colors.border
+  },
+  submitButtonText: {
+    color: tokens.colors.textOnBrand,
+    fontSize: 15,
+    fontWeight: '700'
+  },
+  submitButtonTextDisabled: {
+    color: tokens.colors.textSecondary
+  },
+  timeline: {
+    gap: 2,
+    marginTop: 4
+  },
+  timelineRow: {
+    alignItems: 'flex-start',
+    flexDirection: 'row',
+    gap: tokens.spacing.sm
+  },
+  timelineDot: {
+    color: tokens.colors.textSecondary,
+    fontSize: 13,
+    lineHeight: 20,
+    width: 16
+  },
+  timelineDotDone: {
+    color: tokens.colors.safe
+  },
+  timelineDotCurrent: {
+    color: tokens.colors.textPrimary
+  },
+  timelineLabel: {
+    color: tokens.colors.textPrimary,
+    flex: 1,
+    fontSize: 13,
+    lineHeight: 20
+  },
+  timelineLabelCurrent: {
+    fontWeight: '700'
+  },
+  timelineLabelPending: {
+    color: tokens.colors.textSecondary
+  },
+  timelineConnector: {
+    display: 'none'
+  }
+});

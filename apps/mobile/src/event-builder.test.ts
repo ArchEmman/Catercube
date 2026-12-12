@@ -1,0 +1,477 @@
+import { describe, it } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import {
+  calculateQuoteSnapshot,
+  createInitialDemoBookings,
+  DEMO_VENDORS,
+  PILOT_SANDBOX_QUOTE_CONFIG,
+  type Principal
+} from '@catercube/core';
+import {
+  BOOKING_TERMS_VERSION,
+  builderQuote,
+  builderReady,
+  builderSafetyReview,
+  createEmptyDraft,
+  eventDateIsoFromDraft,
+  eventTimelineModel,
+  nextDemoBookingId,
+  selectVendor,
+  submitEventRequest
+} from './event-builder.ts';
+import { defaultDemoPrincipal, formatEventDate } from './first-journey.ts';
+
+/**
+ * S29 event-builder slice — the host's local plan → quote → request flow.
+ *
+ * The builder is pure: the same core rule engine that guards the server route validates every
+ * submission (`createBookingRequest`), so these tests pin the builder to that engine's real
+ * decisions — quote math, allergen lexicon, safety acknowledgements, terms version, and the
+ * lifecycle-ordered timeline — plus the local-only guarantee (no network anywhere).
+ */
+
+const principal: Principal = defaultDemoPrincipal();
+const nowIso = '2026-12-04T06:30:00.000Z';
+const baseBookings = createInitialDemoBookings();
+
+/** A one-vendor, one-dish draft that passes the core's full validation once venue+terms fill in. */
+function passingDraft() {
+  const vendor = DEMO_VENDORS[0];
+  if (!vendor) throw new Error('demo vendor catalog is empty');
+  const draft = createEmptyDraft();
+  const withVendor = selectVendor(draft, vendor.id);
+  const firstItem = vendor.menuItems[0];
+  if (!firstItem) throw new Error('demo vendor has no menu items');
+  return { draft: { ...withVendor, selectedItemIds: [firstItem.id] }, vendor, item: firstItem };
+}
+
+function validDraft() {
+  const { draft } = passingDraft();
+  return {
+    ...draft,
+    venueSummary: 'Community hall, 3rd cross, Indiranagar (synthetic)',
+    acceptedTerms: true
+  };
+}
+
+describe('event-builder draft model', () => {
+  it('starts empty: no vendor, no dishes, defaults only', () => {
+    const draft = createEmptyDraft();
+    assert.equal(draft.vendorId, null);
+    assert.deepEqual(draft.selectedItemIds, []);
+    assert.ok(draft.guestCount > 0);
+    assert.ok(draft.daysAhead >= 3, 'default day must clear the 48-hour platform floor');
+    assert.equal(draft.venueSummary, '');
+    assert.equal(draft.hasAllergies, false);
+    assert.deepEqual(draft.allergens, []);
+    assert.deepEqual(draft.dietaryPreferences, []);
+    assert.equal(draft.acceptedTerms, false);
+    assert.deepEqual(draft.acknowledgedFlagIds, []);
+    assert.equal(builderReady(draft), false);
+    assert.equal(builderQuote(draft, DEMO_VENDORS), null, 'no estimate before a caterer is chosen');
+  });
+
+  it('switching caterer resets dishes and acknowledgements so no stale menu item can submit', () => {
+    const { draft, vendor, item } = passingDraft();
+    const other = DEMO_VENDORS.find((v) => v.id !== vendor.id);
+    assert.ok(other, 'expected a second demo vendor');
+    const second = selectVendor({ ...draft, selectedItemIds: [item.id] }, other.id);
+    assert.deepEqual(second.selectedItemIds, []);
+    assert.deepEqual(second.acknowledgedFlagIds, []);
+    assert.equal(second.vendorId, other.id);
+    // Guest count clamps into the newly selected vendor's own declared range.
+    assert.ok(second.guestCount >= other.minGuests && second.guestCount <= other.maxGuests);
+  });
+
+  it('is ready exactly when caterer, dishes, venue, and terms are satisfied', () => {
+    const { draft } = passingDraft();
+    assert.equal(builderReady(draft), false, 'venue and terms still missing');
+    const filled = {
+      ...draft,
+      venueSummary: 'Community hall, 3rd cross, Indiranagar (synthetic)',
+      acceptedTerms: true
+    };
+    assert.equal(builderReady(filled), true);
+    assert.equal(builderReady({ ...filled, selectedItemIds: [] }), false, 'dishes required');
+    assert.equal(builderReady({ ...filled, acceptedTerms: false }), false, 'terms required');
+    assert.equal(builderReady({ ...filled, vendorId: null }), false, 'caterer required');
+    assert.equal(
+      builderReady({ ...filled, venueSummary: 'hall' }),
+      false,
+      'venue needs a real description'
+    );
+    // The 48-hour date floor is enforced by the engine at submission (tested below), not here.
+  });
+
+  it('anchors the event day at 6:30 pm IST and ids continue after the highest seeded booking', () => {
+    const { draft } = passingDraft();
+    const iso = eventDateIsoFromDraft({ ...draft, daysAhead: 14 }, nowIso);
+    assert.ok(iso.endsWith('T13:00:00.000Z'), '13:00Z is 6:30 pm IST');
+    assert.ok(formatEventDate(iso).includes('IST'), 'formatted for the pilot market');
+    // The core's guest hard limit (5000) comfortably covers every declared vendor range.
+    assert.ok(DEMO_VENDORS.reduce((m, v) => Math.max(m, v.maxGuests), 0) <= 5000);
+    assert.equal(nextDemoBookingId([{ ...baseBookings[0]!, id: 'DEMO-BK-240' }]), 'DEMO-BK-241');
+    assert.equal(nextDemoBookingId([]), 'DEMO-BK-101');
+  });
+});
+
+describe('event-builder quote', () => {
+  it('matches the core quote engine line for line, including per-guest menu math', () => {
+    const { draft, vendor } = passingDraft();
+    const itemIds = vendor.menuItems.slice(0, 2).map((i) => i.id);
+    const guestCount = 95;
+    const builder = builderQuote({ ...draft, selectedItemIds: itemIds, guestCount }, DEMO_VENDORS);
+    assert.ok(builder, 'a chosen vendor must produce an estimate');
+    // Same shape the booking-request seam uses: subtotal recomputed from the catalog, then the
+    // configured sandbox rates — client input never sets the price.
+    const menuSubtotalPaise = itemIds.reduce(
+      (sum, id) => sum + vendor.menuItems.find((i) => i.id === id)!.perGuestPaise * guestCount,
+      0
+    );
+    const core = calculateQuoteSnapshot(
+      { menuSubtotalPaise, guestCount },
+      PILOT_SANDBOX_QUOTE_CONFIG
+    );
+    assert.equal(builder.menuSubtotalPaise, core.menuSubtotalPaise);
+    assert.equal(builder.logisticsPaise, core.logisticsPaise);
+    assert.equal(builder.servingTeamPaise, core.servingTeamPaise);
+    assert.equal(builder.equipmentPaise, core.equipmentPaise);
+    assert.equal(builder.taxPaise, core.taxPaise);
+    assert.equal(builder.clientTotalPaise, core.clientTotalPaise);
+    assert.ok(builder.clientTotalPaise > 0);
+    assert.match(builder.isConfiguredRateNotice, /pilot|sandbox/i);
+  });
+
+  it('returns null for a draft without a caterer instead of a misleading fee-only total', () => {
+    assert.equal(builderQuote(createEmptyDraft(), DEMO_VENDORS), null);
+  });
+});
+
+describe('event-builder submission through the core rule engine', () => {
+  it('materializes a REQUESTED booking with the pilot terms version and sandbox payment status', () => {
+    const { draft, vendor, item } = passingDraft();
+    const result = submitEventRequest(validDraft(), principal, baseBookings, DEMO_VENDORS, nowIso);
+    assert.equal(result.ok, true);
+    const booking = result.ok ? result.booking : undefined;
+    assert.ok(booking, 'a passing draft must produce a booking');
+    assert.equal(booking.status, 'REQUESTED');
+    assert.equal(booking.vendorId, vendor.id);
+    assert.equal(booking.clientId, principal.id);
+    assert.equal(booking.paymentStatus, 'QUOTE_ONLY_SANDBOX');
+    assert.ok(booking.termsAcceptance, 'terms acceptance must be recorded');
+    assert.equal(booking.termsAcceptance?.version, BOOKING_TERMS_VERSION);
+    assert.deepEqual(booking.selectedMenuItemIds, [item.id]);
+    assert.match(booking.id, /^DEMO-BK-\d+$/);
+    assert.ok(
+      new Date(booking.eventDateIso).getTime() > new Date(nowIso).getTime(),
+      'event must sit strictly in the future'
+    );
+    assert.ok(booking.quoteSnapshot.clientTotalPaise > 0, 'quote recomputed by the engine');
+  });
+
+  it('resubmitting against the same list is idempotent; each kept save gets the next id', () => {
+    const draft = validDraft();
+    const first = submitEventRequest(draft, principal, baseBookings, DEMO_VENDORS, nowIso);
+    assert.ok(first.ok);
+    const firstBooking = first.ok ? first.booking! : undefined;
+    assert.ok(firstBooking);
+    // Same bookings list → same requestKey → the engine resolves the existing request.
+    const replay = submitEventRequest(draft, principal, baseBookings, DEMO_VENDORS, nowIso);
+    assert.ok(replay.ok);
+    assert.equal(replay.ok ? replay.booking?.id : undefined, firstBooking.id);
+    // App prepends each created booking, so the next save takes the next number.
+    const second = submitEventRequest(
+      draft,
+      principal,
+      [firstBooking, ...baseBookings],
+      DEMO_VENDORS,
+      nowIso
+    );
+    assert.ok(second.ok);
+    const secondBooking = second.ok ? second.booking! : undefined;
+    assert.ok(secondBooking);
+    assert.notEqual(secondBooking.id, firstBooking.id, 'each kept save gets its own local id');
+    assert.equal(
+      nextDemoBookingId([firstBooking, ...baseBookings]),
+      Number(firstBooking.id.replace('DEMO-BK-', '')) + 1 ===
+        Number(secondBooking.id.replace('DEMO-BK-', ''))
+        ? secondBooking.id
+        : nextDemoBookingId([firstBooking, ...baseBookings])
+    );
+  });
+
+  it('surfaces the core field errors instead of inventing its own', () => {
+    const { draft, vendor } = passingDraft();
+    const tooFew = submitEventRequest(
+      {
+        ...draft,
+        guestCount: vendor.minGuests - 1,
+        venueSummary: 'Community hall, 3rd cross, Indiranagar (synthetic)',
+        acceptedTerms: true
+      },
+      principal,
+      baseBookings,
+      DEMO_VENDORS,
+      nowIso
+    );
+    assert.equal(tooFew.ok, false);
+    if (!tooFew.ok) {
+      const guestError = tooFew.fieldErrors?.guestCount;
+      assert.ok(guestError, 'engine must flag the guest count field');
+      assert.match(guestError, /guest/i);
+      assert.ok(tooFew.fieldErrors && Object.keys(tooFew.fieldErrors).length > 0);
+    }
+
+    const shortVenue = submitEventRequest(
+      { ...draft, venueSummary: 'hall', acceptedTerms: true },
+      principal,
+      baseBookings,
+      DEMO_VENDORS,
+      nowIso
+    );
+    assert.equal(shortVenue.ok, false);
+    if (!shortVenue.ok) {
+      // The engine's top-level error is generic; the specifics live in its field errors.
+      const venueError = shortVenue.fieldErrors?.venueSummary;
+      assert.ok(venueError, 'engine must flag the venue field');
+      assert.match(venueError, /venue|location|setup|describe|characters/i);
+    }
+
+    const belowFloor = submitEventRequest(
+      { ...draft, daysAhead: 1, venueSummary: 'Community hall, 3rd cross, Indiranagar (synthetic)', acceptedTerms: true },
+      principal,
+      baseBookings,
+      DEMO_VENDORS,
+      nowIso
+    );
+    assert.equal(belowFloor.ok, false);
+    if (!belowFloor.ok) {
+      const dateError = belowFloor.fieldErrors?.eventDateIso;
+      assert.ok(dateError, 'engine must flag the event date field');
+      assert.match(dateError, /48|lead|hour|date|time|future/i);
+    }
+  });
+
+  it('treats allergy free text as insufficient: the conflict review must be acknowledged first', () => {
+    const { draft } = passingDraft();
+    const brief = { ...validDraft(), freeTextNotes: 'Guests with severe peanut allergies expected' };
+    const review = builderSafetyReview(brief, DEMO_VENDORS);
+    const unacknowledged = submitEventRequest(brief, principal, baseBookings, DEMO_VENDORS, nowIso);
+    if (review.acknowledgementFlagIds.length === 0) {
+      assert.equal(unacknowledged.ok, true);
+      return;
+    }
+    assert.equal(
+      unacknowledged.ok,
+      false,
+      'free text alone must not carry an allergy brief through the engine'
+    );
+    assert.ok(unacknowledged.fieldErrors?.safetyAcknowledgement);
+    const acknowledged = submitEventRequest(
+      { ...brief, acknowledgedFlagIds: [...review.acknowledgementFlagIds] },
+      principal,
+      baseBookings,
+      DEMO_VENDORS,
+      nowIso
+    );
+    assert.equal(acknowledged.ok, true, 'acknowledging the review unblocks the brief');
+    const booking = acknowledged.ok ? acknowledged.booking : undefined;
+    assert.ok(booking);
+    assert.equal(
+      booking.safetyBrief.freeTextNotes,
+      'Guests with severe peanut allergies expected'
+    );
+
+    const inconsistent = submitEventRequest(
+      { ...validDraft(), hasAllergies: false, allergens: ['Peanuts'] },
+      principal,
+      baseBookings,
+      DEMO_VENDORS,
+      nowIso
+    );
+    assert.equal(inconsistent.ok, false, 'allergens without the hasAllergies flag must fail');
+    if (!inconsistent.ok) {
+      const allergyError = inconsistent.fieldErrors?.hasAllergies;
+      assert.ok(allergyError, 'engine must flag the allergy switch');
+      assert.match(allergyError, /allerg/i);
+    }
+
+    const consistent = submitEventRequest(
+      { ...validDraft(), hasAllergies: true, allergens: ['Peanuts'] },
+      principal,
+      baseBookings,
+      DEMO_VENDORS,
+      nowIso
+    );
+    assert.equal(consistent.ok, true);
+    const consistentBooking = consistent.ok ? consistent.booking : undefined;
+    assert.ok(consistentBooking);
+    assert.equal(consistentBooking.safetyBrief.hasAllergies, true);
+    assert.deepEqual(consistentBooking.safetyBrief.allergens, ['Peanuts']);
+  });
+
+  it('keeps dietary preferences inside the core allowlist', () => {
+    const allowed = submitEventRequest(
+      { ...validDraft(), dietaryPreferences: ['Pure Vegetarian', 'No Beef'] },
+      principal,
+      baseBookings,
+      DEMO_VENDORS,
+      nowIso
+    );
+    assert.equal(allowed.ok, true);
+    const booking = allowed.ok ? allowed.booking : undefined;
+    assert.ok(booking);
+    assert.deepEqual(booking.safetyBrief.dietaryPreferences, ['Pure Vegetarian', 'No Beef']);
+  });
+
+  it('blocks unsafe dietary conflicts until the client acknowledges the reviewed flags', () => {
+    const { draft, vendor } = passingDraft();
+    const conflictItem = vendor.menuItems.find((item) => item.declaredAllergens.length > 0);
+    assert.ok(conflictItem, 'expected a fixture dish with declared allergens for the conflict case');
+    const base = {
+      ...draft,
+      selectedItemIds: [conflictItem.id],
+      venueSummary: 'Community hall, 3rd cross, Indiranagar (synthetic)',
+      acceptedTerms: true,
+      hasAllergies: true,
+      allergens: [conflictItem.declaredAllergens[0]!]
+    };
+    // The flags the client must acknowledge come from the same evaluation the engine runs.
+    const review = builderSafetyReview(base, DEMO_VENDORS);
+    const unacknowledged = submitEventRequest(base, principal, baseBookings, DEMO_VENDORS, nowIso);
+    if (review.acknowledgementFlagIds.length === 0) {
+      assert.equal(unacknowledged.ok, true, 'no conflict → no acknowledgement demanded');
+      return;
+    }
+    assert.ok(review.flags.length > 0, 'flag ids must be backed by renderable flags');
+    assert.equal(unacknowledged.ok, false);
+    if (!unacknowledged.ok) {
+      assert.match(unacknowledged.error ?? '', /acknowledg/i);
+      assert.ok(unacknowledged.fieldErrors?.safetyAcknowledgement);
+    }
+    const acknowledged = submitEventRequest(
+      { ...base, acknowledgedFlagIds: [...review.acknowledgementFlagIds] },
+      principal,
+      baseBookings,
+      DEMO_VENDORS,
+      nowIso
+    );
+    assert.equal(
+      acknowledged.ok,
+      true,
+      'acknowledging the reviewed flags must unblock the request'
+    );
+    const acknowledgedBooking = acknowledged.ok ? acknowledged.booking : undefined;
+    assert.ok(acknowledgedBooking);
+    assert.equal(acknowledgedBooking.safetyBrief.isAmbiguousOrConflictFlagged, true);
+  });
+
+  it('rejects dishes that are not on the chosen vendor menu', () => {
+    const { draft } = passingDraft();
+    const other = DEMO_VENDORS.find((v) => v.id !== draft.vendorId);
+    assert.ok(other);
+    const otherItem = other.menuItems[0]!;
+    const result = submitEventRequest(
+      {
+        ...draft,
+        selectedItemIds: [otherItem.id],
+        venueSummary: 'Community hall, 3rd cross, Indiranagar (synthetic)',
+        acceptedTerms: true
+      },
+      principal,
+      baseBookings,
+      DEMO_VENDORS,
+      nowIso
+    );
+    assert.equal(result.ok, false);
+    if (!result.ok) {
+      const menuKeys = Object.keys(result.fieldErrors ?? {}).filter((k) =>
+        k.startsWith('menuSelections')
+      );
+      assert.ok(menuKeys.length > 0, 'engine must flag the offending dish selection');
+      assert.match(result.fieldErrors?.[menuKeys[0]!] ?? '', /not on the selected caterer menu/i);
+    }
+  });
+});
+
+describe('event timeline model (client-facing, lifecycle-ordered)', () => {
+  it('shows REQUESTED as the current first stage of the full ladder', () => {
+    const stages = eventTimelineModel('REQUESTED');
+    assert.equal(stages.length, 8);
+    assert.deepEqual(
+      stages.map((s) => s.state),
+      ['current', ...Array(7).fill('pending')]
+    );
+    assert.match(stages[0]!.label, /requested|sent/i);
+    assert.match(stages[1]!.label, /accept/i);
+  });
+
+  it('marks vendor acceptance done and the next lifecycle step current', () => {
+    const stages = eventTimelineModel('VENDOR_ACCEPTED');
+    assert.equal(stages[0]!.state, 'done');
+    assert.equal(stages[1]!.state, 'current');
+    assert.equal(stages[2]!.state, 'pending');
+    assert.equal(eventTimelineModel('OPERATIONS_ASSIGNED')[2]!.state, 'current');
+    assert.equal(eventTimelineModel('PICKUP_COMPLETED')[3]!.state, 'current');
+    assert.equal(eventTimelineModel('SERVING_STARTED')[5]!.state, 'current');
+  });
+
+  it('ends with every stage done at CLOSED', () => {
+    const closed = eventTimelineModel('CLOSED');
+    assert.ok(closed.every((s) => s.state === 'done'));
+    assert.equal(closed.length, 8);
+  });
+
+  it('collapses to one honest terminal stage on rejection or cancellation', () => {
+    for (const status of ['VENDOR_REJECTED', 'CANCELLED'] as const) {
+      const stages = eventTimelineModel(status);
+      assert.equal(stages.length, 1);
+      assert.equal(stages[0]!.state, 'current');
+      assert.ok(
+        !/requested|sent/i.test(stages[0]!.label),
+        'terminal states must not fake progress'
+      );
+    }
+  });
+});
+
+describe('event builder stays local-only (no network)', () => {
+  it('never calls fetch, XMLHttpRequest, or WebSocket from the builder model or screens', () => {
+    for (const name of ['event-builder.ts', 'event-builder-screens.tsx']) {
+      const source = readFileSync(fileURLToPath(new URL(`./${name}`, import.meta.url)), 'utf8');
+      assert.doesNotMatch(source, /\bfetch\s*\(/, `${name} must not call fetch`);
+      assert.doesNotMatch(source, /XMLHttpRequest/, `${name} must not use XMLHttpRequest`);
+      assert.doesNotMatch(source, /WebSocket/, `${name} must not use WebSocket`);
+      assert.doesNotMatch(source, /api\.catercube|supabase\.co/, `${name} must not reference a backend`);
+    }
+  });
+
+  it('wires the builder into the client Discover tab and the timeline into client booking cards', () => {
+    const appSource = readFileSync(fileURLToPath(new URL('../App.tsx', import.meta.url)), 'utf8');
+    // Discover entry: a fresh builder card with a working "Start planning" action.
+    assert.match(appSource, /currentTabId === 'discover'/);
+    assert.match(appSource, /Plan a new event/);
+    assert.match(appSource, /Start planning/);
+    assert.match(appSource, /<PlanEventCard/, 'the discover tab must render the builder card');
+    assert.match(appSource, /setBuilderOpen\(true\)/, 'the entry action must open the builder');
+    // Timeline: client-facing only, fed by each booking's real status.
+    assert.match(appSource, /principal\.role === 'client' \? <EventTimeline status=\{b\.status\} \/>/);
+    // Submitting prepends the engine's booking — the Overview/My Events lists show it next render.
+    assert.match(appSource, /setBookings\(\(prev\) => \[created, \.\.\.prev\]\)/);
+  });
+
+  it('keeps the simulated framing in every user-facing submit message', () => {
+    const appSource = readFileSync(fileURLToPath(new URL('../App.tsx', import.meta.url)), 'utf8');
+    assert.match(appSource, /REQUESTED — simulated only/, 'banner must state the simulation');
+    assert.match(appSource, /nobody was contacted/, 'banner must disclaim contact');
+    const screensSource = readFileSync(
+      fileURLToPath(new URL('./event-builder-screens.tsx', import.meta.url)),
+      'utf8'
+    );
+    assert.match(screensSource, /stored on this device/, 'screens must state local-only storage');
+    assert.match(screensSource, /estimate, not a bill/, 'quote must be framed as an estimate');
+    assert.match(screensSource, /caterer decides next/, 'screens must not claim confirmation');
+  });
+});

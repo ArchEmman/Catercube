@@ -93,8 +93,9 @@ export interface EventOverviewModel {
 /**
  * Fixture instants are stored in UTC; the pilot is India-only, so the event is shown in the
  * market's wall-clock (Asia/Kolkata) and labelled IST — a faithful conversion, not an invention.
+ * Exported for the event builder's date preview (same formatting, one source of truth).
  */
-function formatEventDate(iso: string): string {
+export function formatEventDate(iso: string): string {
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return iso;
   const day = new Intl.DateTimeFormat('en-IN', {

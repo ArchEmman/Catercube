@@ -47,11 +47,51 @@ function text() {
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 function clickByText(label) {
-  const candidates = [...window.document.querySelectorAll('div[role="button"], button')];
+  const candidates = [
+    ...window.document.querySelectorAll(
+      'div[role="button"], button, div[role="radio"], div[role="checkbox"], div[role="tab"]'
+    )
+  ];
   const target = candidates.find((el) => (el.textContent ?? '').includes(label));
   if (!target) return false;
   target.dispatchEvent(new window.MouseEvent('click', { bubbles: true, cancelable: true }));
   return true;
+}
+
+/** Click the first pressable whose aria-label starts with the given prefix (builder radios etc.). */
+function clickByLabelPrefix(prefix) {
+  const el = [...window.document.querySelectorAll('[aria-label]')].find((n) =>
+    (n.getAttribute('aria-label') ?? '').startsWith(prefix)
+  );
+  if (!el) return false;
+  el.dispatchEvent(new window.MouseEvent('click', { bubbles: true, cancelable: true }));
+  return true;
+}
+
+/** Drive a RNW TextInput (textarea) through React's controlled-value pipeline. */
+function typeIntoLabel(label, value) {
+  const el = [...window.document.querySelectorAll('[aria-label]')].find(
+    (n) => n.getAttribute('aria-label') === label
+  );
+  if (!el) return false;
+  const proto = el.tagName === 'TEXTAREA' ? window.HTMLTextAreaElement : window.HTMLInputElement;
+  const setter = Object.getOwnPropertyDescriptor(proto.prototype, 'value').set;
+  setter.call(el, value);
+  el.dispatchEvent(new window.Event('input', { bubbles: true }));
+  return true;
+}
+
+/** Tick every "I have read this" safety acknowledgement chip currently on screen. */
+function acknowledgeSafetyChips() {
+  let clicks = 0;
+  for (const el of [...window.document.querySelectorAll('div[role="checkbox"]')]) {
+    if ((el.textContent ?? '').includes('I have read this') &&
+        el.getAttribute('aria-checked') !== 'true') {
+      el.dispatchEvent(new window.MouseEvent('click', { bubbles: true, cancelable: true }));
+      clicks += 1;
+    }
+  }
+  return clicks;
 }
 
 const bundle = readFileSync(
@@ -105,6 +145,44 @@ check('host workspace again', text().includes('Active as Priya Sharma'));
 check('caterers tab navigates', clickByText('Caterers'));
 await sleep(120);
 check('discover renders', text().includes('Verified Pilot Caterers'));
+check('plan-event entry renders', text().includes('Plan a new event'));
+check('start-planning action clickable', clickByText('Start planning'));
+await sleep(120);
+
+// — Event builder: the S29 slice, end to end in the real bundle —
+check('builder step 1 renders', text().includes('Choose the caterer'));
+check('caterer radio clickable', clickByLabelPrefix('Choose '));
+await sleep(120);
+check('builder dish step renders', text().includes('Pick the dishes'));
+check('builder safety step renders', text().includes('Allergies and dietary needs'));
+check('builder quote step renders', text().includes('Quote (estimate, not a bill)'));
+check('send disabled before the plan is complete', clickByLabelPrefix('Complete every step'));
+check('dish selectable', clickByLabelPrefix('Select '));
+await sleep(80);
+check('venue input found', typeIntoLabel('Venue description', 'Community hall, 3rd cross, Indiranagar (synthetic)'));
+check('terms chip clickable', clickByText('I accept the pilot booking terms'));
+await sleep(80);
+// The safety review re-renders as the draft changes; tick whatever it demands.
+for (let i = 0; i < 3; i += 1) {
+  acknowledgeSafetyChips();
+  await sleep(60);
+}
+check('send action clickable', clickByLabelPrefix('Send the booking request to the caterer'));
+await sleep(150);
+check('banner states the simulation', text().includes('simulated only; nobody was contacted'));
+check('banner stays honest about the caterer', text().includes('The caterer decides next'));
+check('builder closed after send', !text().includes('Quote (estimate, not a bill)'));
+
+// — The vendor side reacts to the same local record (no network): ack → accept —
+check('switch role clickable again', clickByText('Switch role'));
+await sleep(100);
+check('vendor persona clickable again', clickByText('Meera Joshi'));
+await sleep(120);
+check('vendor ack clickable', clickByText('Acknowledge Allergy Brief'));
+await sleep(120);
+check('vendor accept clickable', clickByText('Accept Catering Order'));
+await sleep(150);
+check('vendor accept shows in product language', text().includes('Accepted by the caterer'));
 
 const failed = results.filter((r) => !r.ok);
 console.log(`\n${results.length - failed.length}/${results.length} checks passed`);

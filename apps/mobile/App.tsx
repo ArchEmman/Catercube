@@ -38,6 +38,13 @@ import {
   humanStatus
 } from './src/first-journey';
 import { EventOverviewCard, PreviewChip, WelcomeScreen } from './src/first-journey-screens';
+import { EventTimeline, PlanEventCard } from './src/event-builder-screens';
+import {
+  createEmptyDraft,
+  selectVendor,
+  submitEventRequest,
+  type EventBuilderDraft
+} from './src/event-builder';
 import { getDestinationsForRole } from './src/navigation';
 import { tokens } from './src/tokens';
 import {
@@ -129,6 +136,17 @@ export default function App({ initialDemoPrincipal, initialFirstRunSeen }: AppPr
   const [bookings, setBookings] = useState<readonly BookingRecord[]>(() =>
     createInitialDemoBookings()
   );
+  /**
+   * S29 event-builder slice — the host plans a synthetic event locally (product-brief §3 steps
+   * 2–6) through the real core rule engine (`createBookingRequest`). Local state only; no network.
+   */
+  const [builderOpen, setBuilderOpen] = useState<boolean>(false);
+  const [builderDraft, setBuilderDraft] = useState<EventBuilderDraft>(createEmptyDraft());
+  const [builderSubmitting, setBuilderSubmitting] = useState<boolean>(false);
+  const [builderError, setBuilderError] = useState<string | null>(null);
+  const [builderFieldErrors, setBuilderFieldErrors] = useState<
+    Readonly<Record<string, string>> | null
+  >(null);
   const [activeTabId, setActiveTabId] = useState<string>('');
   const [guestCount, setGuestCount] = useState<number>(60);
   const [bannerMessage, setBannerMessage] = useState<string | null>(null);
@@ -432,6 +450,51 @@ export default function App({ initialDemoPrincipal, initialFirstRunSeen }: AppPr
     setActiveTabId(tabs[0]?.id ?? '');
     setBannerMessage(null);
     setErrorMessage(null);
+    // The builder belongs to the host's session; a persona switch must not inherit a half-built
+    // event from the previous persona.
+    setBuilderOpen(false);
+    setBuilderDraft(createEmptyDraft());
+    setBuilderSubmitting(false);
+    setBuilderError(null);
+    setBuilderFieldErrors(null);
+  }
+
+  /**
+   * S29 event builder — the host's local "send request" action.
+   *
+   * Validation and materialization happen entirely in `@catercube/core` (`createBookingRequest`):
+   * the same rules as the server route — 48-hour floor, verified vendor, on-menu dishes, allergen
+   * lexicon, safety-conflict acknowledgement, terms version, recomputed quote. On success the new
+   * REQUESTED booking is prepended to the local demo bookings; on failure the core's field errors
+   * render inline. No network anywhere, and no claim that anyone was contacted.
+   */
+  function submitLocalEventRequest() {
+    if (!principal) return;
+    setBuilderSubmitting(true);
+    setBuilderError(null);
+    setBuilderFieldErrors(null);
+    const result = submitEventRequest(
+      builderDraft,
+      principal,
+      bookings,
+      DEMO_VENDORS,
+      new Date().toISOString()
+    );
+    setBuilderSubmitting(false);
+    if (!result.ok || !result.booking) {
+      setBuilderError(result.error ?? 'The request did not pass validation.');
+      setBuilderFieldErrors(result.fieldErrors ?? null);
+      setBannerMessage(null);
+      return;
+    }
+    const created = result.booking;
+    setBookings((prev) => [created, ...prev]);
+    setBuilderOpen(false);
+    setBuilderDraft(createEmptyDraft());
+    setBuilderFieldErrors(null);
+    setBannerMessage(
+      'Request saved on this device as REQUESTED — simulated only; nobody was contacted. The caterer decides next in this preview.'
+    );
   }
 
   function applyMutation(bookingId: string, fn: (b: BookingRecord) => { ok: boolean; error?: string; booking?: BookingRecord }, successMsg: string) {
@@ -663,6 +726,49 @@ export default function App({ initialDemoPrincipal, initialFirstRunSeen }: AppPr
             {/* Client: Discover Verified Caterers & Quote Preview */}
             {principal.role === 'client' && currentTabId === 'discover' ? (
               <View style={{ gap: tokens.spacing.md }}>
+                {builderOpen ? (
+                  <PlanEventCard
+                    draft={builderDraft}
+                    vendors={verifiedVendors}
+                    onDraft={(patch) =>
+                      setBuilderDraft((prev) =>
+                        patch.vendorId != null && patch.vendorId !== prev.vendorId
+                          ? selectVendor(prev, patch.vendorId)
+                          : { ...prev, ...patch }
+                      )
+                    }
+                    onSubmit={submitLocalEventRequest}
+                    submitting={builderSubmitting}
+                    error={builderError}
+                    fieldErrors={builderFieldErrors}
+                  />
+                ) : (
+                  <View style={styles.card}>
+                    <Text style={styles.sectionTitle}>Plan a new event</Text>
+                    <Text style={styles.bodySecondary}>
+                      Pick a verified caterer, choose dishes with allergen information, set the
+                      guest count and day, review the safety brief, and send a simulated request.
+                      Nothing leaves this device.
+                    </Text>
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel="Start planning a new event"
+                      onPress={() => {
+                        setBuilderDraft(createEmptyDraft());
+                        setBuilderError(null);
+                        setBuilderFieldErrors(null);
+                        setBuilderOpen(true);
+                      }}
+                      style={({ pressed }) => [
+                        styles.primaryBtn,
+                        pressed && { backgroundColor: '#2b2b26' }
+                      ]}
+                    >
+                      <Text style={styles.primaryBtnText}>Start planning</Text>
+                    </Pressable>
+                  </View>
+                )}
+
                 <View style={styles.card}>
                   <Text style={styles.sectionTitle}>Verified Pilot Caterers</Text>
                   <Text style={styles.bodySecondary}>
@@ -757,6 +863,10 @@ export default function App({ initialDemoPrincipal, initialFirstRunSeen }: AppPr
                       </View>
 
                       <Text style={styles.bodySecondary}>{b.venueSummary}</Text>
+
+                      {/* Simulated request timeline (S29 event-builder slice): stages follow the
+                          core's own transition table; client-facing only. */}
+                      {principal.role === 'client' ? <EventTimeline status={b.status} /> : null}
 
                       <View style={styles.nestedCard}>
                         <Text style={styles.cardHeading}>Allergy &amp; Dietary Safety Brief</Text>

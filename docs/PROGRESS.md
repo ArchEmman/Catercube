@@ -1,6 +1,66 @@
 # CaterCube progress log
 
-## Current snapshot — 2026-12-12 (Session 29 round 4 — event-first first screen implemented; owner visual approval pending before the ONE allowed rebuild)
+## Current snapshot — 2026-12-04 (Session 30 round 6 — event-builder slice implemented; owner review BEFORE any push or EAS build)
+
+- **Owner directive drove this round:** meaningful features before the pilot deadline — the
+  smallest coherent missing slice: a local synthetic event builder (pick verified caterer → dishes
+  with dietary/allergen information → recalculated non-binding quote → clearly simulated
+  request/timeline), wired to the existing vendor/field/supervisor lifecycle. Skills-first: every
+  skill assessed in `docs/SKILL_LEDGER_S29_EVENT_BUILDER.md` (ledger written before any edit);
+  owner-supplied product brief (`docs/product/originals/event-services-product-brief.pdf`) is the
+  domain source (§3 flow, §8.2 allergy trust, §8.4 non-binding quote spirit); brief's v2/v3
+  features are explicitly out of this slice.
+- **Implemented (S30, all local — no network, no new screens disconnected from real flows):**
+  - `apps/mobile/src/event-builder.ts` — pure model: `createEmptyDraft`/`selectVendor` (vendor
+    switch resets dishes + acknowledgements, clamps guests into the vendor's declared range),
+    `builderQuote` (core `calculateQuoteSnapshot` + `PILOT_SANDBOX_QUOTE_CONFIG`; `null` until a
+    caterer is chosen so no misleading fee-only total), `builderSafetyReview` (core
+    `evaluateDietarySafety`), `submitEventRequest` (the REAL core rule engine
+    `createBookingRequest` — 48-hour floor, verified vendor, on-menu dishes, allergen lexicon,
+    hasAllergies↔allergens consistency, dietary allowlist, safety-conflict acknowledgement,
+    terms version `pilot-2026-12-draft-3`, recomputed quote; local ids `DEMO-BK-100+` from
+    `nextDemoBookingId`, requestKey idempotency preserved), `eventDateIsoFromDraft` (daysAhead →
+    13:00Z anchor = 6:30 pm IST), `eventTimelineModel` (all 8 core transitions in
+    `ALLOWED_TRANSITIONS` order; CLOSED reads every stage done — fixed a real off-by-one where the
+    final stage read "current"; VENDOR_REJECTED/CANCELLED collapse to one honest terminal line).
+  - `apps/mobile/src/event-builder-screens.tsx` — `PlanEventCard` (8 numbered steps: caterer
+    radio → dishes with per-plate price + declared allergens + options → guest/day steppers
+    clamped to vendor ranges → venue input → allergy lexicon chips + dietary chips + free-text
+    notes → live safety review with per-flag acknowledgement chips → quote breakdown marked
+    "estimate, not a bill" with the configured-rate notice → pilot terms + accept) and
+    `EventTimeline` (client-facing stage list). Every control works or explains why it is
+    unavailable; send disabled until the plan is complete; simulated framing stated in copy
+    ("stored on this device", "nobody was contacted", "the caterer decides next").
+  - `apps/mobile/App.tsx` — builder state + local submit handler (engine-only validation;
+    created booking prepended so Overview/My Events show it; success banner
+    "Request saved on this device as REQUESTED — simulated only…"; core field errors render
+    inline per field); entry card "Plan a new event" with "Start planning" on the client's
+    Caterers tab above "Verified Pilot Caterers"; `EventTimeline` rendered on client booking
+    cards; persona switch resets the builder. No fixture IDs in any copy (banner id dropped).
+  - `apps/mobile/src/first-journey.ts` — `formatEventDate` exported (single source of date
+    formatting for builder preview + overview).
+- **Verification ledger (exact):** typecheck 0 errors; mobile suite **358 passing (338 prior +
+  20 new `event-builder.test.ts`)** pinning: engine-parity quote math, REQUESTED record facts,
+  idempotent resubmit vs next-id-after-keep, field-error passthrough (guestCount/venueSummary/
+  eventDateIso/menuSelections/hasAllergies/safetyAcknowledgement), free-text allergy brief
+  blocked until review acknowledged (engine behavior, asserted), allowlist preferences, timeline
+  ladder + terminal collapse, and source guards: no fetch/XHR/WebSocket/backend references,
+  simulated framing present, App wiring contract (discover entry + client-only timeline +
+  prepend-on-send). Live bundle rebuilt (`build-live.mjs` → `out/live.html`+`live.js`, ~2.86 MB);
+  smoke `.rendercheck/smoke-live.mjs` extended to the full chain — **40/40 pass** including:
+  discover → Start planning → choose caterer → select dish → venue typed via React pipeline →
+  terms chip → send disabled-then-enabled → send → "simulated only; nobody was contacted" banner
+  → switch to caterer → "Acknowledge Allergy Brief" → "Accept Catering Order" → "Accepted by the
+  caterer". The long-standing 19/20 failure is fixed: RNW nav tabs render `role="tab"`, which the
+  old checker never queried. New evidence pages (real components, react-dom/server):
+  `eventbuilder-start.html`, `eventbuilder-draft.html` (engine estimate ₹73,514 for the sample
+  draft), `eventbuilder-timeline.html`; evidence index updated on :8080.
+- **NOT done on purpose (approval gate):** nothing pushed (a push triggers the auto-EAS workflow;
+  owner must review this candidate first), no EAS build, versionCode stays 2 (banked). After
+  owner review: push + cancel auto-EAS as before, then at most ONE planned EAS build at
+  versionCode 2 via the reviewer-gated flow — ask before any retry or upgrade.
+
+## Snapshot — 2026-12-12 (Session 29 round 4 — event-first first screen implemented; owner visual approval pending before the ONE allowed rebuild)
 
 - **Owner verdict drove this round:** build `26b6ecf7…` (versionCode 1) felt like "a sandbox
   identity chooser", not a product. Named defects: status bar/header collision, a clipped floating
