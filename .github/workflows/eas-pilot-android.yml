@@ -320,6 +320,29 @@ jobs:
           echo "Record for the explicit build ID (no download URL included):" | tee -a "$GITHUB_STEP_SUMMARY"
           jq '{id, status, appVersion, appBuildVersion, gitCommitHash, error}' /tmp/record.json | tee -a "$GITHUB_STEP_SUMMARY"
           STATUS=$(jq -r .status /tmp/record.json)
+          if [ "$STATUS" != "FINISHED" ]; then
+            jq -c '{id, status, error, errorInfo}' /tmp/record.json | while IFS= read -r l; do echo "::notice::EAS_RECORD:: $l"; done
+            # EAS build records carry presigned log-file URLs; the runner can fetch and grep
+            # them so the real cloud-build error is visible without the owner opening the UI.
+            jq -r '.logFiles[]?' /tmp/record.json > /tmp/logurls.txt
+            if [ -s /tmp/logurls.txt ]; then
+              {
+                echo "### EAS cloud-build log excerpts (error/FAILURE/Exception/Caused by)"
+                echo '```'
+                while read -r LURL; do
+                  curl -fsSL -o /tmp/easlog.txt "$LURL" || continue
+                  grep -inE "(^|[^a-z])(error|FAILURE|Exception|Caused by|Execution failed|What went wrong)" /tmp/easlog.txt | head -25
+                done < /tmp/logurls.txt
+                echo '```'
+              } >> "$GITHUB_STEP_SUMMARY"
+              while read -r LURL; do
+                curl -fsSL -o /tmp/easlog.txt "$LURL" || continue
+                grep -inE "(^|[^a-z])(error|FAILURE|Exception|Caused by|Execution failed|What went wrong)" /tmp/easlog.txt | head -6 | while IFS= read -r l; do echo "::notice::EAS_LOG:: $l"; done
+              done < /tmp/logurls.txt
+            else
+              echo "::notice::EAS_RECORD:: the record carries no presigned log URLs in this API shape; fetch the build page in a browser: $(jq -r '.error.docsUrl // .errorInfo.docsUrl // "https://expo.dev/accounts/archemman-first/projects/catercube/builds/" + (.id)' /tmp/record.json)"
+            fi
+          fi
           if [ "$STATUS" = "FINISHED" ]; then
             URL=$(jq -r '.artifacts.buildUrl // empty' /tmp/record.json)
             if [ -z "$URL" ]; then
