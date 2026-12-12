@@ -272,6 +272,12 @@ jobs:
 
           get_build_list () {
             eas build:list --platform android --limit 20 --json --non-interactive > /tmp/list.json 2> /tmp/list.err || true
+            {
+              echo "### eas build:list raw output (first 120 lines)"
+              echo '```json'
+              head -120 /tmp/list.json
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
             if ! jq -e . /tmp/list.json >/dev/null 2>&1; then
               echo "::notice::BUILD_STEP:: eas build:list output was not valid JSON ($(wc -c < /tmp/list.json) bytes); stderr head:"
               head -3 /tmp/list.err | while IFS= read -r l; do echo "::notice::BUILD_STEP:: $l"; done
@@ -284,23 +290,21 @@ jobs:
           # failure logs of an existing cloud build can be analysed without spending free-plan
           # quota. Remove the marker from the commit message to build again.
           if git log -1 --pretty=%B | grep -q "diagnose-only"; then
-            echo "::notice::BUILD_STEP:: diagnose-only commit - reading the latest pilot-android record (no submission)"
-            get_build_list
-            LATEST=$(jq -r '[.. | objects | select(.profile? == "pilot-android")][0].id // empty' /tmp/list.json)
-            if [ -n "$LATEST" ]; then
-              echo "DIAGNOSE-ONLY: reusing the latest pilot-android build record $LATEST (no submission)."
-              echo "$LATEST" > /tmp/build-id.txt
-              exit 0
-            fi
-            echo "::error::diagnose-only requested but no pilot-android build record was found in eas build:list."
-            exit 1
+            # The diagnose target is the known ERRORED build (eas build:list output does not
+            # carry a profile field, so profile-based lookups never matched - runs 48908112556
+            # and 48909032122). The fetch step reads its record and logs; no submission.
+            DIAG_ID='16d220ce-3971-4e2e-973a-1bd88e7a2f77'
+            echo "DIAGNOSE-ONLY: pointing the fetch step at the known ERRORED build $DIAG_ID (no submission)."
+            echo "$DIAG_ID" > /tmp/build-id.txt
+            exit 0
           fi
 
           # Reuse mode: if a pilot-android build for THIS exact commit already exists on EAS,
           # do not submit another one (free-plan quota); diagnose or wait on it instead. A new
           # commit SHA always produces a fresh submission.
           get_build_list
-          EXISTING=$(jq -r --arg sha "$GITHUB_SHA" '[.. | objects | select(.profile? == "pilot-android" and .gitCommitHash? == $sha)][0].id // empty' /tmp/list.json)
+          # gitCommitHash is unique per build; the list output does not carry a profile field.
+          EXISTING=$(jq -r --arg sha "$GITHUB_SHA" '[.[] | select(.gitCommitHash == $sha)][0].id // empty' /tmp/list.json)
           if [ -n "$EXISTING" ]; then
             echo "Build $EXISTING already exists for commit ${GITHUB_SHA::7} - reusing it (no new submission)."
             echo "$EXISTING" > /tmp/build-id.txt
