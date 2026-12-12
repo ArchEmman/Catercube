@@ -360,23 +360,32 @@ jobs:
           jq '{id, status, appVersion, appBuildVersion, gitCommitHash, error}' /tmp/record.json | tee -a "$GITHUB_STEP_SUMMARY"
           STATUS=$(jq -r .status /tmp/record.json)
           if [ "$STATUS" != "FINISHED" ]; then
+            {
+              echo "### EAS build record (status: $STATUS)"
+              echo '```json'
+              jq -c '{id, status, error, errorInfo}' /tmp/record.json
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
             jq -c '{id, status, error, errorInfo}' /tmp/record.json | while IFS= read -r l; do echo "::notice::EAS_RECORD:: $l"; done
             # EAS build records carry presigned log-file URLs; the runner can fetch and grep
             # them so the real cloud-build error is visible without the owner opening the UI.
+            # The job summary has no annotation cap, so generous excerpts are safe there.
             jq -r '.logFiles[]?' /tmp/record.json > /tmp/logurls.txt
             if [ -s /tmp/logurls.txt ]; then
-              {
-                echo "### EAS cloud-build log excerpts (error/FAILURE/Exception/Caused by)"
-                echo '```'
-                while read -r LURL; do
-                  curl -fsSL -o /tmp/easlog.txt "$LURL" || continue
-                  grep -inE "(^|[^a-z])(error|FAILURE|Exception|Caused by|Execution failed|What went wrong)" /tmp/easlog.txt | head -25
-                done < /tmp/logurls.txt
-                echo '```'
-              } >> "$GITHUB_STEP_SUMMARY"
               while read -r LURL; do
                 curl -fsSL -o /tmp/easlog.txt "$LURL" || continue
-                grep -inE "(^|[^a-z])(error|FAILURE|Exception|Caused by|Execution failed|What went wrong)" /tmp/easlog.txt | head -6 | while IFS= read -r l; do echo "::notice::EAS_LOG:: $l"; done
+                SIZE=$(wc -l < /tmp/easlog.txt)
+                {
+                  echo "### Log file ($SIZE lines) - matched error lines"
+                  echo '```'
+                  grep -inE "(^|[^a-z])(error|FAILURE|Exception|Caused by|Execution failed|What went wrong|exited with|OOM|Killed|daemon)" /tmp/easlog.txt | head -40
+                  echo '```'
+                  echo "### Last 80 lines of this log"
+                  echo '```'
+                  tail -80 /tmp/easlog.txt
+                  echo '```'
+                } >> "$GITHUB_STEP_SUMMARY"
+                grep -inE "(^|[^a-z])(error|FAILURE|Exception|Caused by|Execution failed|What went wrong|exited with|OOM|Killed|daemon)" /tmp/easlog.txt | head -8 | while IFS= read -r l; do echo "::notice::EAS_LOG:: $l"; done
               done < /tmp/logurls.txt
             else
               echo "::notice::EAS_RECORD:: the record carries no presigned log URLs in this API shape; fetch the build page in a browser: $(jq -r '.error.docsUrl // .errorInfo.docsUrl // "https://expo.dev/accounts/archemman-first/projects/catercube/builds/" + (.id)' /tmp/record.json)"
