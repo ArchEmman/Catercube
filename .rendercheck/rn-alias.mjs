@@ -8,7 +8,9 @@ import { readFileSync, existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 export async function resolve(specifier, context, next) {
-  if (specifier === 'react-native') return next('react-native-web', context);
+  if (specifier === 'react-native') {
+    return next(new URL('./rn-inline-shim.mjs', import.meta.url).href, context);
+  }
   if (specifier === 'expo-status-bar') {
     return {
       url: 'data:text/javascript,export const StatusBar=()=>null;export default {StatusBar};',

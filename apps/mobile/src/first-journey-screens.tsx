@@ -1,9 +1,10 @@
 import React from 'react';
-import { StyleSheet, Text, View, Pressable } from 'react-native';
+import { StyleSheet, Text, View, Pressable, Image } from 'react-native';
 import {
   FIRST_RUN_ACK,
   FIRST_RUN_BODY,
   FIRST_RUN_HEADLINE,
+  FIRST_RUN_SMALLPRINT,
   PREVIEW_MARKER,
   type EventOverviewModel
 } from './first-journey';
@@ -29,20 +30,31 @@ export function PreviewChip(): React.JSX.Element {
   );
 }
 
-/** First-run explanation — shown once per launch instead of a permanent sandbox wall of text. */
-export function FirstRunCard({ onAck }: { onAck: () => void }): React.JSX.Element {
+/**
+ * Full-screen welcome step (the honest stand-in for sign-in): this pilot build has no real
+ * accounts, so the app opens on a branded explanation — what is real, what is simulated — and one
+ * primary action into the event workspace. No fake credentials, no dead buttons.
+ */
+export function WelcomeScreen({ onAck }: { onAck: () => void }): React.JSX.Element {
   return (
-    <View style={firstRunStyles.card}>
-      <Text style={firstRunStyles.headline}>{FIRST_RUN_HEADLINE}</Text>
-      <Text style={firstRunStyles.body}>{FIRST_RUN_BODY}</Text>
+    <View style={welcomeStyles.screen}>
+      <Image
+        source={require('../assets/brand/catercube-logo.png')}
+        accessibilityLabel="CaterCube logo"
+        style={welcomeStyles.logo}
+      />
+      <Text style={welcomeStyles.headline}>{FIRST_RUN_HEADLINE}</Text>
+      <Text style={welcomeStyles.body}>{FIRST_RUN_BODY}</Text>
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={FIRST_RUN_ACK}
+        accessibilityHint="Enters the demo event workspace"
         onPress={onAck}
-        style={({ pressed }) => [firstRunStyles.ackBtn, pressed && firstRunStyles.ackBtnPressed]}
+        style={({ pressed }) => [welcomeStyles.cta, pressed && welcomeStyles.ctaPressed]}
       >
-        <Text style={firstRunStyles.ackBtnText}>{FIRST_RUN_ACK}</Text>
+        <Text style={welcomeStyles.ctaText}>{FIRST_RUN_ACK}</Text>
       </Pressable>
+      <Text style={welcomeStyles.smallPrint}>{FIRST_RUN_SMALLPRINT}</Text>
     </View>
   );
 }
@@ -122,43 +134,6 @@ const previewStyles = StyleSheet.create({
   }
 });
 
-const firstRunStyles = StyleSheet.create({
-  card: {
-    backgroundColor: tokens.colors.surface,
-    borderColor: tokens.colors.border,
-    borderRadius: tokens.radius.lg,
-    borderWidth: 1,
-    gap: tokens.spacing.sm,
-    padding: tokens.spacing.md
-  },
-  headline: {
-    color: tokens.colors.textPrimary,
-    fontSize: 18,
-    fontWeight: '700'
-  },
-  body: {
-    color: tokens.colors.textSecondary,
-    fontSize: 13,
-    lineHeight: 19
-  },
-  ackBtn: {
-    alignSelf: 'flex-start',
-    backgroundColor: tokens.colors.brand,
-    borderRadius: tokens.radius.sm,
-    minHeight: tokens.touchTargetMin,
-    justifyContent: 'center',
-    paddingHorizontal: tokens.spacing.lg
-  },
-  ackBtnPressed: {
-    backgroundColor: '#2b2b26'
-  },
-  ackBtnText: {
-    color: tokens.colors.textOnBrand,
-    fontSize: 15,
-    fontWeight: '700'
-  }
-});
-
 const overviewStyles = StyleSheet.create({
   card: {
     backgroundColor: tokens.colors.surface,
@@ -233,5 +208,58 @@ const overviewStyles = StyleSheet.create({
   safetyLine: {
     color: tokens.colors.textSecondary,
     fontSize: 13
+  }
+});
+
+const welcomeStyles = StyleSheet.create({
+  screen: {
+    alignItems: 'center',
+    backgroundColor: tokens.colors.canvas,
+    flex: 1,
+    justifyContent: 'center',
+    gap: tokens.spacing.md,
+    padding: tokens.spacing.lg
+  },
+  logo: {
+    height: 72,
+    marginBottom: tokens.spacing.xs,
+    resizeMode: 'contain',
+    width: 216
+  },
+  headline: {
+    color: tokens.colors.textPrimary,
+    fontSize: 22,
+    fontWeight: '700',
+    textAlign: 'center'
+  },
+  body: {
+    color: tokens.colors.textSecondary,
+    fontSize: 14,
+    lineHeight: 21,
+    textAlign: 'center'
+  },
+  cta: {
+    backgroundColor: tokens.colors.brand,
+    borderRadius: tokens.radius.md,
+    justifyContent: 'center',
+    marginTop: tokens.spacing.xs,
+    minHeight: tokens.touchTargetMin,
+    paddingHorizontal: tokens.spacing.lg,
+    width: '100%'
+  },
+  ctaPressed: {
+    backgroundColor: '#2b2b26'
+  },
+  ctaText: {
+    color: tokens.colors.textOnBrand,
+    fontSize: 16,
+    fontWeight: '700',
+    textAlign: 'center'
+  },
+  smallPrint: {
+    color: tokens.colors.textSecondary,
+    fontSize: 12,
+    lineHeight: 17,
+    textAlign: 'center'
   }
 });

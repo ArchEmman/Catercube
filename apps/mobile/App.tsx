@@ -37,7 +37,7 @@ import {
   eventOverviewModel,
   humanStatus
 } from './src/first-journey';
-import { EventOverviewCard, FirstRunCard, PreviewChip } from './src/first-journey-screens';
+import { EventOverviewCard, PreviewChip, WelcomeScreen } from './src/first-journey-screens';
 import { getDestinationsForRole } from './src/navigation';
 import { tokens } from './src/tokens';
 import {
@@ -105,9 +105,11 @@ function useAuthRuntime(): MobileAuthRuntime {
  */
 export interface AppProps {
   readonly initialDemoPrincipal?: Principal | null;
+  /** Render seam: capture post-welcome surfaces without tapping through (evidence renders only). */
+  readonly initialFirstRunSeen?: boolean;
 }
 
-export default function App({ initialDemoPrincipal }: AppProps = {}) {
+export default function App({ initialDemoPrincipal, initialFirstRunSeen }: AppProps = {}) {
   const auth = useAuthRuntime();
   /**
    * S29 polish — the demo session starts as the event host on the event workspace, so the first
@@ -118,8 +120,12 @@ export default function App({ initialDemoPrincipal }: AppProps = {}) {
   const [principal, setPrincipal] = useState<Principal | null>(
     initialDemoPrincipal === undefined ? defaultDemoPrincipal() : initialDemoPrincipal
   );
-  /** First-run explanation shown once per app launch, ahead of the event workspace. */
-  const [firstRunSeen, setFirstRunSeen] = useState<boolean>(false);
+  /**
+   * Welcome gate (S29 polish): one full-screen explanation per launch — the honest stand-in for
+   * sign-in, since this build has no real accounts. After it, the app behaves like a product:
+   * straight into the event workspace as the demo host, switcher secondary in the header.
+   */
+  const [firstRunSeen, setFirstRunSeen] = useState<boolean>(initialFirstRunSeen ?? false);
   const [bookings, setBookings] = useState<readonly BookingRecord[]>(() =>
     createInitialDemoBookings()
   );
@@ -445,6 +451,18 @@ export default function App({ initialDemoPrincipal }: AppProps = {}) {
     setBannerMessage(successMsg);
   }
 
+  // Welcome gate (S29 polish, demo branch only): a true full-screen branded step before any app
+  // chrome — the honest equivalent of sign-in for a build with no real accounts. The provider and
+  // not-configured modes return earlier in the render chain below and are never gated by this.
+  if (auth.mode.kind === 'demo_only' && !firstRunSeen) {
+    return (
+      <SafeAreaView style={styles.safeArea}>
+        <StatusBar style="dark" />
+        <WelcomeScreen onAck={() => setFirstRunSeen(true)} />
+      </SafeAreaView>
+    );
+  }
+
   return (
     <SafeAreaView style={styles.safeArea}>
       <StatusBar style="light" />
@@ -572,7 +590,6 @@ export default function App({ initialDemoPrincipal }: AppProps = {}) {
            * and the compact sandbox line in the switcher.
            */
           <>
-            {!firstRunSeen ? <FirstRunCard onAck={() => setFirstRunSeen(true)} /> : null}
             {firstEventOverview ? <EventOverviewCard model={firstEventOverview} /> : null}
 
             <View style={styles.card}>
@@ -638,11 +655,6 @@ export default function App({ initialDemoPrincipal }: AppProps = {}) {
                 Active as {shortName(principal.name)} · {roleLabel(principal.role)}
               </Text>
             </View>
-
-            {/* First-run explanation (S29 polish): shown once per launch, ahead of the event —
-                the launch lands directly on the workspace, so this is the first screen's copy. */}
-            {!firstRunSeen ? <FirstRunCard onAck={() => setFirstRunSeen(true)} /> : null}
-
             {/* Event-first workspace (S29 polish): the host's first tab IS the event. */}
             {principal.role === 'client' && currentTabId === 'overview' && firstEventOverview ? (
               <EventOverviewCard model={firstEventOverview} />

@@ -8,12 +8,14 @@
   sandbox notice. The uploaded "screenshot" turned out to be a stale Actions-page capture — no app
   image exists; fixes were located from code (the floating-control note in the handoff stands: the
   app owns no overlays; app-side edge contributors were fixed anyway).
-- **Implemented (S29 round 4):** the demo session now starts as the event host on the EVENT
-  workspace — new `src/first-journey.ts` (fixture-faithful overview model: IST date, human status,
+- **Implemented (S29 round 4, owner-feedback revision):** the demo flow now opens native branded
+  splash → full-screen `WelcomeScreen` (the honest stand-in for sign-in: logo, what is simulated,
+  "Explore the preview", small print "No sign-in in this pilot build — you continue as the demo
+  event host"; demo branch only, provider modes never gated) → the event workspace as the event
+  host — new `src/first-journey.ts` (fixture-faithful overview model: IST date, human status,
   booked menu + declared allergens, quote total + configured-rate notice, allergy/dietary brief,
   equipment counts; no IDs) and `src/first-journey-screens.tsx` (PreviewChip quiet persistent
-  "Preview · Demo data" marker; one-time FirstRunCard "A working preview of CaterCube" with an
-  unmistakable simulated/no-real-sign-in explanation; EventOverviewCard). `App.tsx`: Overview is
+  "Preview · Demo data" marker; WelcomeScreen; EventOverviewCard). `App.tsx`: Overview is
   the client's first tab; the identity chooser is now a compact secondary "Explore the pilot as"
   switcher after "Switch role"; fixture IDs no longer print as product content (`{p.id}` row IDs
   and `DEMO-BK-101 ·` card titles removed; booking cards lead "80 Guests · Hall B" + human status);
@@ -21,13 +23,17 @@
   (clip fix). Disclosure stays unmistakable: header "Sandbox Pilot (India)" + persistent chip +
   first-run card + "(Synthetic Venue)"/"(Synthetic Fixture)" fixture markers + configured-rate
   notice. Brand tokens untouched; no gradients/glow/eyebrows/decorative numbers.
-- **Verification ledger (exact):** typecheck 0 errors; `npm test` → **830 passing (90 core +
-  403 admin + 337 mobile)** — 19 new `first-journey.test.ts` (fixture-faithful model, zero fixture
-  IDs in rendered model/JSX text, exhaustive status language, App wiring guards, status-bar inset
-  + tab-bar padding + no-overlap guards); render evidence `.rendercheck/render-firstjourney.mjs` →
-  `out/firstjourney-launch.html` + `firstjourney-persona-switcher.html` +
-  `firstjourney-overview-tab.html` (real `App` via react-native-web SSR); contrast harness extended
-  to 25 pairs — **25/25 pass**; `android.versionCode` bumped to **2** before any new build.
+- **Verification ledger (exact):** typecheck 0 errors; `npm test` → **831 passing (90 core +
+  403 admin + 338 mobile)** — 19 new `first-journey.test.ts` (fixture-faithful model, zero fixture
+  IDs in rendered model/JSX text, exhaustive status language, welcome-gate wiring guards,
+  status-bar inset + tab-bar padding + no-overlap guards); render evidence
+  `.rendercheck/render-firstjourney.mjs` → inline-styled DOM → `.rendercheck/rasterize.mjs` →
+  **six PNGs** (`firstjourney-{launch,workspace,persona-switcher,vendor-view,supervisor-view,
+  overview-tab}.png`, index at `out/index.html`) after the owner reported the HTML pages rendered
+  unstyled/blank in their viewer — rasterized from the real component DOM (fontkit metrics + sharp);
+  contrast harness 25 pairs — **25/25 pass**; `android.versionCode` bumped to **2** before any new
+  build. Owner's two 2026-12-12 device screenshots inspected: they show the OLD build's chooser
+  (round-4 not yet built) and the degraded HTML evidence, respectively.
 - **Quota gate honoured:** NO cloud build was run. Next step is owner visual approval of the
   renders; only then ONE EAS build via the existing reviewer-gated Actions flow (versionCode 2),
   with report+diagnose (no retry) on failure.

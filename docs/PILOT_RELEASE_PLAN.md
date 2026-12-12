@@ -162,29 +162,38 @@ remove the app-side contributors (header top inset, tab-bar edge padding).
   its configured-rate notice, allergy/dietary brief, equipment counts), `humanStatus()`, disclosure
   copy (`PREVIEW_MARKER`, first-run headline/body). No IDs, no invented facts.
 - `apps/mobile/src/first-journey-screens.tsx` — presentational `PreviewChip` (quiet persistent
-  "Preview · Demo data" marker on every demo surface), `FirstRunCard` (one-time per launch:
-  simulated data + no real sign-in, 44px "Got it"), `EventOverviewCard` (the event workspace:
+  "Preview · Demo data" marker on every demo surface), `WelcomeScreen` — a full-screen branded
+  first-launch step (logo, what is simulated, one "Explore the preview" action, honest small print:
+  "No sign-in in this pilot build — you continue as the demo event host"), the honest stand-in for
+  sign-in since the build has no real accounts; plus `EventOverviewCard` (the event workspace:
   menu → quote → allergy & dietary safety → equipment). Token-only colours.
-- `apps/mobile/App.tsx` — demo session now STARTS as the event host on the event workspace
-  (Overview tab first for the client); the identity chooser is a compact secondary "Explore the
-  pilot as" switcher reachable after "Switch role", and no fixture ID is printed as product content
-  anywhere (`{p.id}`/booking-ID text removed); the header pads for the Android status bar
-  (`RNStatusBar.currentHeight`); the tab bar gains edge padding; booking cards lead with
-  "80 Guests · Hall B" and a human status label instead of `DEMO-BK-101` and a raw enum.
+- `apps/mobile/App.tsx` — the demo branch opens with a NATIVE branded splash (splash config was
+  already dark `#0d0d0b` + logo) → a full-screen `WelcomeScreen` gate (early return before any
+  header/tab chrome, demo branch only; provider and not-configured modes never gated) → the event
+  workspace as the event host (Overview tab first for the client); the identity chooser is a
+  compact secondary "Explore the pilot as" switcher reachable after "Switch role", and no fixture
+  ID is printed as product content anywhere (`{p.id}`/booking-ID text removed); the header pads
+  for the Android status bar (`RNStatusBar.currentHeight`); the tab bar gains edge padding;
+  booking cards lead with "80 Guests · Hall B" and a human status label instead of `DEMO-BK-101`
+  and a raw enum.
 - `android.versionCode` bumped to `2` in `apps/mobile/app.json` (before any new build, per §7 rule).
 
-**Verification (exact):** typecheck 0 errors; `npm test` → **830 passing (90 core + 403 admin +
-337 mobile)**, including 19 new `first-journey.test.ts` tests (fixture-faithful model, no fixture
-IDs in rendered model or JSX text, status language exhaustive, App wiring guards); render evidence
-`.rendercheck/render-firstjourney.mjs` → **five pages** in `.rendercheck/out/`:
-`firstjourney-launch.html` (real `App`: header → preview chip → persona bar → first-run card →
-event workspace → host tabs), `firstjourney-persona-switcher.html` (entry surface via the
-`initialDemoPrincipal={null}` render seam), `firstjourney-overview-tab.html`,
-`firstjourney-vendor-view.html` (role-scoped Orders tab — the projection hides the exact client
-venue, as designed), `firstjourney-supervisor-view.html`; contrast harness extended to 25 token
-pairs — **25/25
+**Verification (exact):** typecheck 0 errors; `npm test` → **831 passing (90 core + 403 admin +
+338 mobile)**, including 19 new `first-journey.test.ts`
+tests (fixture-faithful model, no fixture IDs in rendered model or JSX text, status language
+exhaustive, welcome-gate wiring guards); render evidence
+`.rendercheck/render-firstjourney.mjs` → **six pages** in `.rendercheck/out/` rasterized to PNG by
+`.rendercheck/rasterize.mjs` (real inline-styled DOM → fontkit text metrics → sharp):
+`firstjourney-launch.png` (welcome step), `firstjourney-workspace.png` (header → preview chip →
+persona bar → event workspace → host tabs), `firstjourney-persona-switcher.png` (entry surface via
+the `initialDemoPrincipal={null}` render seam), `firstjourney-vendor-view.png` (role-scoped Orders
+tab — the projection hides the exact client venue, as designed),
+`firstjourney-supervisor-view.png`, `firstjourney-overview-tab.png`; index at
+`.rendercheck/out/index.html`; contrast harness extended to 25 token pairs — **25/25
 pass** (chip 7.91:1, status chip 8.3:1, first-run body 8.92:1, active tab 17.25:1). Render evidence
-proves structure/copy only, not native device layout — no emulator exists here.
+proves structure/copy/colour at phone width, not native Android rasterization — no emulator or
+browser exists here; the PNGs are painted from the real component DOM with DejaVu metrics, so
+device text wrap will differ slightly.
 
 **Gate (unchanged, owner instruction):** no cloud build before the owner reviews the renders and
 approves visually. After approval: at most ONE EAS build via the existing protected Actions flow

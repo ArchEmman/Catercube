@@ -27,7 +27,9 @@ export const FIRST_RUN_BODY =
   'This build walks one synthetic event end to end with sample data. Every identity, booking and ' +
   'action is simulated — nothing is sent anywhere. There is no real sign-in, payment, or messaging ' +
   'in this pilot.';
-export const FIRST_RUN_ACK = 'Got it';
+export const FIRST_RUN_ACK = 'Explore the preview';
+export const FIRST_RUN_SMALLPRINT =
+  'No sign-in in this pilot build — you continue as the demo event host. Persona switching stays available in the header.';
 
 /** The demo session starts as the event host — the journey evaluators are asked to walk. */
 export function defaultDemoPrincipal(

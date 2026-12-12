@@ -72,23 +72,30 @@ function write(name, title, caption, element, maxWidth) {
   console.log(`rendered .rendercheck/out/${name} (${html.length} bytes)`);
 }
 
-// 1. The full first screen, exactly as a fresh launch draws it: brand header (with the Android
-//    status-bar inset padding), quiet preview chip, active-persona bar, the one-time first-run
-//    explanation, and the event workspace with the host's tabs (Overview first).
+// 1. Fresh launch: the full-screen welcome step (honest stand-in for sign-in — the build has no
+//    real accounts), which the native branded splash precedes on the device.
 write(
   'firstjourney-launch.html',
-  'CaterCube pilot · first launch (event workspace)',
-  'Real App render · brand header + preview chip + first-run card + event workspace + host tabs. Structure/copy evidence only, not native device layout.',
+  'CaterCube pilot · fresh launch — welcome step',
+  'Real App render · branded splash (native, not renderable here) → this welcome screen → the event workspace. Structure/copy evidence only, not native device layout.',
   React.createElement(App)
 );
 
-// 2. The host Overview-tab card on its own, with the persistent marker, as the workspace tab
-//    renders it after the first-run card is acknowledged.
+// 2. The host's first screen after the welcome: brand header (with the Android status-bar inset
+//    padding), quiet preview chip, active-persona bar, and the event workspace (Overview first).
+write(
+  'firstjourney-workspace.html',
+  'CaterCube pilot · event workspace (after the welcome)',
+  'Real App render · brand header + preview chip + persona bar + the synthetic event + host tabs with Overview first.',
+  React.createElement(App, { initialFirstRunSeen: true })
+);
+
+// 3. The host Overview-tab card on its own, with the persistent marker.
 const overview = eventOverviewModel(createInitialDemoBookings()[0]);
 write(
   'firstjourney-overview-tab.html',
-  'CaterCube pilot · host Overview tab (after first run)',
-  'Real EventOverviewCard + PreviewChip with the fixture-derived model. This is the tab content rendered inside the app frame on page 1.',
+  'CaterCube pilot · host Overview tab card',
+  'Real EventOverviewCard + PreviewChip with the fixture-derived model. This is the tab content rendered inside the workspace frame on page 2.',
   React.createElement(
     'div',
     { style: { backgroundColor: '#faf9f6', padding: '16px', display: 'flex', flexDirection: 'column', gap: '12px', minHeight: '100vh' } },
@@ -97,31 +104,31 @@ write(
   )
 );
 
-// 3. The entry surface via the render seam (`initialDemoPrincipal={null}`): what the owner sees
+// 4. The entry surface via the render seam (`initialDemoPrincipal={null}`): what the owner sees
 //    after tapping "Switch role" — the event remains on screen, the demo personas collapse into a
 //    compact secondary switcher, and no fixture ID is printed as product content.
 write(
   'firstjourney-persona-switcher.html',
   'CaterCube pilot · persona switcher (after "Switch role")',
-  'Real App render with the entry surface: first-run card + event workspace + compact persona switcher. Production launches on page 1; this surface appears on demand.',
-  React.createElement(App, { initialDemoPrincipal: null })
+  'Real App render with the entry surface: event workspace + compact persona switcher. Production launches on page 1; this surface appears on demand.',
+  React.createElement(App, { initialFirstRunSeen: true, initialDemoPrincipal: null })
 );
 
-// 4. The partner caterer's first screen (role-scoped, same treatment): the Orders tab leads with
+// 5. The partner caterer's first screen (role-scoped, same treatment): the Orders tab leads with
 //    event facts and a human status label instead of the DEMO-BK-101 booking ID and raw enum.
 const vendorPrincipal = DEMO_PRINCIPALS.find((p) => p.role === 'vendor');
 write(
   'firstjourney-vendor-view.html',
   'CaterCube pilot · partner caterer (after switching role)',
-  'Real App render starting as the vendor persona: Orders tab with the same event, human status, and the secondary switcher still reachable via "Switch role".',
-  React.createElement(App, { initialDemoPrincipal: vendorPrincipal })
+  'Real App render starting as the vendor persona: Orders tab with the same event, human status, and the least-privilege projection (exact client venue hidden).',
+  React.createElement(App, { initialFirstRunSeen: true, initialDemoPrincipal: vendorPrincipal })
 );
 
-// 5. The field supervisor's first screen: Assigned Jobs with the same event-fact-first cards.
+// 6. The field supervisor's first screen: Assigned Jobs with the same event-fact-first cards.
 const supervisorPrincipal = DEMO_PRINCIPALS.find((p) => p.role === 'supervisor');
 write(
   'firstjourney-supervisor-view.html',
   'CaterCube pilot · field supervisor (after switching role)',
   'Real App render starting as the supervisor persona: Assigned Jobs tab with the same event, human status, and safety-brief acknowledgements.',
-  React.createElement(App, { initialDemoPrincipal: supervisorPrincipal })
+  React.createElement(App, { initialFirstRunSeen: true, initialDemoPrincipal: supervisorPrincipal })
 );

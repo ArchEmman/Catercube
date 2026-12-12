@@ -14,6 +14,7 @@ import {
   FIRST_RUN_ACK,
   FIRST_RUN_BODY,
   FIRST_RUN_HEADLINE,
+  FIRST_RUN_SMALLPRINT,
   PREVIEW_MARKER
 } from './first-journey.ts';
 
@@ -150,7 +151,8 @@ describe('first journey: disclosure copy', () => {
     assert.ok(FIRST_RUN_HEADLINE.length > 0);
     assert.match(FIRST_RUN_BODY, /simulated/i);
     assert.match(FIRST_RUN_BODY, /no real sign-in/i);
-    assert.ok(FIRST_RUN_ACK.length > 0);
+    assert.equal(FIRST_RUN_ACK, 'Explore the preview');
+    assert.match(FIRST_RUN_SMALLPRINT, /demo event host/);
   });
 });
 
@@ -171,9 +173,25 @@ describe('first journey: App wiring guards (render-free source checks)', () => {
     assert.match(code, /currentTabId === 'overview'/);
   });
 
-  it('the first-run explanation renders ahead of the workspace, once per launch', () => {
-    assert.match(code, /<FirstRunCard onAck=\{\(\) => setFirstRunSeen\(true\)\} \/>/);
-    assert.match(code, /firstRunSeen/);
+  it('the welcome screen gates the demo branch as a full screen, ahead of all app chrome', () => {
+    assert.match(code, /<WelcomeScreen onAck=\{\(\) => setFirstRunSeen\(true\)\} \/>/);
+    // Full-screen early return: welcome is drawn before the header/tab chrome exists.
+    const gateAt = code.indexOf("auth.mode.kind === 'demo_only' && !firstRunSeen");
+    const headerAt = code.indexOf('<View style={[styles.header, styles.headerWithInset]}>');
+    assert.ok(gateAt > 0, 'the welcome gate must exist');
+    assert.ok(headerAt > gateAt, 'welcome must return before the header renders');
+    // It is demo-branch-only: the provider arm must appear before the gate in the chain-less order.
+    assert.match(code, /auth\.mode\.kind === 'enabled' \?/, 'provider surface unchanged');
+  });
+
+  it('the welcome screen shows the brand mark and the honest small print (screens source)', () => {
+    const screens = readFileSync(
+      fileURLToPath(new URL('./first-journey-screens.tsx', import.meta.url)),
+      'utf8'
+    );
+    assert.match(screens, /catercube-logo\.png/, 'the welcome screen carries the brand mark');
+    assert.match(screens, /welcomeStyles\.smallPrint/, 'the honest continuation note is rendered');
+    assert.doesNotMatch(screens, /Sign in|password|OTP/, 'no fake sign-in affordances');
   });
 
   it('the quiet preview marker is present on demo surfaces', () => {
