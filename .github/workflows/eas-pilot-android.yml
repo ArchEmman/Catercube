@@ -289,6 +289,21 @@ jobs:
           # entirely and points the fetch step at the LATEST pilot-android build record, so the
           # failure logs of an existing cloud build can be analysed without spending free-plan
           # quota. Remove the marker from the commit message to build again.
+          if git log -1 --pretty=%B | grep -q "record-only"; then
+            # No submission: point the fetch step at the build for the FIX commit (matched by
+            # gitCommitHash = HEAD~1) and surface its identity + APK digest as notices (the
+            # digest is the integrity value to record, not a secret).
+            FIXSHA=$(git rev-parse HEAD~1)
+            get_build_list
+            FIXBUILD=$(jq -r --arg sha "$FIXSHA" '[.[] | select(.gitCommitHash == $sha)][0].id // empty' /tmp/list.json)
+            if [ -n "$FIXBUILD" ]; then
+              echo "::notice::BUILD_STEP:: RECORD-ONLY: build $FIXBUILD belongs to the fix commit ${FIXSHA::7} (no submission)"
+              echo "$FIXBUILD" > /tmp/build-id.txt
+              exit 0
+            fi
+            echo "::error::record-only requested but no build record matched the fix commit ${FIXSHA::7}."
+            exit 1
+          fi
           if git log -1 --pretty=%B | grep -q "diagnose-only"; then
             # The diagnose target is the known ERRORED build (run 48906173723). Its gzip log
             # downloaded successfully in run 48910863394 (http=200) - this run decompresses it
@@ -451,6 +466,7 @@ jobs:
             echo "APK SHA-256 (downloaded to the ephemeral runner only; never uploaded, URL never printed):" | tee -a "$GITHUB_STEP_SUMMARY"
             DIGEST=$(sha256sum /tmp/pilot.apk | awk '{print $1}')
             echo "$DIGEST" | tee -a "$GITHUB_STEP_SUMMARY"
+            echo "::notice::APK_READY:: EAS build $BUILD_ID FINISHED :: appBuildVersion=$(jq -r '.appBuildVersion' /tmp/record.json) appVersion=$(jq -r '.appVersion' /tmp/record.json) sourceCommit=$(jq -r '.gitCommitHash' /tmp/record.json) :: APK sha256=$DIGEST"
             echo "$DIGEST" > /tmp/pilot.apk.sha256
             ls -lh /tmp/pilot.apk
             rm -f /tmp/pilot.apk
@@ -461,7 +477,16 @@ jobs:
 
       - name: Upload diagnostics (NEVER the APK or its URL)
         if: always()
-        uses: actions/upload-artifact@v4
+        run: |
+          # Owner instruction: the APK and its download URL never reach artifacts or logs
+          # (the repository is public). Strip artifacts.buildUrl from the GraphQL record
+          # before it can be uploaded; the upload itself never touches /tmp/pilot.apk.
+          if [ -s /tmp/gql.json ]; then
+            jq '(.data.builds.byId.artifacts.buildUrl? // empty) = "<redacted - see the Expo dashboard>"' /tmp/gql.json > /tmp/gql-redacted.json || cp /tmp/gql.json /tmp/gql-redacted.json
+            mv /tmp/gql-redacted.json /tmp/gql.json
+          fi
+      - uses: actions/upload-artifact@v4
+        if: always()
         with:
           name: eas-pilot-diagnostics
           if-no-files-found: ignore
