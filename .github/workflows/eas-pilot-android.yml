@@ -268,6 +268,21 @@ jobs:
         working-directory: apps/mobile
         run: |
           set -e
+          # Diagnose-only mode: a commit message containing "[diagnose-only]" skips submission
+          # entirely and points the fetch step at the LATEST pilot-android build record, so the
+          # failure logs of an existing cloud build can be analysed without spending free-plan
+          # quota. Remove the marker from the commit message to build again.
+          if git log -1 --pretty=%B | grep -q "diagnose-only"; then
+            LATEST=$(eas build:list --platform android --limit 20 --json --non-interactive 2>/dev/null \
+              | jq -r '[.[] | select(.profile == "pilot-android")][0].id // empty')
+            if [ -n "$LATEST" ]; then
+              echo "DIAGNOSE-ONLY: reusing the latest pilot-android build record $LATEST (no submission)."
+              echo "$LATEST" > /tmp/build-id.txt
+              exit 0
+            fi
+            echo "::error::diagnose-only requested but no pilot-android build record exists yet."
+            exit 1
+          fi
           # Reuse mode: if a pilot-android build for THIS exact commit already exists on EAS,
           # do not submit another one (free-plan quota); diagnose or wait on it instead. A new
           # commit SHA always produces a fresh submission.
