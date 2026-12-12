@@ -38,10 +38,11 @@ describe('the two sign-in surfaces are separate branches', () => {
   });
 
   it('renders the demo chooser only in the demo mode branch', () => {
-    // The demo chooser is the final `else` of a chain whose earlier arms are provider and
-    // not-configured. Assert the not_configured arm exists *before* the chooser.
+    // The demo persona switcher (inside the event-first entry surface) is the final `else` of a
+    // chain whose earlier arms are provider and not-configured. Assert the not_configured arm
+    // exists *before* the switcher.
     const notConfiguredAt = code.indexOf("auth.mode.kind === 'not_configured'");
-    const chooserAt = code.indexOf('Choose a demo identity');
+    const chooserAt = code.indexOf('Explore the pilot as');
     assert.ok(notConfiguredAt > 0, 'the unavailable screen must be a distinct branch');
     assert.ok(chooserAt > notConfiguredAt, 'the demo chooser must come after the unavailable branch');
   });

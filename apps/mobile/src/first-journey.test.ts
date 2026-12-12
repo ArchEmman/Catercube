@@ -1,0 +1,207 @@
+import { describe, it } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import {
+  createInitialDemoBookings,
+  DEMO_PRINCIPALS,
+  type BookingStatus
+} from '@catercube/core';
+import {
+  defaultDemoPrincipal,
+  eventOverviewModel,
+  humanStatus,
+  FIRST_RUN_ACK,
+  FIRST_RUN_BODY,
+  FIRST_RUN_HEADLINE,
+  PREVIEW_MARKER
+} from './first-journey.ts';
+
+/**
+ * S29 polish — the event-first first journey.
+ *
+ * The pilot's first screen must be a working event, not a sandbox identity chooser, and internal
+ * fixture IDs must never appear as ordinary product content. These tests pin the derived model to
+ * existing fixture facts (no invented dishes, prices, or claims) and the App wiring to the
+ * event-first contract — the same render-free source-guard style the other suites use.
+ */
+
+const ALL_STATUSES: readonly BookingStatus[] = [
+  'DRAFT',
+  'REQUESTED',
+  'VENDOR_ACCEPTED',
+  'VENDOR_REJECTED',
+  'OPERATIONS_ASSIGNED',
+  'PICKUP_COMPLETED',
+  'ARRIVED_AT_VENUE',
+  'SERVING_STARTED',
+  'EQUIPMENT_RETURNED',
+  'CLOSED',
+  'CANCELLED'
+];
+
+describe('first journey: default demo session', () => {
+  it('starts as the event host (client), the journey evaluators are asked to walk', () => {
+    const host = defaultDemoPrincipal();
+    assert.equal(host.role, 'client');
+    assert.ok(DEMO_PRINCIPALS.includes(host), 'the default principal is a real fixture principal');
+  });
+});
+
+describe('first journey: status language', () => {
+  it('every booking status maps to non-empty product language (exhaustive)', () => {
+    for (const status of ALL_STATUSES) {
+      const label = humanStatus(status);
+      assert.ok(label.length > 0, `${status} needs product copy`);
+    }
+  });
+
+  it('the seeded booking status reads as crew-assigned prep, not a raw enum', () => {
+    const booking = createInitialDemoBookings()[0]!;
+    assert.equal(booking.status, 'OPERATIONS_ASSIGNED');
+    assert.notEqual(humanStatus(booking.status), 'OPERATIONS_ASSIGNED');
+    assert.match(humanStatus(booking.status), /Crew assigned/);
+  });
+});
+
+describe('first journey: the event overview model is fixture-faithful', () => {
+  const booking = createInitialDemoBookings()[0]!;
+  const model = eventOverviewModel(booking);
+
+  it('renders no internal fixture IDs anywhere in the model (list keys stay keys)', () => {
+    // MenuHighlight.key exists only so React lists can key rows; it is excluded here because the
+    // source guard below pins `.key` away from rendered text.
+    const serialized = JSON.stringify({
+      ...model,
+      menuHighlights: model.menuHighlights.map((item) => ({
+        name: item.name,
+        category: item.category,
+        allergenNote: item.allergenNote
+      }))
+    });
+    for (const forbidden of [
+      'DEMO-BK-101',
+      'demo_client_1',
+      'demo_vendor_spice',
+      'demo_vendor_coastal',
+      'demo_fw_1',
+      'demo_sup_1',
+      'item_paneer_tikka',
+      'item_avial_stew',
+      'item_dal_makhani',
+      'item_elaneer_payasam'
+    ]) {
+      assert.ok(!serialized.includes(forbidden), `fixture id must not surface as product content: ${forbidden}`);
+    }
+  });
+
+  it('shows the event facts exactly as the fixture states them', () => {
+    assert.match(model.dateLabel, /18 Dec[^\d]*2026/);
+    assert.match(model.dateLabel, /6:30 pm IST/);
+    assert.match(model.dateLabel, /IST/);
+    assert.equal(model.guestCount, 80);
+    assert.equal(model.venue, 'Hall B, Indiranagar Club Courtyard (Synthetic Venue)');
+    assert.equal(model.catererName, 'Dakshin Hearth Kitchens (Synthetic Fixture)');
+    assert.match(model.statusLabel, /Crew assigned/);
+  });
+
+  it('lists the booked menu items, in the order the host chose them', () => {
+    const fixtureNames = [
+      'Charcoal Paneer Tikka Skewers',
+      'Heirloom Vegetable Avial & Appam',
+      'Slow-Simmered Black Dal & Saffron Pulao',
+      'Tender Coconut Payasam (Nut-Free Option)'
+    ];
+    assert.equal(model.menuHighlights.length, fixtureNames.length);
+    model.menuHighlights.forEach((item, index) => {
+      assert.equal(item.name, fixtureNames[index]);
+    });
+    assert.match(model.menuHighlights[0]!.allergenNote, /Dairy/);
+  });
+
+  it('keeps the quote honest: snapshot total, per-item lines absent, configured-rate notice intact', () => {
+    assert.match(model.totalEstimateLabel, /₹/);
+    assert.match(model.totalEstimateLabel, /Total Estimate/);
+    assert.ok(model.rateNotice !== null && model.rateNotice.length > 0);
+    assert.equal(model.rateNotice, booking.quoteSnapshot.isConfiguredRateNotice);
+  });
+
+  it('carries the allergy and dietary brief verbatim, including the host notes', () => {
+    assert.equal(model.allergensLabel, 'Peanuts, Tree Nuts');
+    assert.equal(model.dietaryLabel, 'Jain-friendly counter (20 guests)');
+    assert.match(model.hostNotesLabel, /nut-free/i);
+    assert.equal(model.vendorAckLabel, 'Caterer confirmed the allergy brief');
+    assert.equal(model.fieldReadLabel, 'Field team has not read the brief yet');
+  });
+
+  it('summarises the dispatched equipment with the fixture counts', () => {
+    assert.match(model.equipmentLine, /8 chafing dishes/);
+    assert.match(model.equipmentLine, /100 plates/);
+    assert.match(model.equipmentLine, /16 serving utensils/);
+  });
+});
+
+describe('first journey: disclosure copy', () => {
+  it('the persistent marker is short, quiet, and states both demo facts', () => {
+    assert.equal(PREVIEW_MARKER, 'Preview · Demo data');
+  });
+
+  it('the first-run explanation is unmistakable about simulation and sign-in', () => {
+    assert.ok(FIRST_RUN_HEADLINE.length > 0);
+    assert.match(FIRST_RUN_BODY, /simulated/i);
+    assert.match(FIRST_RUN_BODY, /no real sign-in/i);
+    assert.ok(FIRST_RUN_ACK.length > 0);
+  });
+});
+
+describe('first journey: App wiring guards (render-free source checks)', () => {
+  const appSource = readFileSync(fileURLToPath(new URL('../App.tsx', import.meta.url)), 'utf8');
+  const code = appSource
+    .replace(/\/\*[\s\S]*?\*\//g, '')
+    .split('\n')
+    .filter((line) => !line.trim().startsWith('//'))
+    .join('\n');
+
+  it('the demo session starts as the event host, not on an empty chooser', () => {
+    assert.match(code, /defaultDemoPrincipal\(\)/);
+  });
+
+  it('the event workspace renders both at entry and as the host Overview tab', () => {
+    assert.match(code, /<EventOverviewCard model=\{firstEventOverview\}/);
+    assert.match(code, /currentTabId === 'overview'/);
+  });
+
+  it('the first-run explanation renders ahead of the workspace, once per launch', () => {
+    assert.match(code, /<FirstRunCard onAck=\{\(\) => setFirstRunSeen\(true\)\} \/>/);
+    assert.match(code, /firstRunSeen/);
+  });
+
+  it('the quiet preview marker is present on demo surfaces', () => {
+    assert.match(code, /<PreviewChip \/>/);
+    assert.match(code, /auth\.mode\.kind === 'demo_only' \? <PreviewChip \/> : null/);
+  });
+
+  it('no fixture ID is printed as product content in JSX text', () => {
+    // `key={p.id}` is a React list key, not rendered content; rendered text children are banned.
+    assert.doesNotMatch(code, />\s*\{p\.id\}/, 'identity rows must not print fixture IDs');
+    assert.doesNotMatch(code, />\s*\{item\.key\}\s*<\/Text>/, 'menu keys must stay keys');
+    assert.doesNotMatch(code, /identityId/, 'the fixture-ID style must be gone');
+    assert.doesNotMatch(code, /\{b\.id\} · /, 'booking cards must not lead with the booking ID');
+  });
+
+  it('the header pads for the Android status bar (collision fix)', () => {
+    assert.match(code, /headerWithInset/);
+    assert.match(code, /RNStatusBar\.currentHeight/);
+  });
+
+  it('the tab bar keeps controls away from the screen edge (clip fix)', () => {
+    const tabBar = /tabBar: \{[^}]*\}/.exec(code)?.[0] ?? '';
+    assert.match(tabBar, /paddingBottom/);
+    assert.doesNotMatch(appSource, /position:\s*'absolute'/, 'no app-owned overlays may appear');
+  });
+
+  it('the status pill uses product language, not the raw enum', () => {
+    assert.match(code, /\{humanStatus\(b\.status\)\}/);
+    assert.doesNotMatch(code, /<Text style=\{styles\.pillDarkText\}>\{b\.status\}<\/Text>/);
+  });
+});

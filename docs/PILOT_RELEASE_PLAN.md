@@ -36,7 +36,8 @@ Store step exists in this profile.**
 | `EXPO_PUBLIC_SUPABASE_AUTH_ENABLED` | `false` | Supabase auth explicitly off — real sign-in unreachable |
 | Supabase URL / publishable key | **absent** | No endpoint, no key, nothing provider-shaped is bundled |
 
-- **Package:** `com.catercube.pilot` · **Version:** `0.1.0` · **versionCode:** `1` (auto-increments per build).
+- **Package:** `com.catercube.pilot` · **Version:** `0.1.0` · **versionCode:** `2` (bumped from `1`
+  for the round-4 rebuild; each additional build bumps it manually — `autoIncrement` is `false`).
 - **`production` profile** (documented in the same file): store bundle (`app-bundle`), deployment
   labelled `production`, **no demo flag** — the fail-closed default is pinned by tests: a production
   build refuses demo identities even if the flag leaks in.
@@ -142,6 +143,49 @@ the local gate and `npm install` does not build workspaces. Fixed by `prepare: "
 `packages/core` (commit `042cbf9`); verified locally (rm -rf dist && npm install → rebuilt;
 suite 811 green). The expo-doctor `app.json` warning line was never resolved to specific
 fields — the build SUCCEEDED with it present, so it was advisory-only.
+
+### 5c. Round 4 (S29) — event-first first screen (implementation done; owner visual approval pending)
+
+Owner verdict on build `26b6ecf7…` (versionCode 1): the product impression was unacceptable — the
+first screen read as a "sandbox identity chooser". Three named defects: Android status bar colliding
+with the brand header; a floating control clipped at the screen edge; the first screen dominated by
+synthetic identities/IDs plus a large sandbox notice. The 2026-12-12 screenshot upload proved to be
+a stale GitHub-Actions page capture (run #22), not an app image — fixes were located from code, and
+the prior note stands: the app owns no floating overlays (`position:'absolute'`/`zIndex`/`elevation`
+are guard-tested absent), so edge clipping points at Android system overlays; the layout fixes below
+remove the app-side contributors (header top inset, tab-bar edge padding).
+
+**What changed (code):**
+- `apps/mobile/src/first-journey.ts` — pure, fixture-faithful helpers: `defaultDemoPrincipal()`
+  (session starts as the event host), `eventOverviewModel()` (date in IST, status in product
+  language, booked menu with declared allergens, quote total from the booking's own snapshot with
+  its configured-rate notice, allergy/dietary brief, equipment counts), `humanStatus()`, disclosure
+  copy (`PREVIEW_MARKER`, first-run headline/body). No IDs, no invented facts.
+- `apps/mobile/src/first-journey-screens.tsx` — presentational `PreviewChip` (quiet persistent
+  "Preview · Demo data" marker on every demo surface), `FirstRunCard` (one-time per launch:
+  simulated data + no real sign-in, 44px "Got it"), `EventOverviewCard` (the event workspace:
+  menu → quote → allergy & dietary safety → equipment). Token-only colours.
+- `apps/mobile/App.tsx` — demo session now STARTS as the event host on the event workspace
+  (Overview tab first for the client); the identity chooser is a compact secondary "Explore the
+  pilot as" switcher reachable after "Switch role", and no fixture ID is printed as product content
+  anywhere (`{p.id}`/booking-ID text removed); the header pads for the Android status bar
+  (`RNStatusBar.currentHeight`); the tab bar gains edge padding; booking cards lead with
+  "80 Guests · Hall B" and a human status label instead of `DEMO-BK-101` and a raw enum.
+- `android.versionCode` bumped to `2` in `apps/mobile/app.json` (before any new build, per §7 rule).
+
+**Verification (exact):** typecheck 0 errors; `npm test` → **830 passing (90 core + 403 admin +
+337 mobile)**, including 19 new `first-journey.test.ts` tests (fixture-faithful model, no fixture
+IDs in rendered model or JSX text, status language exhaustive, App wiring guards); render evidence
+`.rendercheck/render-firstjourney.mjs` → `.rendercheck/out/firstjourney-launch.html` (real `App`:
+header → preview chip → persona bar → first-run card → event workspace → host tabs),
+`firstjourney-persona-switcher.html` (entry surface via the `initialDemoPrincipal={null}` render
+seam), `firstjourney-overview-tab.html`; contrast harness extended to 25 token pairs — **25/25
+pass** (chip 7.91:1, status chip 8.3:1, first-run body 8.92:1, active tab 17.25:1). Render evidence
+proves structure/copy only, not native device layout — no emulator exists here.
+
+**Gate (unchanged, owner instruction):** no cloud build before the owner reviews the renders and
+approves visually. After approval: at most ONE EAS build via the existing protected Actions flow
+(pilot profile, versionCode 2); on failure report + diagnose without retrying.
 
 **Distribution gate state (plan §7 items):** EAS build FINISHED ✅ · redacted Gitleaks scan ✅
 (CI preflight on every run incl. `48996116869`; one documented planted-control finding) ·
@@ -253,6 +297,12 @@ nothing in chat; no tokens):
 - **Requirements:** Android 8.0+ (per Expo SDK 58 default `minSdkVersion`), ~50 MB free space.
 
 ## 7. Pending items (honest list)
+
+- **Round-4 gate (owner instruction, standing):** the redesigned first screen ships only after the
+  owner SEES the renders (`.rendercheck/out/firstjourney-*.html`) and approves visually — then at
+  most ONE EAS build (pilot profile, versionCode 2) via the existing reviewer-gated Actions flow.
+  A failed build is reported + diagnosed WITHOUT any retry; a second attempt or paid upgrade needs
+  the owner's explicit go-ahead first.
 
 - **Distribution gate (owner instruction 2026-12-06): the APK stays unshared until ALL of these
   are complete — (1) the EAS build Finished — pending the owner environment/secret/approval;

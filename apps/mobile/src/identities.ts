@@ -43,6 +43,11 @@ export function shortName(name: string): string {
   return splitPrincipalName(name).name;
 }
 
+/** Group label for a role ("Event host", "Partner caterer", …); falls back to the raw role. */
+export function roleLabel(role: Role): string {
+  return IDENTITY_GROUPS.find((g) => g.role === role)?.label ?? role;
+}
+
 /** Fixture vendor names carry a "(Synthetic Fixture)" suffix that the notice already states. */
 function stripFixtureSuffix(displayName: string): string {
   return displayName.replace(/\s*\(Synthetic Fixture\)\s*$/, '').trim();

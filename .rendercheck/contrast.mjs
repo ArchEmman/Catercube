@@ -31,7 +31,17 @@ const pairs = [
   ['nested notice body', T.textSecondary, T.subtle, 13, 'normal'],
   ['unavailable detail', T.textSecondary, T.surface, 11, 'normal'],
   ['banner neutral text', T.textPrimary, T.subtle, 13, 'normal'],
-  ['session reference caption', T.textSecondary, T.surface, 12, 'normal']
+  ['session reference caption', T.textSecondary, T.surface, 12, 'normal'],
+  // S29 first-journey surfaces
+  ['preview chip label', T.textSecondary, T.subtle, 12, 'normal'],
+  ['event status chip', T.safe, T.safeBg, 12, 'normal'],
+  ['first-run headline', T.textPrimary, T.surface, 18, 'normal'],
+  ['first-run body', T.textSecondary, T.surface, 13, 'normal'],
+  ['overview section title', T.textPrimary, T.surface, 14, 'normal'],
+  ['overview quote total', T.textPrimary, T.surface, 16, 'normal'],
+  ['overview meta line', T.textSecondary, T.surface, 13, 'normal'],
+  ['tab label (inactive)', T.textPrimary, T.surface, 13, 'normal'],
+  ['tab label (active)', T.textOnBrand, T.brand, 13, 'normal']
 ];
 const rows = pairs.map(([name, fg, bg, size, weight]) => {
   const r = ratio(fg, bg);

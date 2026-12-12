@@ -5,6 +5,7 @@ import {
   SafeAreaView,
   ScrollView,
   StyleSheet,
+  StatusBar as RNStatusBar,
   Text,
   View
 } from 'react-native';
@@ -28,8 +29,15 @@ import {
 import {
   groupPrincipalsForDisplay,
   identitySubtitle,
+  roleLabel,
   shortName
 } from './src/identities';
+import {
+  defaultDemoPrincipal,
+  eventOverviewModel,
+  humanStatus
+} from './src/first-journey';
+import { EventOverviewCard, FirstRunCard, PreviewChip } from './src/first-journey-screens';
 import { getDestinationsForRole } from './src/navigation';
 import { tokens } from './src/tokens';
 import {
@@ -90,9 +98,28 @@ function useAuthRuntime(): MobileAuthRuntime {
   );
 }
 
-export default function App() {
+/**
+ * Optional render seam for preview/evidence renders only. Production renders `App` bare and the
+ * session starts on the event workspace as the event host; a render harness may pass `null` to
+ * capture the entry surface (first-run explanation + persona switcher) without tapping through.
+ */
+export interface AppProps {
+  readonly initialDemoPrincipal?: Principal | null;
+}
+
+export default function App({ initialDemoPrincipal }: AppProps = {}) {
   const auth = useAuthRuntime();
-  const [principal, setPrincipal] = useState<Principal | null>(null);
+  /**
+   * S29 polish — the demo session starts as the event host on the event workspace, so the first
+   * screen is a working event, not an identity chooser. The persona switcher remains reachable as
+   * a secondary control (header sign-out returns to it); it grants nothing but local state, exactly
+   * as before.
+   */
+  const [principal, setPrincipal] = useState<Principal | null>(
+    initialDemoPrincipal === undefined ? defaultDemoPrincipal() : initialDemoPrincipal
+  );
+  /** First-run explanation shown once per app launch, ahead of the event workspace. */
+  const [firstRunSeen, setFirstRunSeen] = useState<boolean>(false);
   const [bookings, setBookings] = useState<readonly BookingRecord[]>(() =>
     createInitialDemoBookings()
   );
@@ -308,10 +335,21 @@ export default function App() {
     [auth.shell]
   );
 
-  const destinations = useMemo(
-    () => (principal ? getDestinationsForRole(principal.role) : []),
-    [principal]
-  );
+  const destinations = useMemo(() => {
+    if (!principal) return [];
+    const tabs = [...getDestinationsForRole(principal.role)];
+    // Event-first navigation (S29 polish): the host's first tab is the event itself, ahead of
+    // discovery. Role separation and the 3–5 destination contract are untouched — this only
+    // reorders what the host sees first within the same role-scoped set.
+    if (principal.role === 'client') {
+      tabs.unshift({
+        id: 'overview',
+        label: 'Overview',
+        description: 'The event this session starts on: menu, quote, and safety brief at a glance.'
+      });
+    }
+    return tabs;
+  }, [principal]);
 
   const currentTabId = activeTabId || destinations[0]?.id || '';
 
@@ -334,6 +372,17 @@ export default function App() {
         PILOT_SANDBOX_QUOTE_CONFIG
       ),
     [guestCount]
+  );
+
+  /**
+   * The event workspace model for the host's first screen (S29 polish). Derived purely from the
+   * synthetic booking fixture and the vendor catalog it references — no invented facts. The
+   * preview entry and the signed-in Overview tab render the same model.
+   */
+  const firstBooking = bookings[0];
+  const firstEventOverview = useMemo(
+    () => (firstBooking ? eventOverviewModel(firstBooking) : null),
+    [firstBooking]
   );
 
   /**
@@ -400,8 +449,9 @@ export default function App() {
     <SafeAreaView style={styles.safeArea}>
       <StatusBar style="light" />
 
-      {/* Brand Header */}
-      <View style={styles.header}>
+      {/* Brand Header. `headerWithInset` pads for the Android status bar, which draws over this
+          bar otherwise (RN SafeAreaView adds no top inset on Android) — the S29 collision fix. */}
+      <View style={[styles.header, styles.headerWithInset]}>
         <View style={styles.headerBrandRow}>
           <Image
             source={require('./assets/brand/catercube-icon.png')}
@@ -419,7 +469,7 @@ export default function App() {
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={`Switch role. Currently signed in as ${principal.name}`}
-            accessibilityHint="Signs out of this demo identity and returns to the identity chooser"
+            accessibilityHint="Signs out of this demo persona and returns to the entry screen with the persona switcher"
             onPress={signOut}
             style={({ pressed }) => [styles.switchBtn, pressed && styles.switchBtnPressed]}
           >
@@ -427,6 +477,11 @@ export default function App() {
           </Pressable>
         ) : null}
       </View>
+
+      {/* Quiet, persistent disclosure marker for every demo surface (S29 polish). One small chip
+          replaces the repeating full-width sandbox walls; the unmistakable one-time first-run
+          explanation and honest copy carry the rest. */}
+      {auth.mode.kind === 'demo_only' ? <PreviewChip /> : null}
 
       <ScrollView contentContainerStyle={styles.scrollContent}>
         {errorMessage ? (
@@ -508,80 +563,90 @@ export default function App() {
         ) : auth.mode.kind === 'not_configured' ? (
           <AuthUnavailable />
         ) : !principal ? (
-          /* Role Entry Gate — compact synthetic-principal chooser.
-             Sections are ordered by who the tester is most likely to act as, so the first
-             reachable option is the Host journey rather than the internal ops identity. */
-          <View style={styles.card}>
-            <Text style={styles.sectionTitle}>Choose a demo identity</Text>
-            <Text style={styles.bodySecondary}>
-              Sandbox role sessions. Every identity below is synthetic.
-            </Text>
+          /*
+           * Event-first entry (S29 polish). The first screen is the synthetic event itself — the
+           * same workspace model the signed-in Overview tab renders — with a one-time first-run
+           * explanation ahead of it. The demo personas collapse into a clearly-labelled secondary
+           * switcher below, and no fixture ID is printed as product content anywhere on this
+           * surface. The disclosure stays unmistakable: first-run card, persistent preview chip,
+           * and the compact sandbox line in the switcher.
+           */
+          <>
+            {!firstRunSeen ? <FirstRunCard onAck={() => setFirstRunSeen(true)} /> : null}
+            {firstEventOverview ? <EventOverviewCard model={firstEventOverview} /> : null}
 
-            {/* Sandbox-only warning must stay visible: these are not real accounts. */}
-            <View style={styles.sandboxNotice}>
-              <Text style={styles.sandboxNoticeTitle}>Sandbox only · no live sign-in</Text>
-              <Text style={styles.sandboxNoticeText}>
-                These are fixed test principals, not real accounts. There is no OTP or password.
-                Payments, call recording and continuous GPS are disabled in this pilot build.
+            <View style={styles.card}>
+              <Text style={styles.sectionTitle}>Explore the pilot as</Text>
+              <Text style={styles.bodySecondary}>
+                This session starts as the event host. Open another role to step into the same
+                synthetic event from its side. Sandbox only — no live sign-in. Every persona is
+                fixed demo data; payments, call recording and continuous GPS stay off in this
+                pilot build.
               </Text>
-            </View>
 
-            {groupPrincipalsForDisplay(MOBILE_PRINCIPALS).map(({ group, members }) => (
-              <View key={group.role} style={styles.identityGroup}>
-                <Text style={styles.identityGroupLabel}>{group.label}</Text>
-                <View style={styles.identityGroupList}>
-                  {members.map((p, index) => {
-                    const subtitle = identitySubtitle(p, group.label);
-                    return (
-                    <Pressable
-                      key={p.id}
-                      accessibilityRole="button"
-                      accessibilityLabel={`Sign in as ${p.name}, ${group.label}. Test identity ${p.id}`}
-                      accessibilityHint="Switches the sandbox session to this identity"
-                      onPress={() => selectPrincipal(p)}
-                      style={({ pressed }) => [
-                        styles.identityRow,
-                        index === 0 && styles.identityRowFirst,
-                        pressed && styles.identityRowPressed
-                      ]}
-                    >
-                      <View style={styles.identityTextCol}>
-                        <Text style={styles.identityName} numberOfLines={1}>
-                          {shortName(p.name)}
-                        </Text>
-                        {subtitle ? (
-                          <Text style={styles.identityMeta} numberOfLines={1}>
-                            {subtitle}
+              {groupPrincipalsForDisplay(MOBILE_PRINCIPALS).map(({ group, members }) => (
+                <View key={group.role} style={styles.identityGroup}>
+                  <Text style={styles.identityGroupLabel}>{group.label}</Text>
+                  <View style={styles.identityGroupList}>
+                    {members.map((p, index) => {
+                      const subtitle = identitySubtitle(p, group.label);
+                      return (
+                        <Pressable
+                          key={p.id}
+                          accessibilityRole="button"
+                          accessibilityLabel={`Switch to the ${group.label} demo persona: ${shortName(p.name)}`}
+                          accessibilityHint="Switches the demo session to this persona"
+                          onPress={() => selectPrincipal(p)}
+                          style={({ pressed }) => [
+                            styles.identityRow,
+                            index === 0 && styles.identityRowFirst,
+                            pressed && styles.identityRowPressed
+                          ]}
+                        >
+                          <View style={styles.identityTextCol}>
+                            <Text style={styles.identityName} numberOfLines={1}>
+                              {shortName(p.name)}
+                            </Text>
+                            {subtitle ? (
+                              <Text style={styles.identityMeta} numberOfLines={1}>
+                                {subtitle}
+                              </Text>
+                            ) : null}
+                          </View>
+                          {/* Decorative affordance: hidden from screen readers on both platforms,
+                              because the accessible name already describes the action. */}
+                          <Text
+                            style={styles.identityChevron}
+                            accessibilityElementsHidden
+                            importantForAccessibility="no"
+                          >
+                            ›
                           </Text>
-                        ) : null}
-                        <Text style={styles.identityId} numberOfLines={1}>
-                          {p.id}
-                        </Text>
-                      </View>
-                      {/* Decorative affordance: hidden from screen readers on both platforms,
-                          because the accessible name already describes the action. */}
-                      <Text
-                        style={styles.identityChevron}
-                        accessibilityElementsHidden
-                        importantForAccessibility="no"
-                      >
-                        ›
-                      </Text>
-                    </Pressable>
-                    );
-                  })}
+                        </Pressable>
+                      );
+                    })}
+                  </View>
                 </View>
-              </View>
-            ))}
-          </View>
+              ))}
+            </View>
+          </>
         ) : (
           <>
             {/* Active Principal Summary */}
             <View style={styles.subtleBar}>
               <Text style={styles.subtleBarText}>
-                Active as {principal.name} ({principal.role})
+                Active as {shortName(principal.name)} · {roleLabel(principal.role)}
               </Text>
             </View>
+
+            {/* First-run explanation (S29 polish): shown once per launch, ahead of the event —
+                the launch lands directly on the workspace, so this is the first screen's copy. */}
+            {!firstRunSeen ? <FirstRunCard onAck={() => setFirstRunSeen(true)} /> : null}
+
+            {/* Event-first workspace (S29 polish): the host's first tab IS the event. */}
+            {principal.role === 'client' && currentTabId === 'overview' && firstEventOverview ? (
+              <EventOverviewCard model={firstEventOverview} />
+            ) : null}
 
             {/* Client: Discover Verified Caterers & Quote Preview */}
             {principal.role === 'client' && currentTabId === 'discover' ? (
@@ -671,10 +736,10 @@ export default function App() {
                     <View key={b.id} style={styles.card}>
                       <View style={styles.rowBetween}>
                         <Text style={styles.sectionTitle}>
-                          {b.id} · {b.guestCount} Guests
+                          {b.guestCount} Guests · {b.venueSummary.split(',')[0]}
                         </Text>
                         <View style={styles.pillDark}>
-                          <Text style={styles.pillDarkText}>{b.status}</Text>
+                          <Text style={styles.pillDarkText}>{humanStatus(b.status)}</Text>
                         </View>
                       </View>
 
@@ -933,7 +998,8 @@ export default function App() {
         )}
       </ScrollView>
 
-      {/* Bottom Role-Separated Navigation Bar (3 tabs max) */}
+      {/* Bottom Role-Separated Navigation Bar. Role-scoped sets stay within the 3–5 destination
+    contract; the host's set carries the event Overview tab first (S29 polish). */}
       {principal ? (
         <View accessibilityRole="tablist" style={styles.tabBar}>
           {destinations.map((tab) => {
@@ -971,6 +1037,11 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: 10
+  },
+  headerWithInset: {
+    // Android draws the status bar over this bar (RN SafeAreaView has no top inset there);
+    // pad by its height so the brand row and the switch control never clip at the screen edge.
+    paddingTop: (RNStatusBar.currentHeight ?? 0) + 12
   },
   headerBrandRow: {
     flexDirection: 'row',
@@ -1070,27 +1141,7 @@ const styles = StyleSheet.create({
     color: tokens.colors.textSecondary,
     marginTop: 4
   },
-  /* ---- Sandbox identity chooser (compact, grouped, scan-friendly) ---- */
-  sandboxNotice: {
-    backgroundColor: tokens.colors.warnBg,
-    borderWidth: 1,
-    borderColor: tokens.colors.warn,
-    borderRadius: tokens.radius.sm,
-    paddingHorizontal: 10,
-    paddingVertical: 8,
-    gap: 2
-  },
-  sandboxNoticeTitle: {
-    color: tokens.colors.warn,
-    fontSize: 12,
-    fontWeight: '700',
-    letterSpacing: 0.2
-  },
-  sandboxNoticeText: {
-    color: tokens.colors.warn,
-    fontSize: 11,
-    lineHeight: 15
-  },
+  /* ---- Secondary demo-persona switcher (compact, grouped, scan-friendly) ---- */
   identityGroup: {
     marginTop: tokens.spacing.md,
     gap: 4
@@ -1142,14 +1193,6 @@ const styles = StyleSheet.create({
   identityMeta: {
     fontSize: 12,
     color: tokens.colors.textSecondary
-  },
-  identityId: {
-    // Test-identity id, so testers can match it against fixtures/logs.
-    // No opacity: at 0.75 the composited contrast was 4.16 against the pressed surface, below the
-    // 4.5:1 AA threshold for this text size. Full-strength textSecondary measures 8.92:1 on surface.
-    fontSize: 11,
-    color: tokens.colors.textSecondary,
-    letterSpacing: 0.2
   },
   identityChevron: {
     fontSize: 20,
@@ -1254,8 +1297,11 @@ const styles = StyleSheet.create({
     borderTopWidth: 1,
     borderTopColor: tokens.colors.border,
     backgroundColor: tokens.colors.surface,
-    paddingHorizontal: 8,
-    paddingVertical: 6,
+    // Horizontal + extra bottom padding keep every tab fully inside the screen edge on devices
+    // whose gesture/navigation bar overlaps the safe area — the S29 "clipped control" fix.
+    paddingHorizontal: tokens.spacing.sm,
+    paddingTop: 6,
+    paddingBottom: 12,
     gap: 6
   },
   tabItem: {

@@ -1,6 +1,38 @@
 # CaterCube progress log
 
-## Current snapshot — 2026-12-06 (Session 28 — private Android pilot APK: profile built and verified; APK pending owner EAS build)
+## Current snapshot — 2026-12-12 (Session 29 round 4 — event-first first screen implemented; owner visual approval pending before the ONE allowed rebuild)
+
+- **Owner verdict drove this round:** build `26b6ecf7…` (versionCode 1) felt like "a sandbox
+  identity chooser", not a product. Named defects: status bar/header collision, a clipped floating
+  control at the screen edge, and a first screen dominated by synthetic identities/IDs + a large
+  sandbox notice. The uploaded "screenshot" turned out to be a stale Actions-page capture — no app
+  image exists; fixes were located from code (the floating-control note in the handoff stands: the
+  app owns no overlays; app-side edge contributors were fixed anyway).
+- **Implemented (S29 round 4):** the demo session now starts as the event host on the EVENT
+  workspace — new `src/first-journey.ts` (fixture-faithful overview model: IST date, human status,
+  booked menu + declared allergens, quote total + configured-rate notice, allergy/dietary brief,
+  equipment counts; no IDs) and `src/first-journey-screens.tsx` (PreviewChip quiet persistent
+  "Preview · Demo data" marker; one-time FirstRunCard "A working preview of CaterCube" with an
+  unmistakable simulated/no-real-sign-in explanation; EventOverviewCard). `App.tsx`: Overview is
+  the client's first tab; the identity chooser is now a compact secondary "Explore the pilot as"
+  switcher after "Switch role"; fixture IDs no longer print as product content (`{p.id}` row IDs
+  and `DEMO-BK-101 ·` card titles removed; booking cards lead "80 Guests · Hall B" + human status);
+  header pads by `RNStatusBar.currentHeight` (Android collision fix); tab bar gains edge padding
+  (clip fix). Disclosure stays unmistakable: header "Sandbox Pilot (India)" + persistent chip +
+  first-run card + "(Synthetic Venue)"/"(Synthetic Fixture)" fixture markers + configured-rate
+  notice. Brand tokens untouched; no gradients/glow/eyebrows/decorative numbers.
+- **Verification ledger (exact):** typecheck 0 errors; `npm test` → **830 passing (90 core +
+  403 admin + 337 mobile)** — 19 new `first-journey.test.ts` (fixture-faithful model, zero fixture
+  IDs in rendered model/JSX text, exhaustive status language, App wiring guards, status-bar inset
+  + tab-bar padding + no-overlap guards); render evidence `.rendercheck/render-firstjourney.mjs` →
+  `out/firstjourney-launch.html` + `firstjourney-persona-switcher.html` +
+  `firstjourney-overview-tab.html` (real `App` via react-native-web SSR); contrast harness extended
+  to 25 pairs — **25/25 pass**; `android.versionCode` bumped to **2** before any new build.
+- **Quota gate honoured:** NO cloud build was run. Next step is owner visual approval of the
+  renders; only then ONE EAS build via the existing reviewer-gated Actions flow (versionCode 2),
+  with report+diagnose (no retry) on failure.
+
+## Session 28 snapshot — 2026-12-06 (private Android pilot APK: profile built and verified; APK pending owner EAS build)
 
 - **Classification: private mobile release/build task** (owner decisions: Android-only, private APK,
   ~10 invited testers, target by the 25th, no store launch, demo/usability only; the full Android+iOS
