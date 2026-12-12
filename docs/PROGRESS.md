@@ -94,7 +94,24 @@
   - **Vercel:** previews auto-create per push — verified again for `6fe2b12`
     (`dpl_2h1EuwgtLn5WS9F7BMkKYGQMZT7C`, `READY/STAGED`, `target: null`, OIDC
     `environment: preview`, branch-alias only, SSO-protected, `main` untouched).
-  - **Distribution gate state:** Gitleaks DONE; **build, checksum, physical-device smoke test
+  - **Distribution gate state:** Gitleaks DONE;
+- **PILOT APK PRODUCED (2026-12-12, the same session):** after the owner authorized the CI path
+  and approved each reviewer-gated run, the push-triggered pipeline submitted real EAS builds.
+  Three cloud builds errored in the **EAGER_BUNDLE** phase; the readable decompressed EAS log
+  (fetched via the CLI's own GraphQL `BuildsByIdQuery`, `--compressed` NDJSON rendering) showed
+  the exact cause: `node_modules/@catercube/core` resolved but `main` (`dist/index.js`) was
+  absent on the builder — the TS workspace was compiled only by the local gate and `npm install`
+  does not build workspaces. **Fixed by `prepare: "tsc"` in `packages/core`** (`042cbf9`,
+  verified locally: `rm -rf dist && npm install` → rebuilt; 811 green). The next build
+  **FINISHED**: EAS build `26b6ecf7-b944-4de6-83bb-4f1baa28cc45`, version `0.1.0`, versionCode
+  `1`, source SHA `24003f9a6e1a155c1b6565ee08b383831679e475`, **APK sha256
+  `a28de650af563782deee79291fedd6b0babed4120e5b270079db4d897a57840e`**. The APK and its
+  download URL are never uploaded to artifacts or logs (the repository is public) — the GraphQL
+  record is stripped of `artifacts.buildUrl` before upload, and the digest is recorded as the
+  integrity value. **Distribution gate: build ✅ · redacted Gitleaks ✅ · checksum ✅ ·
+  physical-device smoke test ⏳ PENDING (owner/testers) — the only item left before sharing
+  with the ~10 testers.** Free-plan resource ceiling ruled out (builder JVM `Xmx4g`, no OOM).
+  Roadmap unchanged. **build, checksum, physical-device smoke test
     pending** the owner's three browser actions (environment, `EXPO_TOKEN` environment secret,
     deployment-gate approval). Roadmap unchanged.
 

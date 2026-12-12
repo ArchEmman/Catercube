@@ -121,9 +121,32 @@ created for this pilot and no user identifiers exist in any metrics.
    walk one booking journey offline (airplane mode) — the demo must work fully offline; if anything
    requires the network, stop and report.
 
-**APK record (to be filled from the EAS build record/artifacts — deliberately blank here, never
-fabricated):** version `0.1.0` · versionCode `<from EAS>` · profile `pilot-android` · source SHA
-`<EAS-reported commit>` · SHA-256 `<sha256sum output>`.
+**APK record (recorded 2026-12-12 from the EAS build record, via the record-only CI run
+`48998008527`):**
+
+| Field | Value |
+| --- | --- |
+| EAS build ID | `26b6ecf7-b944-4de6-83bb-4f1baa28cc45` |
+| Status | **FINISHED** (Expo-hosted cloud build; submit+wait exited 0 in run `48996116869`) |
+| App version | `0.1.0` |
+| versionCode (appBuildVersion) | `1` |
+| Profile | `pilot-android` (internal distribution, installable APK) |
+| Source SHA | `24003f9a6e1a155c1b6565ee08b383831679e475` (the `prepare`-script fix commit; only workflow/doc changes after it) |
+| APK SHA-256 | `a28de650af563782deee79291fedd6b0babed4120e5b270079db4d897a57840e` |
+| Retrieval | Expo dashboard (browser, signed in): project `@archemman-first/catercube` → Builds → the build ID above. The download URL is deliberately NOT printed here (public repository). |
+
+**Build root cause (recorded for history):** every earlier cloud build errored in the
+EAGER_BUNDLE phase — `node_modules/@catercube/core` resolved but its `main`
+(`dist/index.js`) did not exist on the builder, because the TS workspace was compiled only by
+the local gate and `npm install` does not build workspaces. Fixed by `prepare: "tsc"` in
+`packages/core` (commit `042cbf9`); verified locally (rm -rf dist && npm install → rebuilt;
+suite 811 green). The expo-doctor `app.json` warning line was never resolved to specific
+fields — the build SUCCEEDED with it present, so it was advisory-only.
+
+**Distribution gate state (plan §7 items):** EAS build FINISHED ✅ · redacted Gitleaks scan ✅
+(CI preflight on every run incl. `48996116869`; one documented planted-control finding) ·
+APK checksum recorded ✅ · **physical-device smoke test ⏳ PENDING (owner/testers — the only
+remaining gate item before distribution)**.
 
 ### 5a. AUTHORIZED Actions path — push-triggered on this branch only (owner authorization 2026-12-06; no terminal required)
 
