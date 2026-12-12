@@ -189,7 +189,8 @@ describe('first journey: App wiring guards (render-free source checks)', () => {
       fileURLToPath(new URL('./first-journey-screens.tsx', import.meta.url)),
       'utf8'
     );
-    assert.match(screens, /catercube-logo\.png/, 'the welcome screen carries the brand mark');
+    assert.match(screens, /catercube-icon\.png/, 'the welcome screen carries the square brand mark (app-tile idiom)');
+    assert.doesNotMatch(screens, /catercube-logo\.png/, 'the portrait logo slab never appears stretched on ivory');
     assert.match(screens, /welcomeStyles\.smallPrint/, 'the honest continuation note is rendered');
     assert.doesNotMatch(screens, /Sign in|password|OTP/, 'no fake sign-in affordances');
   });

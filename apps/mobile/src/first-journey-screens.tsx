@@ -109,8 +109,8 @@ export function WelcomeScreen({ onAck }: { onAck: () => void }): React.JSX.Eleme
   return (
     <View style={welcomeStyles.screen}>
       <Animated.Image
-        source={require('../assets/brand/catercube-logo.png')}
-        accessibilityLabel="CaterCube logo"
+        source={require('../assets/brand/catercube-icon.png')}
+        accessibilityLabel="CaterCube logo mark"
         style={[
           welcomeStyles.logo,
           { transform: [{ rotate: roll.interpolate({ inputRange: [-14, 14], outputRange: ['-14deg', '14deg'] }) }, { scale }] }
@@ -302,12 +302,15 @@ const welcomeStyles = StyleSheet.create({
     padding: tokens.spacing.lg
   },
   logo: {
-    // The asset is 1022x1367 (portrait mark). Size at its true aspect so it never letterboxes or
-    // stretches — the previous 216x72 box was the "pressed" blob the owner flagged.
-    height: 128,
+    // Brand idiom (per the design-system skill + admin console + launcher): the SQUARE icon mark,
+    // rounded like the app tile users just tapped — never the raw portrait logo slab, whose tiny
+    // baked-in wordmark turns it into a floating black rectangle on ivory (the "pressed"/
+    // "horrendous" look the owner flagged). The headline carries the product name as real text.
+    borderRadius: tokens.radius.lg,
+    height: 120,
     marginBottom: tokens.spacing.xs,
     resizeMode: 'contain',
-    width: 96
+    width: 120
   },
   headline: {
     color: tokens.colors.textPrimary,

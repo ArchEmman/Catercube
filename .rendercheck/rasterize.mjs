@@ -170,7 +170,9 @@ function layoutNode(node, container, inherited) {
     const src = node.attributes?.src ?? '';
     const w = px(style.width) || contentWidth;
     const h = px(style.height) || w;
-    box.images.push({ x: contentX, y: cursorY, width: w, height: h, src, radius: px(style['border-radius']) });
+    // Parent alignItems:center centers a fixed-size image in its (stretched) box, as CSS does.
+    const imgX = alignItems === 'center' ? contentX + Math.max(0, (contentWidth - w) / 2) : contentX;
+    box.images.push({ x: imgX, y: cursorY, width: w, height: h, src, radius: px(style['border-radius']) });
     box.height = h + padTop + padBottom;
     box.y = cursorY;
     return box;
