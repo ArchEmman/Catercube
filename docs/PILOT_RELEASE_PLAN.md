@@ -176,10 +176,13 @@ remove the app-side contributors (header top inset, tab-bar edge padding).
 **Verification (exact):** typecheck 0 errors; `npm test` → **830 passing (90 core + 403 admin +
 337 mobile)**, including 19 new `first-journey.test.ts` tests (fixture-faithful model, no fixture
 IDs in rendered model or JSX text, status language exhaustive, App wiring guards); render evidence
-`.rendercheck/render-firstjourney.mjs` → `.rendercheck/out/firstjourney-launch.html` (real `App`:
-header → preview chip → persona bar → first-run card → event workspace → host tabs),
-`firstjourney-persona-switcher.html` (entry surface via the `initialDemoPrincipal={null}` render
-seam), `firstjourney-overview-tab.html`; contrast harness extended to 25 token pairs — **25/25
+`.rendercheck/render-firstjourney.mjs` → **five pages** in `.rendercheck/out/`:
+`firstjourney-launch.html` (real `App`: header → preview chip → persona bar → first-run card →
+event workspace → host tabs), `firstjourney-persona-switcher.html` (entry surface via the
+`initialDemoPrincipal={null}` render seam), `firstjourney-overview-tab.html`,
+`firstjourney-vendor-view.html` (role-scoped Orders tab — the projection hides the exact client
+venue, as designed), `firstjourney-supervisor-view.html`; contrast harness extended to 25 token
+pairs — **25/25
 pass** (chip 7.91:1, status chip 8.3:1, first-run body 8.92:1, active tab 17.25:1). Render evidence
 proves structure/copy only, not native device layout — no emulator exists here.
 

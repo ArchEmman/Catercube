@@ -45,7 +45,7 @@ const { EventOverviewCard, PreviewChip } = await import(
   '../apps/mobile/src/first-journey-screens.tsx'
 );
 const { eventOverviewModel } = await import('../apps/mobile/src/first-journey.ts');
-const { createInitialDemoBookings } = await import('@catercube/core');
+const { createInitialDemoBookings, DEMO_PRINCIPALS } = await import('@catercube/core');
 
 const out = new URL('./out/', import.meta.url);
 mkdirSync(out, { recursive: true });
@@ -105,4 +105,23 @@ write(
   'CaterCube pilot · persona switcher (after "Switch role")',
   'Real App render with the entry surface: first-run card + event workspace + compact persona switcher. Production launches on page 1; this surface appears on demand.',
   React.createElement(App, { initialDemoPrincipal: null })
+);
+
+// 4. The partner caterer's first screen (role-scoped, same treatment): the Orders tab leads with
+//    event facts and a human status label instead of the DEMO-BK-101 booking ID and raw enum.
+const vendorPrincipal = DEMO_PRINCIPALS.find((p) => p.role === 'vendor');
+write(
+  'firstjourney-vendor-view.html',
+  'CaterCube pilot · partner caterer (after switching role)',
+  'Real App render starting as the vendor persona: Orders tab with the same event, human status, and the secondary switcher still reachable via "Switch role".',
+  React.createElement(App, { initialDemoPrincipal: vendorPrincipal })
+);
+
+// 5. The field supervisor's first screen: Assigned Jobs with the same event-fact-first cards.
+const supervisorPrincipal = DEMO_PRINCIPALS.find((p) => p.role === 'supervisor');
+write(
+  'firstjourney-supervisor-view.html',
+  'CaterCube pilot · field supervisor (after switching role)',
+  'Real App render starting as the supervisor persona: Assigned Jobs tab with the same event, human status, and safety-brief acknowledgements.',
+  React.createElement(App, { initialDemoPrincipal: supervisorPrincipal })
 );

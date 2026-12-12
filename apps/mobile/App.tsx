@@ -736,7 +736,8 @@ export default function App({ initialDemoPrincipal }: AppProps = {}) {
                     <View key={b.id} style={styles.card}>
                       <View style={styles.rowBetween}>
                         <Text style={styles.sectionTitle}>
-                          {b.guestCount} Guests · {b.venueSummary.split(',')[0]}
+                          {b.guestCount} Guests ·{' '}
+                          {(b.venueSummary.split(',')[0] ?? '').split(' (')[0] ?? ''}
                         </Text>
                         <View style={styles.pillDark}>
                           <Text style={styles.pillDarkText}>{humanStatus(b.status)}</Text>
