@@ -374,27 +374,26 @@ jobs:
             # EAS build records carry presigned log-file URLs; the runner can fetch and grep
             # them so the real cloud-build error is visible without the owner opening the UI.
             # The job summary has no annotation cap, so generous excerpts are safe there.
-            jq -r '.logFiles[]?' /tmp/record.json > /tmp/logurls.txt
-            echo "::notice::EAS_RECORD:: log files attached to the record: $(wc -l < /tmp/logurls.txt)"
-            if [ ! -s /tmp/logurls.txt ]; then
-              # eas build:list strips presigned log URLs; the v2 REST endpoint returns them.
-              curl -fsS -H "Authorization: Bearer $EXPO_TOKEN" \
-                "https://api.expo.dev/v2/projects/8fdf4fa6-3306-4f57-9d0b-4f0baf7fea15/builds/$BUILD_ID" \
-                > /tmp/v2build.json 2>/tmp/v2.err || true
-              if jq -e . /tmp/v2build.json >/dev/null 2>&1; then
-                {
-                  echo "### v2 build record (first 120 lines)"
-                  echo '```json'
-                  head -120 /tmp/v2build.json
-                  echo '```'
-                } >> "$GITHUB_STEP_SUMMARY"
-                # shape-agnostic: harvest every URL from the response that looks like a log file
-                jq -r '[.. | strings | select(test("^https?://"))] | .[]' /tmp/v2build.json \
-                  | grep -iE "log" | sort -u > /tmp/logurls.txt || true
-                echo "::notice::EAS_RECORD:: log URLs harvested from the v2 endpoint: $(wc -l < /tmp/logurls.txt)"
-              else
-                echo "::notice::EAS_RECORD:: v2 endpoint did not return JSON ($(wc -c < /tmp/v2build.json) bytes): $(head -3 /tmp/v2.err)"
-              fi
+            # The CLI's own BuildFragment uses logFileUrls (eas build:list strips it from list
+            # output). Query the GraphQL endpoint directly - endpoint, auth header, and query
+            # shape taken verbatim from eas-cli 28.3.0's source (api.js getExpoApiBaseUrl +
+            # '/graphql', 'Authorization: Bearer <token>', BuildsByIdQuery).
+            curl -fsS -X POST "https://api.expo.dev/graphql" \
+              -H "Authorization: Bearer $EXPO_TOKEN" \
+              -H "Content-Type: application/json" \
+              -d '{"query":"query BuildsByIdQuery($buildId: ID!) { builds { byId(buildId: $buildId) { id status error { errorCode message docsUrl } logFileUrls artifacts { buildUrl } appBuildVersion appVersion gitCommitHash } } }","variables":{"buildId":"'"$BUILD_ID"'"}}' \
+              > /tmp/gql.json 2>/tmp/gql.err || true
+            if jq -e . /tmp/gql.json >/dev/null 2>&1; then
+              {
+                echo "### GraphQL BuildsByIdQuery response (first 120 lines)"
+                echo '```json'
+                head -120 /tmp/gql.json
+                echo '```'
+              } >> "$GITHUB_STEP_SUMMARY"
+              jq -r '.data.builds.byId.logFileUrls[]?' /tmp/gql.json | sort -u > /tmp/logurls.txt || true
+              echo "::notice::EAS_RECORD:: logFileUrls in the byId record: $(wc -l < /tmp/logurls.txt)"
+            else
+              echo "::notice::EAS_RECORD:: GraphQL query failed ($(wc -c < /tmp/gql.json) bytes): $(head -5 /tmp/gql.err)"
             fi
             if [ -s /tmp/logurls.txt ]; then
               while read -r LURL; do
