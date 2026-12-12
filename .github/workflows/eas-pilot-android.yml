@@ -286,7 +286,7 @@ jobs:
           if git log -1 --pretty=%B | grep -q "diagnose-only"; then
             echo "::notice::BUILD_STEP:: diagnose-only commit - reading the latest pilot-android record (no submission)"
             get_build_list
-            LATEST=$(jq -r '[.[] | select(.profile == "pilot-android")][0].id // empty' /tmp/list.json)
+            LATEST=$(jq -r '[.. | objects | select(.profile? == "pilot-android")][0].id // empty' /tmp/list.json)
             if [ -n "$LATEST" ]; then
               echo "DIAGNOSE-ONLY: reusing the latest pilot-android build record $LATEST (no submission)."
               echo "$LATEST" > /tmp/build-id.txt
@@ -300,7 +300,7 @@ jobs:
           # do not submit another one (free-plan quota); diagnose or wait on it instead. A new
           # commit SHA always produces a fresh submission.
           get_build_list
-          EXISTING=$(jq -r --arg sha "$GITHUB_SHA" '[.[] | select(.profile == "pilot-android" and .gitCommitHash == $sha)][0].id // empty' /tmp/list.json)
+          EXISTING=$(jq -r --arg sha "$GITHUB_SHA" '[.. | objects | select(.profile? == "pilot-android" and .gitCommitHash? == $sha)][0].id // empty' /tmp/list.json)
           if [ -n "$EXISTING" ]; then
             echo "Build $EXISTING already exists for commit ${GITHUB_SHA::7} - reusing it (no new submission)."
             echo "$EXISTING" > /tmp/build-id.txt
@@ -371,6 +371,7 @@ jobs:
             # them so the real cloud-build error is visible without the owner opening the UI.
             # The job summary has no annotation cap, so generous excerpts are safe there.
             jq -r '.logFiles[]?' /tmp/record.json > /tmp/logurls.txt
+            echo "::notice::EAS_RECORD:: log files attached to the record: $(wc -l < /tmp/logurls.txt)"
             if [ -s /tmp/logurls.txt ]; then
               while read -r LURL; do
                 curl -fsSL -o /tmp/easlog.txt "$LURL" || continue
