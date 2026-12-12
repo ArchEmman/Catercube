@@ -110,6 +110,22 @@ function layoutNode(node, container, inherited) {
   };
   if (box.type === 'none') return box;
 
+  // CSS shorthands (the shim emits e.g. `padding:16px`) expand to all sides here; explicit
+  // per-side values take precedence.
+  if (style.padding !== undefined) {
+    const all = px(style.padding);
+    style['padding-top'] = style['padding-top'] ?? all;
+    style['padding-right'] = style['padding-right'] ?? all;
+    style['padding-bottom'] = style['padding-bottom'] ?? all;
+    style['padding-left'] = style['padding-left'] ?? all;
+  }
+  if (style.margin !== undefined) {
+    const all = px(style.margin);
+    style['margin-top'] = style['margin-top'] ?? all;
+    style['margin-right'] = style['margin-right'] ?? all;
+    style['margin-bottom'] = style['margin-bottom'] ?? all;
+    style['margin-left'] = style['margin-left'] ?? all;
+  }
   const padTop = px(style['padding-top']), padBottom = px(style['padding-bottom']);
   const padLeft = px(style['padding-left']), padRight = px(style['padding-right']);
   const marginTop = px(style['margin-top']), marginBottom = px(style['margin-bottom']);

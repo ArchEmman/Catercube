@@ -1,5 +1,5 @@
-import React from 'react';
-import { StyleSheet, Text, View, Pressable, Image } from 'react-native';
+import React, { useEffect, useRef } from 'react';
+import { Animated, Easing, StyleSheet, Text, View, Pressable, Image } from 'react-native';
 import {
   FIRST_RUN_ACK,
   FIRST_RUN_BODY,
@@ -35,26 +35,77 @@ export function PreviewChip(): React.JSX.Element {
  * accounts, so the app opens on a branded explanation — what is real, what is simulated — and one
  * primary action into the event workspace. No fake credentials, no dead buttons.
  */
+/**
+ * Welcome entrance (S29 polish): the cube rolls in and settles with a spring, then keeps a gentle
+ * rocking idle — playful, but built only on RN's own `Animated`, so no new native module touches
+ * the one allowed EAS build. Copy and CTA fade up in a short stagger after the logo lands.
+ * Animated values start at their FINAL state so static evidence renders show the resting screen;
+ * the effect resets and plays the animation on real devices only.
+ */
 export function WelcomeScreen({ onAck }: { onAck: () => void }): React.JSX.Element {
+  // Final-state initial values (SSR/evidence renders show the resting screen).
+  const roll = useRef(new Animated.Value(0)).current;
+  const scale = useRef(new Animated.Value(1)).current;
+  const copy = useRef(new Animated.Value(1)).current;
+  const cta = useRef(new Animated.Value(1)).current;
+
+  useEffect(() => {
+    roll.setValue(-14);
+    scale.setValue(0.55);
+    copy.setValue(0);
+    cta.setValue(0);
+    Animated.parallel([
+      Animated.spring(roll, { toValue: 0, useNativeDriver: true, friction: 5, tension: 120 }),
+      Animated.spring(scale, { toValue: 1, useNativeDriver: true, friction: 4, tension: 140 })
+    ]).start(() => {
+      Animated.loop(
+        Animated.sequence([
+          Animated.timing(roll, { toValue: -3, duration: 900, easing: Easing.inOut(Easing.quad), useNativeDriver: true }),
+          Animated.timing(roll, { toValue: 3, duration: 900, easing: Easing.inOut(Easing.quad), useNativeDriver: true }),
+          Animated.timing(roll, { toValue: 0, duration: 700, easing: Easing.inOut(Easing.quad), useNativeDriver: true })
+        ])
+      ).start();
+    });
+    Animated.sequence([
+      Animated.delay(180),
+      Animated.timing(copy, { toValue: 1, duration: 420, useNativeDriver: true })
+    ]).start();
+    Animated.sequence([
+      Animated.delay(320),
+      Animated.timing(cta, { toValue: 1, duration: 420, useNativeDriver: true })
+    ]).start();
+  }, [copy, cta, roll, scale]);
+
   return (
     <View style={welcomeStyles.screen}>
-      <Image
+      <Animated.Image
         source={require('../assets/brand/catercube-logo.png')}
         accessibilityLabel="CaterCube logo"
-        style={welcomeStyles.logo}
+        style={[
+          welcomeStyles.logo,
+          { transform: [{ rotate: roll.interpolate({ inputRange: [-14, 14], outputRange: ['-14deg', '14deg'] }) }, { scale }] }
+        ]}
       />
-      <Text style={welcomeStyles.headline}>{FIRST_RUN_HEADLINE}</Text>
-      <Text style={welcomeStyles.body}>{FIRST_RUN_BODY}</Text>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={FIRST_RUN_ACK}
-        accessibilityHint="Enters the demo event workspace"
-        onPress={onAck}
-        style={({ pressed }) => [welcomeStyles.cta, pressed && welcomeStyles.ctaPressed]}
+      <Animated.Text style={[welcomeStyles.headline, welcomeStyles.copyAnim, { opacity: copy }]}>
+        {FIRST_RUN_HEADLINE}
+      </Animated.Text>
+      <Animated.Text style={[welcomeStyles.body, welcomeStyles.copyAnim, { opacity: copy }]}>
+        {FIRST_RUN_BODY}
+      </Animated.Text>
+      <Animated.View
+        style={[welcomeStyles.ctaWrap, { opacity: cta, transform: [{ translateY: cta.interpolate({ inputRange: [0, 1], outputRange: [12, 0] }) }] }]}
       >
-        <Text style={welcomeStyles.ctaText}>{FIRST_RUN_ACK}</Text>
-      </Pressable>
-      <Text style={welcomeStyles.smallPrint}>{FIRST_RUN_SMALLPRINT}</Text>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={FIRST_RUN_ACK}
+          accessibilityHint="Enters the demo event workspace"
+          onPress={onAck}
+          style={({ pressed }) => [welcomeStyles.cta, pressed && welcomeStyles.ctaPressed]}
+        >
+          <Text style={welcomeStyles.ctaText}>{FIRST_RUN_ACK}</Text>
+        </Pressable>
+        <Text style={welcomeStyles.smallPrint}>{FIRST_RUN_SMALLPRINT}</Text>
+      </Animated.View>
     </View>
   );
 }
@@ -221,10 +272,12 @@ const welcomeStyles = StyleSheet.create({
     padding: tokens.spacing.lg
   },
   logo: {
-    height: 72,
+    // The asset is 1022x1367 (portrait mark). Size at its true aspect so it never letterboxes or
+    // stretches — the previous 216x72 box was the "pressed" blob the owner flagged.
+    height: 128,
     marginBottom: tokens.spacing.xs,
     resizeMode: 'contain',
-    width: 216
+    width: 96
   },
   headline: {
     color: tokens.colors.textPrimary,
@@ -238,11 +291,16 @@ const welcomeStyles = StyleSheet.create({
     lineHeight: 21,
     textAlign: 'center'
   },
+  ctaWrap: {
+    alignItems: 'center',
+    gap: tokens.spacing.sm,
+    width: '100%'
+  },
+  copyAnim: {},
   cta: {
     backgroundColor: tokens.colors.brand,
     borderRadius: tokens.radius.md,
     justifyContent: 'center',
-    marginTop: tokens.spacing.xs,
     minHeight: tokens.touchTargetMin,
     paddingHorizontal: tokens.spacing.lg,
     width: '100%'

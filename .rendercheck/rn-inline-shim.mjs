@@ -35,6 +35,23 @@ function toCss(style) {
       if (SHADOW_KEYS.has(key)) continue;
       const px = typeof value === 'number' && !NO_PX.has(key);
       const formatted = px ? `${value}px` : value;
+      if (key === 'transform' && Array.isArray(value)) {
+        out.transform = value
+          .map((entry) => {
+            const [name, raw] = Object.entries(entry)[0] ?? [];
+            if (name === undefined) return '';
+            let unit = '';
+            let val = raw;
+            if (name === 'rotate' && typeof raw === 'number') unit = 'deg';
+            if (['translateX', 'translateY', 'translateZ'].includes(name) && typeof raw === 'number') unit = 'px';
+            const v = typeof raw === 'number' && !NO_PX.has(name) && unit === '' && name !== 'scale' ? raw : raw;
+            void v;
+            return `${name}(${typeof raw === 'number' ? raw : raw}${unit})`;
+          })
+          .filter((x) => x.length > 0)
+          .join(' ');
+        continue;
+      }
       if (EXPAND[key]) {
         for (const side of EXPAND[key]) out[side] = formatted;
         continue;
@@ -43,13 +60,18 @@ function toCss(style) {
     }
   }
   // CSS defaults to border-style:none — a width without a style draws nothing in a browser.
-  for (const key of Object.keys(out)) {
-    if (/^border(Top|Right|Bottom|Left)?Width$/.test(key) && out[key] !== '0px') {
-      out.borderStyle = out.borderStyle ?? 'solid';
-      if (key === 'borderTopWidth') out.borderTopStyle = out.borderTopStyle ?? 'solid';
-      if (key === 'borderBottomWidth') out.borderBottomStyle = out.borderBottomStyle ?? 'solid';
-      if (key === 'borderLeftWidth') out.borderLeftStyle = out.borderLeftStyle ?? 'solid';
-      if (key === 'borderRightWidth') out.borderRightStyle = out.borderRightStyle ?? 'solid';
+  // Per-side styles ONLY: setting the shorthand here would give the other three sides the
+  // `medium` default width in currentColor (the bogus black boxes the owner saw).
+  const sideStyleMap = {
+    borderTopWidth: 'borderTopStyle',
+    borderBottomWidth: 'borderBottomStyle',
+    borderLeftWidth: 'borderLeftStyle',
+    borderRightWidth: 'borderRightStyle',
+    borderWidth: 'borderStyle'
+  };
+  for (const [widthKey, styleKey] of Object.entries(sideStyleMap)) {
+    if (out[widthKey] !== undefined && out[widthKey] !== '0px' && out[styleKey] === undefined) {
+      out[styleKey] = 'solid';
     }
   }
   return out;
@@ -137,7 +159,12 @@ export function SafeAreaView({ style, children, ...rest }) {
 
 export function Image({ source, style, ...rest }) {
   const uri = typeof source === 'object' && source !== null ? source.uri : undefined;
-  return React.createElement('img', { ...stripProps(rest), src: uri, alt: '', style: toCss(style) });
+  const css = toCss(style) ?? {};
+  // RN resizeMode → CSS object-fit, so evidence images letterbox exactly as native does.
+  const resizeMode = style && !Array.isArray(style) ? style.resizeMode : undefined;
+  if (resizeMode) css.objectFit = resizeMode === 'contain' ? 'contain' : resizeMode === 'cover' ? 'cover' : 'fill';
+  else if (css.width && css.height) css.objectFit = 'contain';
+  return React.createElement('img', { ...stripProps(rest), src: uri, alt: '', style: css });
 }
 
 export function TextInput() {
@@ -177,4 +204,89 @@ export default {
   ActivityIndicator,
   StatusBar,
   StyleSheet
+};
+
+/**
+ * Minimal Animated stand-in for evidence renders: values hold their initial (final-state) value
+ * and every composition reports an immediate finished start(). The real app uses RN's Animated.
+ */
+class StubAnimatedValue {
+  constructor(value) {
+    this._value = value;
+  }
+  setValue(value) {
+    this._value = value;
+  }
+  interpolate(config) {
+    const input = config?.inputRange ?? [0, 1];
+    const output = config?.outputRange ?? [0, 1];
+    const v = this._value;
+    let lo = 0, hi = 1;
+    for (let i = 0; i < input.length - 1; i++) {
+      if (v >= input[i] && v <= input[i + 1]) { lo = i; hi = i + 1; break; }
+    }
+    const span = input[hi] - input[lo] || 1;
+    const t = Math.min(1, Math.max(0, (v - input[lo]) / span));
+    const outLo = output[lo], outHi = output[hi];
+    if (typeof outLo === 'number' && typeof outHi === 'number') return outLo + (outHi - outLo) * t;
+    const numLo = parseFloat(outLo);
+    const numHi = parseFloat(outHi);
+    if (!Number.isNaN(numLo) && !Number.isNaN(numHi)) {
+      const suffixLo = String(outLo).slice(String(numLo).length);
+      const suffixHi = String(outHi).slice(String(numHi).length);
+      if (suffixLo === suffixHi) return `${numLo + (numHi - numLo) * t}${suffixLo}`;
+    }
+    return outLo;
+  }
+  addListener() {
+    return { remove() {} };
+  }
+}
+
+function stubAnimation() {
+  return { start(cb) { if (cb) cb({ finished: true }); return undefined; } };
+}
+
+export const Easing = {
+  linear: (t) => t,
+  quad: (t) => t * t,
+  cubic: (t) => t,
+  inOut: (f) => f,
+  out: (f) => f,
+  in: (f) => f,
+  bounce: (t) => t,
+  ease: (t) => t
+};
+
+function resolveAnimatedValues(value) {
+  if (value instanceof StubAnimatedValue) return value._value;
+  if (Array.isArray(value)) return value.map(resolveAnimatedValues);
+  if (value && typeof value === 'object') {
+    const out = {};
+    for (const [k, v] of Object.entries(value)) out[k] = resolveAnimatedValues(v);
+    return out;
+  }
+  return value;
+}
+
+function animatedComponent(Base) {
+  return function AnimatedBase({ style, ...rest }) {
+    const flat = Array.isArray(style) ? Object.assign({}, ...style.filter(Boolean)) : style ?? {};
+    // Evidence renders show the RESTING screen: animated values resolve to their current values.
+    return React.createElement(Base, { ...rest, style: resolveAnimatedValues(flat) });
+  };
+}
+
+export const Animated = {
+  Value: StubAnimatedValue,
+  Image: animatedComponent(Image),
+  Text: animatedComponent(Text),
+  View: animatedComponent(View),
+  ScrollView: animatedComponent(ScrollView),
+  timing: stubAnimation,
+  spring: stubAnimation,
+  loop: stubAnimation,
+  sequence: stubAnimation,
+  parallel: stubAnimation,
+  delay: stubAnimation
 };
