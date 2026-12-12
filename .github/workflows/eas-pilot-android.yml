@@ -195,7 +195,10 @@ jobs:
       - name: Link the Expo project on the runner (no commit, no push)
         env:
           EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
-          EXPO_PROJECT_ID: ${{ vars.EXPO_PROJECT_ID }}
+          # Discovered and successfully created in run 48901685875 ("Project successfully
+          # linked (ID: 8fdf4fa6-...)"); a non-secret identifier. The repository VARIABLE
+          # EXPO_PROJECT_ID overrides it if the owner ever sets one.
+          EXPO_PROJECT_ID: ${{ vars.EXPO_PROJECT_ID || '8fdf4fa6-3306-4f57-9d0b-4f0baf7fea15' }}
           EXPO_ACCOUNT: ${{ vars.EXPO_ACCOUNT }}
         working-directory: apps/mobile
         run: |
@@ -270,10 +273,26 @@ jobs:
           CODE=$?
           set -e
           if [ "$CODE" -ne 0 ]; then
-            sed -n '1,200p' /tmp/build.err | while IFS= read -r l; do echo "::error::EAS_BUILD:: $l"; done
-            echo "::error::EAS_BUILD_STDOUT (head, may hold the actual error):"
-            head -40 /tmp/build-submission.json 2>/dev/null | while IFS= read -r l; do echo "::error::EAS_BUILD_OUT:: $l"; done
-            echo "::error::eas build failed (exit $CODE). A charge/upgrade prompt or an account/plan error fails the run by design (owner instruction: stop and report)."
+            # GitHub caps error annotations per job (observed: the tail was silently cut after
+            # 10 in run 48903999824), so emit only the likely error lines plus the LAST lines
+            # of stderr - eas-cli prints its Error: at the end. The full log goes to the job
+            # summary (no cap, readable in the browser).
+            {
+              echo "### eas build failed (exit $CODE) - full stderr"
+              echo '```'
+              cat /tmp/build.err
+              echo '```'
+              if [ -s /tmp/build-submission.json ]; then
+                echo '### stdout (head)'
+                echo '```'
+                head -40 /tmp/build-submission.json
+                echo '```'
+              fi
+              echo "_A charge/upgrade prompt or an account/plan error fails the run by design (owner instruction: stop and report)._"
+            } >> "$GITHUB_STEP_SUMMARY"
+            grep -nE "([Ee]rror|✖|failed|not allowed|exceed|quota|charge|upgrade|price|insufficient|denied|must )" /tmp/build.err | head -6 | while IFS= read -r l; do echo "::error::EAS_BUILD_MATCH:: $l"; done
+            echo "--- last 6 lines of stderr ---" >> "$GITHUB_STEP_SUMMARY"
+            tail -6 /tmp/build.err | while IFS= read -r l; do echo "::error::EAS_BUILD_TAIL:: $l"; done
             exit 1
           fi
           node -e "
