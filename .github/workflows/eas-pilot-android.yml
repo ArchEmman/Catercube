@@ -189,8 +189,8 @@ jobs:
         with:
           node-version: 20
 
-      - name: Install EAS CLI (pinned 28.2.0)
-        run: npm install -g eas-cli@28.2.0
+      - name: Install EAS CLI (pinned 28.3.0)
+        run: npm install -g eas-cli@28.3.0
 
       - name: Link the Expo project on the runner (no commit, no push)
         env:
@@ -206,7 +206,7 @@ jobs:
             eas init --account "$1" --force --non-interactive --json > /tmp/eas-init.json 2> /tmp/eas-init.err
             INIT_CODE=$?
             set -e
-            sed -n '1,15p' /tmp/eas-init.err | while IFS= read -r l; do echo "::error::EAS_INIT:: $l"; done
+            sed -n '1,40p' /tmp/eas-init.err | while IFS= read -r l; do echo "::error::EAS_INIT:: $l"; done
             if [ "$INIT_CODE" -eq 0 ]; then
               cat /tmp/eas-init.json
             fi
@@ -264,7 +264,7 @@ jobs:
           CODE=$?
           set -e
           if [ "$CODE" -ne 0 ]; then
-            sed -n '1,25p' /tmp/build.err | while IFS= read -r l; do echo "::error::EAS_BUILD:: $l"; done
+            sed -n '1,200p' /tmp/build.err | while IFS= read -r l; do echo "::error::EAS_BUILD:: $l"; done
             echo "::error::eas build failed (exit $CODE). A charge/upgrade prompt or an account/plan error fails the run by design (owner instruction: stop and report)."
             exit 1
           fi
