@@ -458,3 +458,13 @@ jobs:
           else
             echo "Build $BUILD_ID status: $STATUS." | tee -a "$GITHUB_STEP_SUMMARY"
           fi
+
+      - name: Upload diagnostics (NEVER the APK or its URL)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: eas-pilot-diagnostics
+          if-no-files-found: ignore
+          path: |
+            /tmp/easlog.txt
+            /tmp/gql.json
