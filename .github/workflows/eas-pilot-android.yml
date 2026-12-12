@@ -429,6 +429,10 @@ jobs:
                   # ONE packed notice with the last 40 lines (%0A newlines - immune to the cap)
                   PACK=$(node -e "const d=require('fs').readFileSync('/tmp/easlog.txt');process.stdout.write(d.toString('utf8').split('\n').slice(-40).join('%0A').slice(0,9000))")
                   echo "::notice::LOG_TAIL_PACKED:: $PACK"
+                  # And a MIDDLE window (lines 100-264) - covers expo-doctor validation errors
+                  # that sit outside the tail (root cause hunt: app.json field errors at 197-200)
+                  MID=$(node -e "const l=require('fs').readFileSync('/tmp/easlog.txt','utf8').split('\n'); process.stdout.write(l.slice(99,264).join('%0A').slice(0,9000))")
+                  echo "::notice::LOG_MIDDLE_PACKED:: $MID"
                 else
                   echo "::notice::EAS_FILE:: download produced 0 lines - the presigned URL may have expired; diagnose a FRESH build promptly."
                 fi
