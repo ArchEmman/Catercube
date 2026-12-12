@@ -72,6 +72,23 @@ function write(name, title, caption, element, maxWidth) {
   console.log(`rendered .rendercheck/out/${name} (${html.length} bytes)`);
 }
 
+// 0. Native splash appearance, from the real app.json splash config (backgroundColor #0d0d0b +
+//    catercube-logo.png, resizeMode contain): what Android shows while the bundle loads. This is
+//    the configured appearance rendered from the same asset + colour — not a device screenshot.
+const logoPng = readFileSync(
+  fileURLToPath(new URL('../apps/mobile/assets/brand/catercube-logo.png', import.meta.url))
+);
+const splashBody = `<div style=\"background:#0d0d0b;height:100vh;display:flex;align-items:center;justify-content:center\"><img src=\"data:image/png;base64,${logoPng.toString('base64')}\" alt=\"CaterCube logo\" style=\"max-width:70%;max-height:40%\"/></div>`;
+writeFileSync(
+  new URL('./out/firstjourney-splash.html', import.meta.url),
+  page(
+    'CaterCube pilot · loading screen (native splash, configured appearance)',
+    'Native loading screen from the app.json splash config (backgroundColor #0d0d0b + catercube-logo.png, contain). Android shows this while the app loads, before the welcome below. Rendered here from the same config values — not a device screenshot.',
+    splashBody
+  )
+);
+console.log('rendered .rendercheck/out/firstjourney-splash.html');
+
 // 1. Fresh launch: the full-screen welcome step (honest stand-in for sign-in — the build has no
 //    real accounts), which the native branded splash precedes on the device.
 write(
@@ -132,3 +149,40 @@ write(
   'Real App render starting as the supervisor persona: Assigned Jobs tab with the same event, human status, and safety-brief acknowledgements.',
   React.createElement(App, { initialFirstRunSeen: true, initialDemoPrincipal: supervisorPrincipal })
 );
+
+// ---------------------------------------------------------------------------
+// Evidence index (generated so the out/ folder is fully reproducible from scripts).
+// ---------------------------------------------------------------------------
+const INDEX_HTML = `<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>CaterCube pilot · round-4 render evidence</title>
+<style>
+  html,body{margin:0;padding:0;background:#e8e4da;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+  h1{font-size:16px;color:#141413;margin:20px 16px 4px}
+  p.note{font-size:12px;color:#4a4a44;margin:0 16px 16px;line-height:1.5;max-width:560px}
+  a.card{display:block;margin:0 16px 12px;padding:12px 14px;background:#ffffff;border:1px solid #dfd9cd;border-radius:12px;text-decoration:none;color:#141413}
+  a.card b{display:block;font-size:14px}
+  a.card span{display:block;font-size:12px;color:#4a4a44;margin-top:2px;line-height:1.4}
+</style></head><body>
+<h1>CaterCube pilot — round 4 render evidence (the real App, inline-styled HTML)</h1>
+<p class="note">Every page below is the real component JSX server-rendered with inline styles from
+the project's own tokens — no mockups, no AI-generated images. Tap a card to open that screen.
+The first two are the launch flow; the rest are the roles and tabs. PNG copies sit beside each
+page if you ever need a single image.</p>
+<a class="card" href="firstjourney-splash.html"><b>0 · Loading screen (native splash)</b>
+<span>What Android shows while the app loads: dark brand background, centered logo — straight from the app.json splash config. It appears for a moment, then the welcome takes over.</span></a>
+<a class="card" href="firstjourney-launch.html"><b>1 · Fresh launch — welcome step</b>
+<span>The full-screen welcome right after the splash: what is simulated, what is off, one "Explore the preview" action. The honest stand-in for sign-in (this pilot build has no real accounts).</span></a>
+<a class="card" href="firstjourney-workspace.html"><b>2 · Event workspace (after the welcome)</b>
+<span>Brand header (Android status-bar inset) → "Preview · Demo data" chip → persona bar → the synthetic event: menu + allergens, quote ₹1,10,330 + rate notice, allergy brief, equipment → host tabs with Overview first.</span></a>
+<a class="card" href="firstjourney-persona-switcher.html"><b>3 · Persona switcher (after "Switch role")</b>
+<span>The event stays on screen; demo personas collapse into a compact secondary "Explore the pilot as" list. No fixture IDs anywhere.</span></a>
+<a class="card" href="firstjourney-vendor-view.html"><b>4 · Partner caterer view</b>
+<span>Role-scoped Orders tab: same event, human status labels, least-privilege projection (exact client venue hidden from the vendor), vendor action buttons.</span></a>
+<a class="card" href="firstjourney-supervisor-view.html"><b>5 · Field supervisor view</b>
+<span>Assigned Jobs: "80 Guests · Hall B", safety-brief acknowledgements, pickup/safety-read actions.</span></a>
+<a class="card" href="firstjourney-overview-tab.html"><b>6 · Host Overview tab card</b>
+<span>The event workspace card + the quiet preview chip, as the tab renders inside the app frame.</span></a>
+</body></html>`;
+writeFileSync(new URL('./out/index.html', import.meta.url), INDEX_HTML);
+console.log('rendered .rendercheck/out/index.html');
