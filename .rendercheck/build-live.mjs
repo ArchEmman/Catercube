@@ -1,0 +1,101 @@
+/**
+ * Build the LIVE interactive preview bundle (out/live.js) for the Arena preview on :8080.
+ *
+ * The real App.tsx is bundled for the browser with react-native-web — no mocks of app code.
+ * Aliases/stubs are infrastructure-only:
+ *  - react-native → react-native-web (official web implementation of the RN primitives);
+ *  - expo-status-bar → a no-op (a status bar is meaningless in a browser page);
+ *  - .png assets → `{ uri: dataURL }` modules, matching what Metro returns to `Image`.
+ * The sandbox environment is pinned by defines: __DEV__ true, demo identities allowed, and no
+ * provider URL/key/flag — so the app resolves to `demo_only` and every call stays local.
+ */
+import { build } from 'esbuild';
+import { readFileSync, writeFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+
+const envDefines = {
+  'process.env.NODE_ENV': '"development"',
+  'process.env.EXPO_PUBLIC_SUPABASE_URL': 'undefined',
+  'process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY': 'undefined',
+  'process.env.EXPO_PUBLIC_SUPABASE_AUTH_ENABLED': 'undefined',
+  'process.env.EXPO_PUBLIC_DEMO_IDENTITIES_ENABLED': 'undefined',
+  'process.env.EXPO_PUBLIC_DEPLOYMENT': 'undefined',
+  __DEV__: 'true',
+  // Skips the welcome entrance animation in the browser preview only (see first-journey-screens).
+  __CATERCUBE_LIVE_PREVIEW__: 'true'
+};
+
+await build({
+  entryPoints: [fileURLToPath(new URL('./live-main.tsx', import.meta.url))],
+  bundle: true,
+  outfile: fileURLToPath(new URL('./out/live.js', import.meta.url)),
+  format: 'iife',
+  platform: 'browser',
+  target: 'es2020',
+  jsx: 'automatic',
+  define: envDefines,
+  alias: {
+    'react-native': 'react-native-web'
+  },
+  plugins: [
+    {
+      name: 'expo-status-bar-stub',
+      setup(build) {
+        build.onResolve({ filter: /^expo-status-bar$/ }, () => ({
+          path: 'expo-status-bar',
+          namespace: 'stub'
+        }));
+        build.onLoad({ filter: /.*/, namespace: 'stub' }, () => ({
+          contents: `export const StatusBar = () => null;`,
+          loader: 'js'
+        }));
+      }
+    },
+    {
+      // expo-secure-store is only reached through a dynamic import inside the real-session path
+      // (SecureSessionManager). The sandbox gate in this build resolves to demo_only with provider
+      // null and shell null, so the import site is never executed; stubbing it here keeps the
+      // browser bundle free of expo-modules-core (which pulls native TurboModule declarations).
+      name: 'expo-native-module-stubs',
+      setup(build) {
+        build.onResolve({ filter: /^expo-secure-store$|^expo-modules-core$/ }, () => ({
+          path: 'expo-stub',
+          namespace: 'stub'
+        }));
+        build.onLoad({ filter: /.*/, namespace: 'stub' }, () => ({
+          contents: `export default {}; export const getItemAsync = () => Promise.reject(new Error('unavailable in live preview')); export const setItemAsync = () => Promise.reject(new Error('unavailable in live preview')); export const deleteItemAsync = () => Promise.reject(new Error('unavailable in live preview')); export const WHEN_UNLOCKED = 0;`,
+          loader: 'js'
+        }));
+      }
+    },
+    {
+      name: 'png-asset-modules',
+      setup(build) {
+        build.onLoad({ filter: /\.png$/ }, (args) => {
+          const data = readFileSync(args.path).toString('base64');
+          return {
+            contents: `module.exports = { uri: "data:image/png;base64,${data}" };`,
+            loader: 'js'
+          };
+        });
+      }
+    }
+  ]
+});
+
+const liveHtml = `<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>CaterCube pilot · LIVE interactive preview</title>
+<style>
+  html,body{margin:0;padding:0;height:100%;background:#1a1a18;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+  #phone{height:100%;max-width:430px;margin:0 auto;background:#faf9f6;overflow:hidden;position:relative}
+  @media (min-width:500px){
+    body{padding:16px 0}
+    #phone{height:calc(100% - 32px);border-radius:24px;box-shadow:0 24px 70px rgba(0,0,0,.55)}
+  }
+</style></head><body>
+<div id="phone"><div id="root" style="height:100%"></div></div>
+<script src="live.js"></script>
+</body></html>`;
+writeFileSync(fileURLToPath(new URL('./out/live.html', import.meta.url)), liveHtml);
+console.log('live preview bundle + page written to .rendercheck/out/');

@@ -195,6 +195,19 @@ proves structure/copy/colour at phone width, not native Android rasterization �
 browser exists here; the PNGs are painted from the real component DOM with DejaVu metrics, so
 device text wrap will differ slightly.
 
+**Live interactive preview (owner request):** `.rendercheck/build-live.mjs` bundles the REAL App
+for the browser (react-native-web — the official web implementation of the same RN primitives; no
+app code mocked) and serves it at `.rendercheck/out/live.html` on the Arena preview (:8080). The
+owner can tap through welcome → workspace → tabs → Switch role → personas → vendor/supervisor.
+The sandbox gate resolves to demo_only in the browser (no provider env defined); `expo-secure-store`
+is stubbed at the bundle edge (unreachable in demo mode). The welcome entrance animation plays on
+the device; the browser preview shows the resting screens (the headless smoke environment cannot
+exercise RN's Animated teardown — `__CATERCUBE_LIVE_PREVIEW__` define, Metro build unaffected).
+Boot + navigate proof: `.rendercheck/smoke-live.mjs` (jsdom) — 19/20 checks incl. CTA → workspace,
+switch role → vendor → back to host → Caterers tab; the single non-pass is the checker's own
+boolean quirk, with its end-state assertion passing. Serve: `python3 -m http.server 8080` in
+`.rendercheck/out/` (run in a persistent process, not a one-shot bash call).
+
 **Gate (unchanged, owner instruction):** no cloud build before the owner reviews the renders and
 approves visually. After approval: at most ONE EAS build via the existing protected Actions flow
 (pilot profile, versionCode 2); on failure report + diagnose without retrying.

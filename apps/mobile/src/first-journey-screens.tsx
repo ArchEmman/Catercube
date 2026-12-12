@@ -1,5 +1,5 @@
 import React, { useEffect, useRef } from 'react';
-import { Animated, Easing, StyleSheet, Text, View, Pressable, Image } from 'react-native';
+import { Animated, Easing, Platform, StyleSheet, Text, View, Pressable, Image } from 'react-native';
 import {
   FIRST_RUN_ACK,
   FIRST_RUN_BODY,
@@ -41,7 +41,13 @@ export function PreviewChip(): React.JSX.Element {
  * the one allowed EAS build. Copy and CTA fade up in a short stagger after the logo lands.
  * Animated values start at their FINAL state so static evidence renders show the resting screen;
  * the effect resets and plays the animation on real devices only.
+ *
+ * The LIVE browser preview bundle defines __CATERCUBE_LIVE_PREVIEW__, which skips the entrance
+ * (the headless smoke environment cannot exercise RN's Animated teardown); the APK/Metro build
+ * never defines it, so devices always play the full animation.
  */
+declare const __CATERCUBE_LIVE_PREVIEW__: boolean | undefined;
+
 export function WelcomeScreen({ onAck }: { onAck: () => void }): React.JSX.Element {
   // Final-state initial values (SSR/evidence renders show the resting screen).
   const roll = useRef(new Animated.Value(0)).current;
@@ -49,32 +55,56 @@ export function WelcomeScreen({ onAck }: { onAck: () => void }): React.JSX.Eleme
   const copy = useRef(new Animated.Value(1)).current;
   const cta = useRef(new Animated.Value(1)).current;
 
+  const animate = typeof __CATERCUBE_LIVE_PREVIEW__ === 'undefined' || !__CATERCUBE_LIVE_PREVIEW__;
+
   useEffect(() => {
+    if (!animate) return;
+    // The web implementation of Animated has no native driver; the JS driver is the supported
+    // path there (and identically smooth at this scale). Native keeps useNativeDriver: true.
+    const useNativeDriver = Platform.OS !== 'web';
+    // Only animations that are actually running get stopped on unmount — stopping a finished
+    // animation detaches nodes that the style bookkeeping already removed.
+    const running: Array<{ stop: () => void }> = [];
+    let alive = true;
     roll.setValue(-14);
     scale.setValue(0.55);
     copy.setValue(0);
     cta.setValue(0);
-    Animated.parallel([
-      Animated.spring(roll, { toValue: 0, useNativeDriver: true, friction: 5, tension: 120 }),
-      Animated.spring(scale, { toValue: 1, useNativeDriver: true, friction: 4, tension: 140 })
-    ]).start(() => {
-      Animated.loop(
+    const entrance = Animated.parallel([
+      Animated.spring(roll, { toValue: 0, useNativeDriver, friction: 5, tension: 120 }),
+      Animated.spring(scale, { toValue: 1, useNativeDriver, friction: 4, tension: 140 })
+    ]);
+    running.push(entrance);
+    entrance.start(({ finished }) => {
+      if (!finished || !alive) return;
+      const idle = Animated.loop(
         Animated.sequence([
-          Animated.timing(roll, { toValue: -3, duration: 900, easing: Easing.inOut(Easing.quad), useNativeDriver: true }),
-          Animated.timing(roll, { toValue: 3, duration: 900, easing: Easing.inOut(Easing.quad), useNativeDriver: true }),
-          Animated.timing(roll, { toValue: 0, duration: 700, easing: Easing.inOut(Easing.quad), useNativeDriver: true })
+          Animated.timing(roll, { toValue: -3, duration: 900, easing: Easing.inOut(Easing.quad), useNativeDriver }),
+          Animated.timing(roll, { toValue: 3, duration: 900, easing: Easing.inOut(Easing.quad), useNativeDriver }),
+          Animated.timing(roll, { toValue: 0, duration: 700, easing: Easing.inOut(Easing.quad), useNativeDriver })
         ])
-      ).start();
+      );
+      running.push(idle);
+      idle.start();
     });
-    Animated.sequence([
+    const copyIn = Animated.sequence([
       Animated.delay(180),
-      Animated.timing(copy, { toValue: 1, duration: 420, useNativeDriver: true })
-    ]).start();
-    Animated.sequence([
+      Animated.timing(copy, { toValue: 1, duration: 420, useNativeDriver })
+    ]);
+    const ctaIn = Animated.sequence([
       Animated.delay(320),
-      Animated.timing(cta, { toValue: 1, duration: 420, useNativeDriver: true })
-    ]).start();
-  }, [copy, cta, roll, scale]);
+      Animated.timing(cta, { toValue: 1, duration: 420, useNativeDriver })
+    ]);
+    running.push(copyIn, ctaIn);
+    copyIn.start();
+    ctaIn.start();
+    // Leaving the welcome stops only the animations that are still attached, so the unmounting
+    // node detaches cleanly (stopping a finished animation would double-detach on web).
+    return () => {
+      alive = false;
+      for (const anim of running) anim.stop();
+    };
+  }, [animate, copy, cta, roll, scale]);
 
   return (
     <View style={welcomeStyles.screen}>

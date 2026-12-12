@@ -177,6 +177,11 @@ export function ActivityIndicator() {
   return null;
 }
 
+export const Platform = {
+  OS: 'web',
+  select: (options) => options?.web ?? options?.default
+};
+
 export function StatusBar() {
   // No status bar in a DOM raster; the header inset already models the reserved space.
   return null;

@@ -167,8 +167,9 @@ const INDEX_HTML = `<!doctype html><html lang="en"><head><meta charset="utf-8">
 <h1>CaterCube pilot — round 4 render evidence (the real App, inline-styled HTML)</h1>
 <p class="note">Every page below is the real component JSX server-rendered with inline styles from
 the project's own tokens — no mockups, no AI-generated images. Tap a card to open that screen.
-The first two are the launch flow; the rest are the roles and tabs. PNG copies sit beside each
-page if you ever need a single image.</p>
+PNG copies sit beside each page if you ever need a single image.</p>
+<a class="card" href="live.html"><b>★ LIVE — tap through the real app in your browser</b>
+<span>The actual app components running on react-native-web: welcome → Explore the preview → the event workspace → tabs → Switch role → personas → vendor/supervisor views. Same code as the APK (entrance animation plays on the device; the browser preview shows the resting screens).</span></a>
 <a class="card" href="firstjourney-splash.html"><b>0 · Loading screen (native splash)</b>
 <span>What Android shows while the app loads: dark brand background, centered logo — straight from the app.json splash config. It appears for a moment, then the welcome takes over.</span></a>
 <a class="card" href="firstjourney-launch.html"><b>1 · Fresh launch — welcome step</b>

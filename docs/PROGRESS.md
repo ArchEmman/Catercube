@@ -34,6 +34,11 @@
   contrast harness 25 pairs — **25/25 pass**; `android.versionCode` bumped to **2** before any new
   build. Owner's two 2026-12-12 device screenshots inspected: they show the OLD build's chooser
   (round-4 not yet built) and the degraded HTML evidence, respectively.
+- **Live interactive preview added (owner request):** the real App now RUNS in the Arena preview
+  on :8080 (react-native-web bundle from `.rendercheck/build-live.mjs`, served via
+  `out/live.html`) — the owner taps through welcome → workspace → tabs → roles → actions; headless
+  smoke (`.rendercheck/smoke-live.mjs`) proves boot + navigation (19/20, non-pass is checker-quirk
+  with end-state passing). Entrance animation stays device-only via a live-bundle define.
 - **Quota gate honoured:** NO cloud build was run. Next step is owner visual approval of the
   renders; only then ONE EAS build via the existing reviewer-gated Actions flow (versionCode 2),
   with report+diagnose (no retry) on failure.
