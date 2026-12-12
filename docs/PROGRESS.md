@@ -1,6 +1,51 @@
 # CaterCube progress log
 
-## Current snapshot — 2026-12-04 (Session 30 round 6 — event-builder slice implemented; owner review BEFORE any push or EAS build)
+## Current snapshot — 2026-12-04 (Session 30 round 7 — demo journey COMPLETED end-to-end; owner review BEFORE any push or EAS build)
+
+- **Directive round 7:** complete the coherent local demo journey (host plans synthetic event →
+  menu + allergy visibility/acknowledgement → recalculated non-binding estimate → explicitly
+  simulated request/timeline → role switching carries the SAME event through vendor, field-team,
+  and supervisor actions). Skills-first: `docs/skills/README.md` + all seven playbooks read in
+  full; per-skill ledger in `docs/SKILL_LEDGER_S30_JOURNEY_COMPLETION.md` (written BEFORE edits).
+  Note: repo-wide grep found **no `D-028`** in any record — the directive's ID was treated as the
+  journey description itself.
+- **Journey audit (source-verified, not assumed):** rounds 1–6 of the journey WORKED
+  (builder → REQUESTED → vendor ack/accept at `5bbf5dc`, smoke-proven). The BROKEN link: core
+  `authz.ts` grants `booking:assign_operations` only to admin (deliberate separation of duties),
+  no UI performed the transition, the seeded fixtures ship pre-assigned crews, and the demo
+  switcher deliberately never offers internal-ops identities (pinned by `identities.test.ts`:
+  "admin identities must stay out of the mobile app"). A builder-created booking was therefore a
+  silent dead end after vendor acceptance — supervisor/field personas could never see it.
+- **Decision (recorded in the ledger, three options rejected):** admin persona in the mobile
+  switcher (contradicts a pinned repo decision) — rejected; supervisor self-dispatch via core authz
+  change (would weaken SERVER authorization semantics — a safety-relevant owner decision) —
+  rejected; silent auto-assign (fictional audit trail) — rejected. **Chosen:** the HOST — the demo
+  narrator — triggers an honestly-labelled **simulated ops dispatch** that runs the REAL core
+  `assignOperationsTeam` with the fixture ops-lead actor and an audit note stating it is a demo
+  simulation on this device only. No core change, no new persona/tab/screen, no network.
+- **Implemented:** `event-builder.ts`: `demoDispatchPlan` (supervisor/crew/vehicle/equipment shown
+  BEFORE the tap; equipment derived from guest count — 1 plate/guest, 1 chafing dish per ~12
+  guests, 2 utensil sets per dish — stated as a derivation, not a business rule), `simulateOpsDispatch`
+  (refuses non-`VENDOR_ACCEPTED`; double-dispatch blocked by the status guard). `event-builder-screens.tsx`:
+  `OpsDispatchCard` presentational component. `App.tsx`: host card section "Field team dispatch"
+  with the plan + "Simulate ops dispatch (demo)" control (secondary styling, accessibility label +
+  hint).
+- **Verification ledger (exact):** typecheck 0 errors; mobile suite **362 passing (358 + 4 new)**:
+  dispatch plan facts + null outside VENDOR_ACCEPTED, refusal before accept / after dispatch, real
+  core transition with fixture ops-lead actor + "Demo simulation" audit note, and a **full-chain
+  model test** carrying the SAME builder-created booking REQUESTED → ack → accept → dispatch →
+  pickup → arrival → crew brief read → serving → equipment return → supervisor closeout → CLOSED.
+  Live bundle rebuilt; smoke **62/62** — the complete journey clickable in the real bundle ending
+  with the host's FIRST timeline aria-label reading "Event completed (done)". Evidence: new
+  `eventbuilder-dispatch.html` (real `OpsDispatchCard` for a record built through the real chain)
+  + updated index/LIVE card on :8080. No new color pairs (existing tokens reused; contrast harness
+  unaffected).
+- **NOT done on purpose:** nothing pushed (auto-EAS gate stands), no EAS build, versionCode 2
+  banked. Next-priority candidates: wizard-step rhythm for the builder (owner-optional), pilot
+  tester feedback form wiring (`docs/PILOT_FEEDBACK_FORM.md`), equipment checklist reconciliation
+  UI for discrepancies.
+
+## Snapshot — 2026-12-04 (Session 30 round 6 — event-builder slice implemented; owner review BEFORE any push or EAS build)
 
 - **Owner directive drove this round:** meaningful features before the pilot deadline — the
   smallest coherent missing slice: a local synthetic event builder (pick verified caterer → dishes

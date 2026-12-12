@@ -38,10 +38,12 @@ import {
   humanStatus
 } from './src/first-journey';
 import { EventOverviewCard, PreviewChip, WelcomeScreen } from './src/first-journey-screens';
-import { EventTimeline, PlanEventCard } from './src/event-builder-screens';
+import { EventTimeline, OpsDispatchCard, PlanEventCard } from './src/event-builder-screens';
 import {
   createEmptyDraft,
+  demoDispatchPlan,
   selectVendor,
+  simulateOpsDispatch,
   submitEventRequest,
   type EventBuilderDraft
 } from './src/event-builder';
@@ -880,6 +882,25 @@ export default function App({ initialDemoPrincipal, initialFirstRunSeen }: AppPr
                           {b.safetyBrief.fieldTeamReadConfirmedAt ? 'Confirmed' : 'Pending'}
                         </Text>
                       </View>
+
+                      {/* Simulated CaterCube operations dispatch (S30 journey completion):
+                          core authz stays ops-only and the switcher never offers internal-ops
+                          identities, so the host triggers the honestly-labelled simulated dispatch
+                          (real core transition, fixture ops-lead actor) to continue the journey. */}
+                      {principal.role === 'client' && b.status === 'VENDOR_ACCEPTED' ? (
+                        <OpsDispatchCard
+                          booking={bookings.find((x) => x.id === b.id)!}
+                          principals={DEMO_PRINCIPALS}
+                          onDispatch={() =>
+                            applyMutation(
+                              b.id,
+                              (rec) =>
+                                simulateOpsDispatch(rec, DEMO_PRINCIPALS, new Date().toISOString()),
+                              'Simulated dispatch recorded — the field team can now see this event.'
+                            )
+                          }
+                        />
+                      ) : null}
 
                       {/* Vendor Mobile Controls */}
                       {principal.role === 'vendor' && b.status === 'REQUESTED' ? (

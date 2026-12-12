@@ -3,10 +3,15 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import {
+  acknowledgeVendorAllergyBrief,
   calculateQuoteSnapshot,
+  confirmFieldSafetyBriefRead,
   createInitialDemoBookings,
+  DEMO_PRINCIPALS,
   DEMO_VENDORS,
   PILOT_SANDBOX_QUOTE_CONFIG,
+  transitionBookingStatus,
+  type BookingRecord,
   type Principal
 } from '@catercube/core';
 import {
@@ -15,10 +20,13 @@ import {
   builderReady,
   builderSafetyReview,
   createEmptyDraft,
+  demoDispatchEquipment,
+  demoDispatchPlan,
   eventDateIsoFromDraft,
   eventTimelineModel,
   nextDemoBookingId,
   selectVendor,
+  simulateOpsDispatch,
   submitEventRequest
 } from './event-builder.ts';
 import { defaultDemoPrincipal, formatEventDate } from './first-journey.ts';
@@ -434,6 +442,125 @@ describe('event timeline model (client-facing, lifecycle-ordered)', () => {
         'terminal states must not fake progress'
       );
     }
+  });
+});
+
+describe('simulated operations dispatch (journey completion)', () => {
+  /** Drive the builder-created booking from REQUESTED to VENDOR_ACCEPTED with real core calls. */
+  function acceptedBooking(): BookingRecord {
+    const created = submitEventRequest(validDraft(), principal, baseBookings, DEMO_VENDORS, nowIso);
+    assert.ok(created.ok);
+    const booking = created.ok ? created.booking! : undefined;
+    assert.ok(booking);
+    const vendorPrincipal = DEMO_PRINCIPALS.find((p) => p.vendorId === booking.vendorId);
+    assert.ok(vendorPrincipal, 'the chosen vendor must have a demo principal');
+    const acked = acknowledgeVendorAllergyBrief(
+      booking,
+      vendorPrincipal,
+      nowIso,
+      'test: vendor acknowledged'
+    );
+    assert.ok(acked.ok);
+    const accepted = transitionBookingStatus(
+      acked.ok ? acked.booking! : booking,
+      'VENDOR_ACCEPTED',
+      vendorPrincipal,
+      nowIso,
+      'test: vendor accepted'
+    );
+    assert.ok(accepted.ok);
+    return accepted.ok ? accepted.booking! : booking;
+  }
+
+  it('plans the demo crew, vehicle, and guest-derived equipment for a vendor-accepted booking', () => {
+    const booking = acceptedBooking();
+    const plan = demoDispatchPlan(booking, DEMO_PRINCIPALS);
+    assert.ok(plan);
+    assert.ok(plan.supervisorName.length > 0);
+    assert.ok(plan.fieldWorkerNames.length > 0);
+    assert.equal(plan.vehicleLabel, 'CC-VAN-04 (Insulated)');
+    assert.equal(plan.equipment.platesSent, booking.guestCount);
+    assert.equal(plan.equipment.chafingDishesSent, Math.max(2, Math.ceil(booking.guestCount / 12)));
+    assert.equal(plan.equipment.servingUtensilsSent, plan.equipment.chafingDishesSent * 2);
+    assert.equal(demoDispatchEquipment(80).chafingDishesSent, 7);
+    // Only applicable while the event awaits dispatch.
+    assert.equal(demoDispatchPlan({ ...booking, status: 'REQUESTED' }, DEMO_PRINCIPALS), null);
+    assert.equal(demoDispatchPlan({ ...booking, status: 'CLOSED' }, DEMO_PRINCIPALS), null);
+  });
+
+  it('refuses to dispatch before the caterer accepts or after the crew is already assigned', () => {
+    const booking = acceptedBooking();
+    const early = simulateOpsDispatch({ ...booking, status: 'REQUESTED' }, DEMO_PRINCIPALS, nowIso);
+    assert.equal(early.ok, false);
+    if (!early.ok) assert.match(early.error ?? '', /accept/i);
+    const dispatched = simulateOpsDispatch(booking, DEMO_PRINCIPALS, nowIso);
+    assert.equal(dispatched.ok, true);
+    const twice = simulateOpsDispatch(
+      dispatched.ok ? dispatched.booking! : booking,
+      DEMO_PRINCIPALS,
+      nowIso
+    );
+    assert.equal(twice.ok, false, 'the status guard makes double dispatch impossible');
+  });
+
+  it('runs the real core transition with the fixture ops-lead actor and a simulation audit note', () => {
+    const booking = acceptedBooking();
+    const result = simulateOpsDispatch(booking, DEMO_PRINCIPALS, nowIso);
+    assert.equal(result.ok, true);
+    const dispatched = result.ok ? result.booking! : undefined;
+    assert.ok(dispatched);
+    assert.equal(dispatched.status, 'OPERATIONS_ASSIGNED');
+    const supervisor = DEMO_PRINCIPALS.find((p) => p.role === 'supervisor');
+    const fieldWorkers = DEMO_PRINCIPALS.filter((p) => p.role === 'field_worker');
+    assert.ok(supervisor && fieldWorkers.length > 0);
+    assert.equal(dispatched.assignedSupervisorId, supervisor.id);
+    assert.deepEqual(dispatched.assignedFieldWorkerIds, fieldWorkers.map((p) => p.id));
+    assert.equal(dispatched.assignedVehicleLabel, 'CC-VAN-04 (Insulated)');
+    assert.equal(dispatched.equipment.platesSent, booking.guestCount);
+    const lastAudit = dispatched.auditLog[dispatched.auditLog.length - 1];
+    assert.ok(lastAudit);
+    assert.match(lastAudit?.note ?? '', /Demo simulation/i, 'the record must state it is simulated');
+  });
+
+  it('carries the SAME builder-created event to CLOSED through vendor, dispatch, crew, and supervisor', () => {
+    const booking = acceptedBooking();
+    const dispatchedResult = simulateOpsDispatch(booking, DEMO_PRINCIPALS, nowIso);
+    assert.ok(dispatchedResult.ok);
+    let rec = dispatchedResult.ok ? dispatchedResult.booking! : booking;
+
+    // Field worker records pickup, arrival; the crew confirms the safety brief before serving.
+    const fw = DEMO_PRINCIPALS.find((p) => p.role === 'field_worker');
+    const sup = DEMO_PRINCIPALS.find((p) => p.role === 'supervisor');
+    assert.ok(fw && sup);
+    for (const [toStatus, actor] of [
+      ['PICKUP_COMPLETED', fw],
+      ['ARRIVED_AT_VENUE', fw]
+    ] as const) {
+      const step = transitionBookingStatus(rec, toStatus, actor, nowIso, 'test: stage');
+      assert.ok(step.ok, `${toStatus} must succeed for the assigned crew`);
+      rec = step.ok ? step.booking! : rec;
+    }
+    const briefRead = confirmFieldSafetyBriefRead(rec, fw, nowIso, 'test: crew read brief');
+    assert.ok(briefRead.ok);
+    rec = briefRead.ok ? briefRead.booking! : rec;
+    const serving = transitionBookingStatus(rec, 'SERVING_STARTED', fw, nowIso, 'test: serving');
+    assert.ok(serving.ok, 'serving must stay blocked until the crew read the brief');
+    rec = serving.ok ? serving.booking! : rec;
+    const returned = transitionBookingStatus(rec, 'EQUIPMENT_RETURNED', fw, nowIso, 'test: return', {
+      platesReturned: rec.equipment.platesSent,
+      chafingDishesReturned: rec.equipment.chafingDishesSent,
+      servingUtensilsReturned: rec.equipment.servingUtensilsSent
+    });
+    assert.ok(returned.ok);
+    rec = returned.ok ? returned.booking! : rec;
+    const closed = transitionBookingStatus(rec, 'CLOSED', sup, nowIso, 'test: supervisor sign-off');
+    assert.ok(closed.ok, 'the assigned supervisor signs off the closeout');
+    rec = closed.ok ? closed.booking! : rec;
+    assert.equal(rec.status, 'CLOSED');
+    assert.ok(eventTimelineModel('CLOSED').every((s) => s.state === 'done'));
+    // The client timeline for this exact record reads every stage done.
+    const stages = eventTimelineModel(rec.status);
+    assert.equal(stages[stages.length - 1]!.label.length > 0, true);
   });
 });
 

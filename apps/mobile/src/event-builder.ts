@@ -2,14 +2,17 @@ import {
   BOOKING_TERMS_TEXT,
   BOOKING_TERMS_VERSION,
   KNOWN_ALLERGEN_LABELS,
+  assignOperationsTeam,
   calculateQuoteSnapshot,
   createBookingRequest,
+  DEMO_PRINCIPALS,
   evaluateDietarySafety,
   PILOT_SANDBOX_QUOTE_CONFIG,
   type BookingRecord,
   type BookingStatus,
   type Principal,
   type QuoteSnapshot,
+  type TransitionResult,
   type VendorCatalogRecord
 } from '@catercube/core';
 
@@ -278,4 +281,113 @@ export function eventTimelineModel(status: BookingStatus): readonly TimelineStag
 import { humanStatus } from './first-journey.ts';
 function humanStageLabel(status: BookingStatus): string {
   return humanStatus(status);
+}
+
+// ---------------------------------------------------------------------------
+// Journey completion (S30 round 7): simulated CaterCube operations dispatch.
+//
+// Core `authz.ts` grants `booking:assign_operations` ONLY to the internal ops role — deliberate
+// separation of duties (the closeout sign-off supervisor must not dispatch their own crew), and
+// the demo persona switcher deliberately never offers internal-ops identities (web console is the
+// ops surface). Left as-is, a builder-created booking would be a silent dead end after vendor
+// acceptance: no field team is ever assigned, so supervisor/field personas can never see it.
+//
+// The resolution keeps every rule intact: the HOST (the demo narrator) triggers a clearly-labelled
+// simulated dispatch that runs the REAL core `assignOperationsTeam`. The recorded actor is the
+// fixture internal-ops principal, and the audit note states it is a demo simulation on this device
+// only. No core change, no new persona, no network.
+// ---------------------------------------------------------------------------
+
+const DEMO_VEHICLE_LABEL = 'CC-VAN-04 (Insulated)';
+
+/** What the simulated dispatch will assign, shown to the host BEFORE the tap. */
+export interface DemoDispatchPlan {
+  supervisorName: string;
+  fieldWorkerNames: readonly string[];
+  vehicleLabel: string;
+  equipment: {
+    chafingDishesSent: number;
+    platesSent: number;
+    servingUtensilsSent: number;
+  };
+}
+
+function fixtureCrew(principals: readonly Principal[]): {
+  supervisor: Principal;
+  fieldWorkers: readonly Principal[];
+} | null {
+  const supervisor = principals.find((p) => p.role === 'supervisor');
+  const fieldWorkers = principals.filter((p) => p.role === 'field_worker');
+  if (!supervisor || fieldWorkers.length === 0) return null;
+  return { supervisor, fieldWorkers };
+}
+
+/**
+ * Equipment baseline for the simulated dispatch, derived from the guest count and stated as a
+ * derivation, not a rule of the business: 1 plate per guest, one chafing dish per ~12 guests
+ * (minimum 2), two serving utensil sets per dish. The real dispatch decision belongs to CaterCube
+ * operations; these numbers are synthetic and visible before the tap.
+ */
+export function demoDispatchEquipment(guestCount: number): {
+  chafingDishesSent: number;
+  platesSent: number;
+  servingUtensilsSent: number;
+} {
+  const chafingDishesSent = Math.max(2, Math.ceil(guestCount / 12));
+  return {
+    chafingDishesSent,
+    platesSent: guestCount,
+    servingUtensilsSent: chafingDishesSent * 2
+  };
+}
+
+/** The full plan for a vendor-accepted booking, or null when dispatch is not applicable. */
+export function demoDispatchPlan(
+  booking: BookingRecord,
+  principals: readonly Principal[]
+): DemoDispatchPlan | null {
+  if (booking.status !== 'VENDOR_ACCEPTED') return null;
+  const crew = fixtureCrew(principals);
+  if (!crew) return null;
+  return {
+    supervisorName: crew.supervisor.name,
+    fieldWorkerNames: crew.fieldWorkers.map((p) => p.name),
+    vehicleLabel: DEMO_VEHICLE_LABEL,
+    equipment: demoDispatchEquipment(booking.guestCount)
+  };
+}
+
+/**
+ * The host's simulated "CaterCube operations dispatches the field team" step. Runs the real core
+ * transition (authz unchanged — the recorded actor is the fixture internal-ops principal) and
+ * refuses anything that is not a vendor-accepted booking, so the control can never fake progress.
+ */
+export function simulateOpsDispatch(
+  booking: BookingRecord,
+  principals: readonly Principal[],
+  nowIso: string
+): TransitionResult {
+  if (booking.status !== 'VENDOR_ACCEPTED') {
+    return {
+      ok: false,
+      error: 'Field teams are dispatched only after the caterer accepts the request.'
+    };
+  }
+  const crew = fixtureCrew(principals);
+  const opsActor = principals.find((p) => p.role === 'admin');
+  if (!crew || !opsActor) {
+    return { ok: false, error: 'The demo crew roster is missing; dispatch is unavailable.' };
+  }
+  return assignOperationsTeam(
+    booking,
+    {
+      fieldWorkerIds: crew.fieldWorkers.map((p) => p.id),
+      supervisorId: crew.supervisor.id,
+      vehicleLabel: DEMO_VEHICLE_LABEL,
+      equipment: demoDispatchEquipment(booking.guestCount)
+    },
+    opsActor,
+    nowIso,
+    'Demo simulation: CaterCube operations dispatched the field team (synthetic actor, local preview only).'
+  );
 }

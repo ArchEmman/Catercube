@@ -1,6 +1,12 @@
 import React from 'react';
 import { StyleSheet, Text, TextInput, View, Pressable } from 'react-native';
-import { formatInrFromPaise, type SafetyFlag, type VendorCatalogRecord } from '@catercube/core';
+import {
+  formatInrFromPaise,
+  type BookingRecord,
+  type Principal,
+  type SafetyFlag,
+  type VendorCatalogRecord
+} from '@catercube/core';
 import {
   BOOKING_TERMS_TEXT,
   DIETARY_PREFERENCE_OPTIONS,
@@ -8,6 +14,7 @@ import {
   builderQuote,
   builderSafetyReview,
   builderReady,
+  demoDispatchPlan,
   eventDateIsoFromDraft,
   type EventBuilderDraft
 } from './event-builder';
@@ -653,6 +660,34 @@ const builderStyles = StyleSheet.create({
   submitButtonTextDisabled: {
     color: tokens.colors.textSecondary
   },
+  nestedCard: {
+    backgroundColor: tokens.colors.subtle,
+    borderColor: tokens.colors.border,
+    borderRadius: tokens.radius.md,
+    borderWidth: 1,
+    gap: tokens.spacing.xs,
+    padding: tokens.spacing.sm
+  },
+  planLine: {
+    color: tokens.colors.textPrimary,
+    fontSize: 13,
+    fontWeight: '600'
+  },
+  secondaryButton: {
+    alignItems: 'center',
+    borderColor: tokens.colors.borderStrong,
+    borderRadius: tokens.radius.md,
+    borderWidth: 1,
+    justifyContent: 'center',
+    marginTop: 4,
+    minHeight: tokens.touchTargetMin,
+    paddingHorizontal: tokens.spacing.md
+  },
+  secondaryButtonText: {
+    color: tokens.colors.textPrimary,
+    fontSize: 13,
+    fontWeight: '700'
+  },
   timeline: {
     gap: 2,
     marginTop: 4
@@ -690,3 +725,65 @@ const builderStyles = StyleSheet.create({
     display: 'none'
   }
 });
+
+/**
+ * The host's simulated operations-dispatch card (S30 journey completion).
+ *
+ * Core authz keeps field-team assignment ops-only, and the demo persona switcher deliberately
+ * never offers internal-ops identities — so after the caterer accepts, the host (the demo
+ * narrator) sees exactly what the simulated dispatch will assign BEFORE tapping, and the tap runs
+ * the real core transition via `onDispatch`. The copy states the simulation plainly.
+ */
+export function OpsDispatchCard({
+  booking,
+  principals,
+  onDispatch
+}: {
+  booking: BookingRecord;
+  principals: readonly Principal[];
+  onDispatch: () => void;
+}): React.JSX.Element | null {
+  const plan = demoDispatchPlan(booking, principals);
+  if (!plan) return null;
+  return (
+    <View style={builderStyles.nestedCard}>
+      <Text style={builderStyles.sectionTitle}>Field team dispatch</Text>
+      <Text style={builderStyles.body}>
+        In the real product, CaterCube operations assigns the crew from the Ops Web Console. This
+        preview runs on your device only — the simulated dispatch below uses the demo crew so the
+        event can continue through supervisor and field-team steps.
+      </Text>
+      <Text style={builderStyles.planLine}>
+        Field supervisor: {shortPrincipalName(plan.supervisorName)}
+      </Text>
+      <Text style={builderStyles.planLine}>
+        Field crew: {plan.fieldWorkerNames.map((n) => shortPrincipalName(n)).join(', ')}
+      </Text>
+      <Text style={builderStyles.planLine}>Vehicle: {plan.vehicleLabel}</Text>
+      <Text style={builderStyles.body}>
+        Equipment from {booking.guestCount} guests: {plan.equipment.chafingDishesSent} chafing
+        dishes · {plan.equipment.platesSent} plates · {plan.equipment.servingUtensilsSent} serving
+        utensil sets
+      </Text>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="Simulate CaterCube operations dispatch (demo)"
+        accessibilityHint="Assigns the demo field team so supervisor and crew steps can continue; nothing is sent anywhere"
+        onPress={onDispatch}
+        style={({ pressed }) => [
+          builderStyles.secondaryButton,
+          pressed && builderStyles.chipPressed
+        ]}
+      >
+        <Text style={builderStyles.secondaryButtonText}>Simulate ops dispatch (demo)</Text>
+      </Pressable>
+    </View>
+  );
+}
+
+/** Shared helper: the fixture names are "Full Name (Descriptor)" — show the person, not the tag. */
+function shortPrincipalName(name: string): string {
+  const match = /^(.*?)\s*\(/.exec(name);
+  const base = (match?.[1] ?? '').trim();
+  return base.length > 0 ? base : name;
+}

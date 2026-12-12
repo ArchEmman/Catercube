@@ -34,13 +34,18 @@ globalThis.__rnRequire = () => ({
 import { register } from 'node:module';
 register('./rn-alias.mjs', import.meta.url);
 
-const { PlanEventCard, EventTimeline } = await import(
+const { PlanEventCard, EventTimeline, OpsDispatchCard } = await import(
   '../apps/mobile/src/event-builder-screens.tsx'
 );
-const { createEmptyDraft, selectVendor, builderQuote } = await import(
-  '../apps/mobile/src/event-builder.ts'
-);
-const { DEMO_VENDORS } = await import('@catercube/core');
+const {
+  createEmptyDraft,
+  selectVendor,
+  builderQuote,
+  simulateOpsDispatch,
+  submitEventRequest
+} = await import('../apps/mobile/src/event-builder.ts');
+const { acknowledgeVendorAllergyBrief, DEMO_PRINCIPALS, DEMO_VENDORS, transitionBookingStatus } =
+  await import('@catercube/core');
 
 const out = new URL('./out/', import.meta.url);
 mkdirSync(out, { recursive: true });
@@ -149,3 +154,42 @@ write(
 // Sanity: the filled draft's estimate must come from the engine, not the page.
 const quote = builderQuote(filledDraft, DEMO_VENDORS);
 console.log('filled-draft engine estimate (paise):', quote?.clientTotalPaise);
+
+// 4 · Journey completion: the builder-created event reaches VENDOR_ACCEPTED through the real core
+// calls; the host then sees the honestly-labelled simulated dispatch card.
+const created = submitEventRequest(filledDraft, DEMO_PRINCIPALS.find((p) => p.role === 'client'), [], DEMO_VENDORS, '2026-12-04T06:30:00.000Z');
+if (!created.ok) throw new Error(`fixture chain failed: ${created.error ?? ''}`);
+const vendorPrincipal = DEMO_PRINCIPALS.find((p) => p.vendorId === created.booking.vendorId);
+const acked = acknowledgeVendorAllergyBrief(created.booking, vendorPrincipal, '2026-12-04T06:30:00.000Z', 'render evidence: vendor acknowledged');
+if (!acked.ok) throw new Error('render evidence ack failed');
+const accepted = transitionBookingStatus(acked.booking, 'VENDOR_ACCEPTED', vendorPrincipal, '2026-12-04T06:30:00.000Z', 'render evidence: vendor accepted');
+if (!accepted.ok) throw new Error('render evidence accept failed');
+
+write(
+  'eventbuilder-dispatch.html',
+  'Journey completion · simulated ops dispatch',
+  'After the caterer accepts, the host card shows exactly what the simulated dispatch will assign — supervisor, crew, vehicle, and the guest-derived equipment plan — before the tap. Core authorization is untouched (field-team assignment stays ops-only in the real product); the tap runs the real core transition with the fixture ops-lead actor and a simulation note in the audit trail. The crew then continues through pickup, arrival, brief read, serving, equipment return, and the supervisor closeout, and the host timeline reads every stage done.',
+  React.createElement(
+    'div',
+    null,
+    React.createElement(OpsDispatchCard, {
+      booking: accepted.booking,
+      principals: DEMO_PRINCIPALS,
+      onDispatch: () => {}
+    }),
+    React.createElement(
+      'div',
+      {
+        style: {
+          background: '#ffffff',
+          border: '1px solid #e4e0d6',
+          borderRadius: 16,
+          padding: 16,
+          marginTop: 12
+        }
+      },
+      React.createElement(EventTimeline, { status: 'OPERATIONS_ASSIGNED' })
+    )
+  )
+);
+console.log('dispatch evidence: vendor-accepted booking', accepted.booking.id.length > 0 ? '(record built through the real chain)' : '');

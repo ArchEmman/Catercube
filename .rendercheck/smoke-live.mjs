@@ -184,6 +184,50 @@ check('vendor accept clickable', clickByText('Accept Catering Order'));
 await sleep(150);
 check('vendor accept shows in product language', text().includes('Accepted by the caterer'));
 
+// — Journey completion: the SAME builder-created event continues through ops dispatch, the
+//   field supervisor's stages, and the closeout, then reads CLOSED on the host's timeline —
+check('switch role opens switcher for dispatch', clickByText('Switch role'));
+await sleep(100);
+check('switch to host for dispatch', clickByText('Priya Sharma'));
+await sleep(120);
+check('my events tab navigates', clickByText('My Events'));
+await sleep(120);
+check('dispatch section renders', text().includes('Field team dispatch'));
+check('crew named before the tap', text().includes('Rohan Kulkarni') && text().includes('Karthik Rao'));
+check('dispatch control clickable', clickByText('Simulate ops dispatch (demo)'));
+await sleep(150);
+check('dispatch banner states simulation', text().includes('Simulated dispatch recorded'));
+check('switch role opens switcher for crew', clickByText('Switch role'));
+await sleep(100);
+check('switch to supervisor', clickByText('Rohan Kulkarni'));
+await sleep(120);
+check('supervisor sees the dispatched event', text().includes('Record Pickup & Utensil Load'));
+check('pickup recorded', clickByText('Record Pickup & Utensil Load'));
+await sleep(120);
+check('venue arrival clickable', clickByText('Record Venue Arrival'));
+await sleep(120);
+check('brief read confirmation clickable', clickByText('Confirm Safety Brief Read'));
+await sleep(120);
+check('serving clickable', clickByText('Start Guest Serving'));
+await sleep(120);
+check('equipment return clickable', clickByText('Log Full Equipment Return'));
+await sleep(120);
+check('closeout clickable', clickByText('Supervisor Closeout Sign-Off'));
+await sleep(150);
+check('switch back to host for the timeline', clickByText('Switch role'));
+await sleep(100);
+check('host persona clickable', clickByText('Priya Sharma'));
+await sleep(120);
+check('my events shows the completed event', clickByText('My Events'));
+await sleep(120);
+check('host card pill reads event completed', text().includes('Event completed'));
+const firstTimeline = window.document.querySelector('[aria-label^="Request timeline"]');
+check(
+  'builder event timeline fully done (CLOSED)',
+  (firstTimeline?.getAttribute('aria-label') ?? '').includes('Event completed (done)')
+);
+check('no fixture ids after the full journey', !text().includes('demo_client_1'));
+
 const failed = results.filter((r) => !r.ok);
 console.log(`\n${results.length - failed.length}/${results.length} checks passed`);
 if (failed.length > 0) process.exit(1);
