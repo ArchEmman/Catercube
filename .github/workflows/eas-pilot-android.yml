@@ -397,17 +397,24 @@ jobs:
             fi
             if [ -s /tmp/logurls.txt ]; then
               while read -r LURL; do
-                HTTP=$(curl -fsSL -o /tmp/easlog.txt -w '%{http_code}' "$LURL" 2>/dev/null || echo fail)
+                # EAS build logs are NDJSON ({phase, msg, marker, err, ...}) served
+                # gzip-compressed; node-fetch in eas-cli auto-decompresses, so curl needs
+                # --compressed (verified against eas-cli 28.3.0 source: build/logs.js +
+                # commandUtils/logs/parseLogs.js).
+                HTTP=$(curl -fsSL --compressed -o /tmp/easlog.raw -w '%{http_code}' "$LURL" 2>/dev/null || echo fail)
+                if head -c2 /tmp/easlog.raw 2>/dev/null | od -An -tx1 | grep -q "1f 8b"; then
+                  gunzip -c /tmp/easlog.raw > /tmp/easlog.jsonl
+                else
+                  cp /tmp/easlog.raw /tmp/easlog.jsonl 2>/dev/null || true
+                fi
+                # Render NDJSON into readable "phase | msg" lines; non-JSON lines fall back to raw.
+                jq -r 'select(type=="object") | [(.phase // .buildStepDisplayName // ""), (.msg // "")] | join(" | ")' /tmp/easlog.jsonl > /tmp/easlog.txt 2>/dev/null || true
+                if [ ! -s /tmp/easlog.txt ]; then
+                  cp /tmp/easlog.raw /tmp/easlog.txt
+                fi
                 SIZE=$(wc -l < /tmp/easlog.txt 2>/dev/null || echo 0)
-                echo "::notice::EAS_FILE:: http=$HTTP lines=$SIZE (presigned log file; host only, URL not printed)"
+                echo "::notice::EAS_FILE:: http=$HTTP readable lines=$SIZE (presigned log file; host only, URL not printed)"
                 if [ "$SIZE" -gt 0 ]; then
-                  # EAS serves build logs gzip-compressed; decompress transparently.
-                  if head -c2 /tmp/easlog.txt | od -An -tx1 | grep -q "1f 8b"; then
-                    mv /tmp/easlog.txt /tmp/easlog.gz
-                    gunzip -c /tmp/easlog.gz > /tmp/easlog.txt
-                    SIZE=$(wc -l < /tmp/easlog.txt)
-                    echo "::notice::EAS_FILE:: gzip detected - decompressed to $SIZE lines"
-                  fi
                   {
                     echo "### Log file ($SIZE lines) - matched error lines"
                     echo '```'
