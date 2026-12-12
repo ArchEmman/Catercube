@@ -262,47 +262,56 @@ jobs:
         # the project as "managed with Expo SDK < 41" (legacy path - failed in run
         # 48902896421); the app is actually on Expo SDK 58 (expo ~58.1.1).
 
-      - name: Build the pilot-android APK (waits for the EAS cloud build; fails on any charge/upgrade prompt)
+      - name: Build the pilot-android APK (reuse this commit's existing EAS build; else submit; stops on any charge/upgrade prompt)
         env:
           EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
         working-directory: apps/mobile
         run: |
+          set -e
+          # Reuse mode: if a pilot-android build for THIS exact commit already exists on EAS,
+          # do not submit another one (free-plan quota); diagnose or wait on it instead. A new
+          # commit SHA always produces a fresh submission.
+          EXISTING=$(eas build:list --platform android --limit 20 --json --non-interactive 2>/dev/null \
+            | jq -r --arg sha "$GITHUB_SHA" '[.[] | select(.profile == "pilot-android" and .gitCommitHash == $sha)][0].id // empty')
+          if [ -n "$EXISTING" ]; then
+            echo "Build $EXISTING already exists for commit ${GITHUB_SHA::7} - reusing it (no new submission)."
+            echo "$EXISTING" > /tmp/build-id.txt
+            exit 0
+          fi
           set -o pipefail
           set +e
           eas build --platform android --profile pilot-android --non-interactive --wait --json > /tmp/build-submission.json 2> /tmp/build.err
           CODE=$?
           set -e
+          # Capture the build ID from the JSON on success, or from the "See logs: .../builds/<ID>"
+          # URL that eas prints even when the CLOUD build fails.
+          node -e "
+            const fs = require('fs');
+            try {
+              const raw = fs.readFileSync('/tmp/build-submission.json','utf8').trim();
+              const j = JSON.parse(raw);
+              const b = Array.isArray(j) ? j[0] : j;
+              if (b && b.id) { fs.writeFileSync('/tmp/build-id.txt', b.id); console.log('Submitted EAS build ID:', b.id); }
+            } catch (e) {}
+          " || true
+          if [ ! -s /tmp/build-id.txt ]; then
+            echo "$(/bin/grep -oE 'builds/[0-9a-f-]{36}' /tmp/build.err | head -1 | cut -d/ -f2)" > /tmp/build-id.txt || true
+          fi
           if [ "$CODE" -ne 0 ]; then
-            # GitHub caps error annotations per job (observed: the tail was silently cut after
-            # 10 in run 48903999824), so emit only the likely error lines plus the LAST lines
-            # of stderr - eas-cli prints its Error: at the end. The full log goes to the job
+            # GitHub caps error annotations per job (observed in run 48903999824), so emit only
+            # error-pattern matches plus the LAST lines of stderr; the full log goes to the job
             # summary (no cap, readable in the browser).
             {
-              echo "### eas build failed (exit $CODE) - full stderr"
+              echo "### eas build exit $CODE - full stderr"
               echo '```'
               cat /tmp/build.err
               echo '```'
-              if [ -s /tmp/build-submission.json ]; then
-                echo '### stdout (head)'
-                echo '```'
-                head -40 /tmp/build-submission.json
-                echo '```'
-              fi
               echo "_A charge/upgrade prompt or an account/plan error fails the run by design (owner instruction: stop and report)._"
             } >> "$GITHUB_STEP_SUMMARY"
             grep -nE "([Ee]rror|✖|failed|not allowed|exceed|quota|charge|upgrade|price|insufficient|denied|must )" /tmp/build.err | head -6 | while IFS= read -r l; do echo "::error::EAS_BUILD_MATCH:: $l"; done
-            echo "--- last 6 lines of stderr ---" >> "$GITHUB_STEP_SUMMARY"
             tail -6 /tmp/build.err | while IFS= read -r l; do echo "::error::EAS_BUILD_TAIL:: $l"; done
             exit 1
           fi
-          node -e "
-            const raw = require('fs').readFileSync('/tmp/build-submission.json','utf8').trim();
-            const j = JSON.parse(raw);
-            const b = Array.isArray(j) ? j[0] : j;
-            if (!b || !b.id) { console.error('Could not read the submitted build ID from the EAS JSON output'); process.exit(1); }
-            require('fs').writeFileSync('/tmp/build-id.txt', b.id);
-            console.log('Submitted EAS build ID:', b.id);
-          "
 
       - name: Fetch the record by the EXPLICIT build ID (exact-ID filter, never "latest"; the download URL is never printed)
         if: always()
