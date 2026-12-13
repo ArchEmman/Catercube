@@ -210,10 +210,31 @@ check('brief read confirmation clickable', clickByText('Confirm Safety Brief Rea
 await sleep(120);
 check('serving clickable', clickByText('Start Guest Serving'));
 await sleep(120);
-check('equipment return clickable', clickByText('Log Full Equipment Return'));
-await sleep(120);
-check('closeout clickable', clickByText('Supervisor Closeout Sign-Off'));
+
+// — Equipment reconciliation (S30 round 8): the crew logs a short, damaged return; the
+//   supervisor must review it before the closeout —
+check('return form renders', text().includes('Log equipment return'));
+check('counts start at sent values', text().includes('All items accounted for so far.'));
+check('one plate fewer returned', clickByLabelPrefix('One fewer plates returned'));
+check('one chafing dish damaged', clickByLabelPrefix('One more chafing dishes damaged'));
+await sleep(80);
+check('discrepancy preview shows', text().includes('Discrepancy: 1 missing · 1 damaged'));
+check('log disabled without a note', clickByLabelPrefix('Describe the missing or damaged items'));
+await sleep(80);
+check('disabled log did nothing', text().includes('Log equipment return'));
+check('crew note typed', typeIntoLabel('What happened to the missing or damaged items', 'One plate left at the venue wash area; one dish lid cracked.'));
+await sleep(80);
+check('return logged', clickByLabelPrefix('Log the equipment return (demo)'));
 await sleep(150);
+check('return banner states recording', text().includes('Equipment return recorded'));
+check('supervisor review card renders', text().includes('Equipment discrepancy review'));
+check('review shows the missing count', text().includes('1 missing'));
+check('review shows the damaged count', text().includes('1 damaged'));
+check('review shows the crew note', text().includes('One plate left at the venue wash area'));
+check('review states demo-only', text().includes('no stock update, charge, or replacement is implied'));
+check('supervisor sign-off clickable', clickByLabelPrefix('Acknowledge the equipment discrepancy'));
+await sleep(150);
+check('sign-off banner records the review', text().includes('the discrepancy review is recorded'));
 check('switch back to host for the timeline', clickByText('Switch role'));
 await sleep(100);
 check('host persona clickable', clickByText('Priya Sharma'));

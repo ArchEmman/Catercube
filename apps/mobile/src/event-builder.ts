@@ -4,12 +4,14 @@ import {
   KNOWN_ALLERGEN_LABELS,
   assignOperationsTeam,
   calculateQuoteSnapshot,
+  transitionBookingStatus,
   createBookingRequest,
   DEMO_PRINCIPALS,
   evaluateDietarySafety,
   PILOT_SANDBOX_QUOTE_CONFIG,
   type BookingRecord,
   type BookingStatus,
+  type EquipmentChecklist,
   type Principal,
   type QuoteSnapshot,
   type TransitionResult,
@@ -390,4 +392,160 @@ export function simulateOpsDispatch(
     nowIso,
     'Demo simulation: CaterCube operations dispatched the field team (synthetic actor, local preview only).'
   );
+}
+
+// ---------------------------------------------------------------------------
+// Equipment discrepancy reconciliation (S30 round 8): the crew records what actually came back —
+// including items that went missing or came back damaged — and the assigned supervisor reviews the
+// discrepancy before the closeout sign-off. Everything runs through the real core transition
+// (authz unchanged: `booking:update_field_stage` for the log, `booking:supervisor_signoff` for the
+// closeout). Counts are recorded on this device only; nothing implies a stock or inventory update.
+// ---------------------------------------------------------------------------
+
+export type EquipmentItemKey = 'chafingDishes' | 'plates' | 'servingUtensils';
+
+export interface EquipmentLineItem {
+  key: EquipmentItemKey;
+  label: string;
+  sent: number;
+  returned: number;
+  damaged: number;
+  missing: number;
+}
+
+export interface EquipmentReconciliation {
+  items: readonly EquipmentLineItem[];
+  hasDiscrepancy: boolean;
+  missingTotal: number;
+  damagedTotal: number;
+}
+
+const EQUIPMENT_ITEMS: ReadonlyArray<{ key: EquipmentItemKey; label: string }> = [
+  { key: 'chafingDishes', label: 'Chafing dishes' },
+  { key: 'plates', label: 'Plates' },
+  { key: 'servingUtensils', label: 'Serving utensil sets' }
+];
+
+function sentCount(booking: BookingRecord, key: EquipmentItemKey): number {
+  if (key === 'chafingDishes') return booking.equipment.chafingDishesSent;
+  if (key === 'plates') return booking.equipment.platesSent;
+  return booking.equipment.servingUtensilsSent;
+}
+
+function returnedCount(booking: BookingRecord, key: EquipmentItemKey): number | undefined {
+  if (key === 'chafingDishes') return booking.equipment.chafingDishesReturned;
+  if (key === 'plates') return booking.equipment.platesReturned;
+  return booking.equipment.servingUtensilsReturned;
+}
+
+function damagedCount(booking: BookingRecord, key: EquipmentItemKey): number | undefined {
+  if (key === 'chafingDishes') return booking.equipment.chafingDishesDamaged;
+  if (key === 'plates') return booking.equipment.platesDamaged;
+  return booking.equipment.servingUtensilsDamaged;
+}
+
+/** Sent-vs-returned comparison for a booking that has passed EQUIPMENT_RETURNED (or later). */
+export function equipmentReconciliationModel(booking: BookingRecord): EquipmentReconciliation {
+  const items = EQUIPMENT_ITEMS.map(({ key, label }) => {
+    const sent = sentCount(booking, key);
+    const returned = returnedCount(booking, key) ?? sent;
+    const damaged = damagedCount(booking, key) ?? 0;
+    return { key, label, sent, returned, damaged, missing: Math.max(0, sent - returned) };
+  });
+  const missingTotal = items.reduce((sum, item) => sum + item.missing, 0);
+  const damagedTotal = items.reduce((sum, item) => sum + item.damaged, 0);
+  return {
+    items,
+    hasDiscrepancy: missingTotal > 0 || damagedTotal > 0,
+    missingTotal,
+    damagedTotal
+  };
+}
+
+/** One human line per item: "Plates — sent 100 · returned 98 · 2 missing". */
+export function equipmentReconciliationLines(reconciliation: EquipmentReconciliation): readonly string[] {
+  return reconciliation.items.map((item) => {
+    const parts = [`sent ${item.sent}`, `returned ${item.returned}`];
+    if (item.missing > 0) parts.push(`${item.missing} missing`);
+    if (item.damaged > 0) parts.push(`${item.damaged} damaged`);
+    return `${item.label} — ${parts.join(' · ')}`;
+  });
+}
+
+/** The return form starts from "everything came back" — the crew only edits what differs. */
+export function demoReturnDefaults(booking: BookingRecord): Record<EquipmentItemKey, number> {
+  return {
+    chafingDishes: booking.equipment.chafingDishesSent,
+    plates: booking.equipment.platesSent,
+    servingUtensils: booking.equipment.servingUtensilsSent
+  };
+}
+
+export interface DemoEquipmentReturnInput {
+  returned: Record<EquipmentItemKey, number>;
+  damaged: Record<EquipmentItemKey, number>;
+  note: string;
+}
+
+/**
+ * The crew's return log. Mirrors the core invariants with demo-level messages first (so the
+ * UI explains itself), then runs the REAL core transition with the counts, damaged counts, and
+ * (when something is missing or damaged) the required discrepancy note.
+ */
+export function logEquipmentReturn(
+  booking: BookingRecord,
+  actor: Principal,
+  nowIso: string,
+  input: DemoEquipmentReturnInput
+): TransitionResult {
+  if (booking.status !== 'SERVING_STARTED') {
+    return {
+      ok: false,
+      error: 'Equipment is returned only after serving has started and finished.'
+    };
+  }
+  for (const { key, label } of EQUIPMENT_ITEMS) {
+    const sent = sentCount(booking, key);
+    const returned = input.returned[key];
+    const damaged = input.damaged[key];
+    if (!Number.isInteger(returned) || returned < 0) {
+      return { ok: false, error: `Returned ${label.toLowerCase()} count must be a whole number of 0 or more.` };
+    }
+    if (returned > sent) {
+      return { ok: false, error: `Returned ${label.toLowerCase()} count cannot exceed the ${sent} sent.` };
+    }
+    if (!Number.isInteger(damaged) || damaged < 0) {
+      return { ok: false, error: `Damaged ${label.toLowerCase()} count must be a whole number of 0 or more.` };
+    }
+    if (damaged > returned) {
+      return { ok: false, error: `Damaged ${label.toLowerCase()} count cannot exceed the ${returned} returned.` };
+    }
+  }
+  const missingTotal = EQUIPMENT_ITEMS.reduce(
+    (sum, { key }) => sum + Math.max(0, sentCount(booking, key) - input.returned[key]),
+    0
+  );
+  const damagedTotal = EQUIPMENT_ITEMS.reduce((sum, { key }) => sum + input.damaged[key], 0);
+  const hasDiscrepancy = missingTotal > 0 || damagedTotal > 0;
+  const note = input.note.trim();
+  if (hasDiscrepancy && note.length === 0) {
+    return {
+      ok: false,
+      error: 'Describe what happened to the missing or damaged items before logging the return.'
+    };
+  }
+  const summary =
+    hasDiscrepancy
+      ? `Equipment return with discrepancy logged on mobile (demo): ${missingTotal} missing, ${damagedTotal} damaged.`
+      : 'Equipment return logged on mobile (demo): all items accounted for.';
+  const equipmentUpdate: Partial<EquipmentChecklist> = {
+    chafingDishesReturned: input.returned.chafingDishes,
+    platesReturned: input.returned.plates,
+    servingUtensilsReturned: input.returned.servingUtensils,
+    ...(input.damaged.chafingDishes > 0 ? { chafingDishesDamaged: input.damaged.chafingDishes } : {}),
+    ...(input.damaged.plates > 0 ? { platesDamaged: input.damaged.plates } : {}),
+    ...(input.damaged.servingUtensils > 0 ? { servingUtensilsDamaged: input.damaged.servingUtensils } : {}),
+    ...(hasDiscrepancy ? { discrepancyNote: note } : {})
+  };
+  return transitionBookingStatus(booking, 'EQUIPMENT_RETURNED', actor, nowIso, summary, equipmentUpdate);
 }

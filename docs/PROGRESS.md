@@ -1,6 +1,53 @@
 # CaterCube progress log
 
-## Current snapshot — 2026-12-04 (Session 30 round 7 — demo journey COMPLETED end-to-end; owner review BEFORE any push or EAS build)
+## Current snapshot — 2026-12-04 (Session 30 round 8 — equipment discrepancy reconciliation implemented; owner review BEFORE any push or EAS build)
+
+- **Directive round 8:** a local, clearly simulated discrepancy-reconciliation flow for the same
+  synthetic event — compare expected equipment with returned counts, show missing/damaged items,
+  supervisor reviews using existing role/state rules. No charges, real inventory updates,
+  fulfillment claims, or weaker authorization. Existence check FIRST: `discrepancyNote` existed as
+  an unwritten/unread optional field; core validated only that returned counts were DEFINED (no
+  range/integer/damaged checks — invalid counts would have been accepted); the mobile button
+  always logged a full return; no reconciliation flow existed anywhere. Feature confirmed missing.
+- **Skills-first:** all playbooks re-read in full (product/session, security/privacy, responsive/
+  a11y, interaction, plus design-system/visual/components re-affirmed); ledger
+  `docs/SKILL_LEDGER_S30_EQUIPMENT_RECONCILIATION.md` written BEFORE edits (all 15 sources).
+- **Core hardening (additive, non-weakening — the security playbook's own "invariants enforced
+  server-side" control):** `EquipmentChecklist` gains optional `chafingDishesDamaged`/
+  `platesDamaged`/`servingUtensilsDamaged` (damaged ⊆ returned); the EQUIPMENT_RETURNED invariant
+  now rejects missing, negative, non-integer, over-sent returned counts and damaged counts outside
+  [0, returned]. Authz untouched (`booking:update_field_stage` logs the return; supervisor-only
+  closeout unchanged). 2 new core tests (impossible counts rejected; possible short+damaged return
+  accepted with note round-trip). Core suite 92/92.
+- **Mobile:** `event-builder.ts` — `equipmentReconciliationModel` (per-item sent/returned/damaged/
+  missing + totals), `equipmentReconciliationLines` (human lines), `demoReturnDefaults`,
+  `logEquipmentReturn` (demo-level validation first, then the REAL core transition; discrepancy
+  note required when anything is missing/damaged; checkpoint summary states demo logging).
+  `event-builder-screens.tsx` — `EquipmentReturnCard` (per-item returned/damaged steppers seeded
+  from sent counts, clamped; live discrepancy preview; note field; log button disabled with
+  explanation until the note exists; labeled steppers ≥ touch targets) and
+  `EquipmentDiscrepancyReviewCard` (sent/returned/missing/damaged lines + crew note + demo-only
+  statement + "Acknowledge discrepancy & sign off closeout (demo)" through the existing supervisor
+  sign-off, review note recorded in the SUPERVISOR_SIGNOFF checkpoint). `App.tsx`: the auto
+  full-return button is replaced by the form for assigned crew; supervisor sees the review card
+  when counts do not balance, the plain closeout otherwise.
+- **Verification (exact):** mobile suite **369 passing (362 + 7 new)** covering all directed
+  cases — no discrepancy, missing items, damaged items, invalid counts (over-sent/negative/
+  damaged-over-returned refused demo-side AND by the shared core invariant), missing-note refusal,
+  repeat log refused by the status guard, and the supervisor closeout with the review in the audit
+  trail. Full monorepo suite **864 pass / 0 fail** (core 92 + admin 403 + mobile 369); typecheck
+  0 errors. Smoke extended to the discrepancy journey: **77/77** in the real bundle (steppers →
+  live preview → disabled-without-note → note → log → supervisor review lines + crew note →
+  sign-off → host timeline "Event completed (done)"). Evidence page
+  `eventbuilder-reconciliation.html` + index/LIVE card updated on :8080.
+- **Debugging note (kept for future rounds):** the smoke's stepper click used the aria-label
+  prefix "One more chafing dishes", which matched the RETURNED + button in DOM order (a clamped
+  no-op) — full labels ("…damaged") are required; fixed.
+- **NOT done on purpose:** nothing pushed (auto-EAS gate stands), no EAS build, versionCode 2
+  banked. Next-priority candidates: wizard-step builder rhythm (owner-optional), pilot tester
+  feedback-form wiring, vendor payout/settlement view fed by the builder's quote snapshot.
+
+## Snapshot — 2026-12-04 (Session 30 round 7 — demo journey COMPLETED end-to-end; owner review BEFORE any push or EAS build)
 
 - **Directive round 7:** complete the coherent local demo journey (host plans synthetic event →
   menu + allergy visibility/acknowledgement → recalculated non-binding estimate → explicitly

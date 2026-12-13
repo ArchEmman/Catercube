@@ -34,18 +34,24 @@ globalThis.__rnRequire = () => ({
 import { register } from 'node:module';
 register('./rn-alias.mjs', import.meta.url);
 
-const { PlanEventCard, EventTimeline, OpsDispatchCard } = await import(
+const { PlanEventCard, EventTimeline, OpsDispatchCard, EquipmentReturnCard, EquipmentDiscrepancyReviewCard } = await import(
   '../apps/mobile/src/event-builder-screens.tsx'
 );
 const {
   createEmptyDraft,
   selectVendor,
   builderQuote,
+  logEquipmentReturn,
   simulateOpsDispatch,
   submitEventRequest
 } = await import('../apps/mobile/src/event-builder.ts');
-const { acknowledgeVendorAllergyBrief, DEMO_PRINCIPALS, DEMO_VENDORS, transitionBookingStatus } =
-  await import('@catercube/core');
+const {
+  acknowledgeVendorAllergyBrief,
+  confirmFieldSafetyBriefRead,
+  DEMO_PRINCIPALS,
+  DEMO_VENDORS,
+  transitionBookingStatus
+} = await import('@catercube/core');
 
 const out = new URL('./out/', import.meta.url);
 mkdirSync(out, { recursive: true });
@@ -157,13 +163,17 @@ console.log('filled-draft engine estimate (paise):', quote?.clientTotalPaise);
 
 // 4 · Journey completion: the builder-created event reaches VENDOR_ACCEPTED through the real core
 // calls; the host then sees the honestly-labelled simulated dispatch card.
-const created = submitEventRequest(filledDraft, DEMO_PRINCIPALS.find((p) => p.role === 'client'), [], DEMO_VENDORS, '2026-12-04T06:30:00.000Z');
-if (!created.ok) throw new Error(`fixture chain failed: ${created.error ?? ''}`);
-const vendorPrincipal = DEMO_PRINCIPALS.find((p) => p.vendorId === created.booking.vendorId);
-const acked = acknowledgeVendorAllergyBrief(created.booking, vendorPrincipal, '2026-12-04T06:30:00.000Z', 'render evidence: vendor acknowledged');
-if (!acked.ok) throw new Error('render evidence ack failed');
-const accepted = transitionBookingStatus(acked.booking, 'VENDOR_ACCEPTED', vendorPrincipal, '2026-12-04T06:30:00.000Z', 'render evidence: vendor accepted');
-if (!accepted.ok) throw new Error('render evidence accept failed');
+function acceptBuilderBooking() {
+  const created = submitEventRequest(filledDraft, DEMO_PRINCIPALS.find((p) => p.role === 'client'), [], DEMO_VENDORS, '2026-12-04T06:30:00.000Z');
+  if (!created.ok) throw new Error(`fixture chain failed: ${created.error ?? ''}`);
+  const vendorPrincipal = DEMO_PRINCIPALS.find((p) => p.vendorId === created.booking.vendorId);
+  const acked = acknowledgeVendorAllergyBrief(created.booking, vendorPrincipal, '2026-12-04T06:30:00.000Z', 'render evidence: vendor acknowledged');
+  if (!acked.ok) throw new Error('render evidence ack failed');
+  const accepted = transitionBookingStatus(acked.booking, 'VENDOR_ACCEPTED', vendorPrincipal, '2026-12-04T06:30:00.000Z', 'render evidence: vendor accepted');
+  if (!accepted.ok) throw new Error('render evidence accept failed');
+  return { booking: accepted.booking, accepted };
+}
+const accepted = acceptBuilderBooking().accepted;
 
 write(
   'eventbuilder-dispatch.html',
@@ -193,3 +203,61 @@ write(
   )
 );
 console.log('dispatch evidence: vendor-accepted booking', accepted.booking.id.length > 0 ? '(record built through the real chain)' : '');
+
+// 5 · Equipment reconciliation: the crew's return form (mid-edit: one plate missing, one dish
+// damaged) and the supervisor's review card for the logged discrepancy — records built through the
+// real core chain.
+const servingRecord = (() => {
+  const supervisor = DEMO_PRINCIPALS.find((p) => p.role === 'supervisor');
+  const fieldWorker = DEMO_PRINCIPALS.find((p) => p.role === 'field_worker');
+  const chain = acceptBuilderBooking();
+  const dispatched = simulateOpsDispatch(chain.booking, DEMO_PRINCIPALS, '2026-12-04T06:30:00.000Z');
+  if (!dispatched.ok) throw new Error('render evidence dispatch failed');
+  let rec = dispatched.booking;
+  for (const toStatus of ['PICKUP_COMPLETED', 'ARRIVED_AT_VENUE']) {
+    const step = transitionBookingStatus(rec, toStatus, fieldWorker, '2026-12-04T06:30:00.000Z', 'render evidence: stage');
+    if (!step.ok) throw new Error('render evidence stage failed');
+    rec = step.booking;
+  }
+  const brief = confirmFieldSafetyBriefRead(rec, fieldWorker, '2026-12-04T06:30:00.000Z', 'render evidence: brief read');
+  if (!brief.ok) throw new Error('render evidence brief failed');
+  rec = brief.booking;
+  const serving = transitionBookingStatus(rec, 'SERVING_STARTED', fieldWorker, '2026-12-04T06:30:00.000Z', 'render evidence: serving');
+  if (!serving.ok) throw new Error('render evidence serving failed');
+  void supervisor;
+  return serving.booking;
+})();
+
+const defaults = {
+  chafingDishes: servingRecord.equipment.chafingDishesSent,
+  plates: servingRecord.equipment.platesSent,
+  servingUtensils: servingRecord.equipment.servingUtensilsSent
+};
+const fieldWorker = DEMO_PRINCIPALS.find((p) => p.role === 'field_worker');
+const discrepant = logEquipmentReturn(servingRecord, fieldWorker, '2026-12-04T06:30:00.000Z', {
+  returned: { ...defaults, plates: defaults.plates - 1 },
+  damaged: { chafingDishes: 1, plates: 0, servingUtensils: 0 },
+  note: 'One plate left at the venue wash area; one dish lid cracked.'
+});
+if (!discrepant.ok) throw new Error('render evidence return failed');
+
+write(
+  'eventbuilder-reconciliation.html',
+  'Equipment reconciliation · crew return + supervisor review',
+  'The crew return form (top) starts from everything-accounted-for; the crew lowers a returned count or raises a damaged count with steppers and the discrepancy preview updates live (that interaction is smoke-proved — this static page shows the resting state). The log button stays unavailable until a note explains what happened. Below: the assigned supervisor reviews the logged discrepancy — sent/returned/missing/damaged per item plus the crew note — before signing off the closeout through the existing supervisor rule; the review lands in the audit trail. Demo-only: no stock update, charge, or replacement is implied.',
+  React.createElement(
+    'div',
+    null,
+    React.createElement('div', { style: { fontSize: 13, fontWeight: 700, color: '#4a4a44', margin: '8px 0' } }, 'Crew · logging the return'),
+    React.createElement(EquipmentReturnCard, {
+      booking: servingRecord,
+      onLog: () => {}
+    }),
+    React.createElement('div', { style: { fontSize: 13, fontWeight: 700, color: '#4a4a44', margin: '16px 0 8px' } }, 'Supervisor · reviewing the logged discrepancy'),
+    React.createElement(EquipmentDiscrepancyReviewCard, {
+      booking: discrepant.booking,
+      onSignOff: () => {}
+    })
+  )
+);
+console.log('reconciliation evidence: discrepancy', discrepant.ok ? 'recorded through the real chain' : 'FAILED');

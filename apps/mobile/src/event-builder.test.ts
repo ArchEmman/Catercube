@@ -22,7 +22,11 @@ import {
   createEmptyDraft,
   demoDispatchEquipment,
   demoDispatchPlan,
+  demoReturnDefaults,
+  equipmentReconciliationLines,
+  equipmentReconciliationModel,
   eventDateIsoFromDraft,
+  logEquipmentReturn,
   eventTimelineModel,
   nextDemoBookingId,
   selectVendor,
@@ -561,6 +565,200 @@ describe('simulated operations dispatch (journey completion)', () => {
     // The client timeline for this exact record reads every stage done.
     const stages = eventTimelineModel(rec.status);
     assert.equal(stages[stages.length - 1]!.label.length > 0, true);
+  });
+});
+
+describe('equipment discrepancy reconciliation (S30 round 8)', () => {
+  /** Drive a builder-created booking all the way to SERVING_STARTED with real core calls. */
+  function servingBooking() {
+    const created = submitEventRequest(validDraft(), principal, baseBookings, DEMO_VENDORS, nowIso);
+    assert.ok(created.ok);
+    let rec = created.ok ? created.booking! : undefined;
+    assert.ok(rec);
+    const vendorPrincipal = DEMO_PRINCIPALS.find((p) => p.vendorId === rec!.vendorId);
+    assert.ok(vendorPrincipal);
+    const acked = acknowledgeVendorAllergyBrief(rec, vendorPrincipal, nowIso, 'test: ack');
+    assert.ok(acked.ok);
+    rec = acked.ok ? acked.booking! : rec;
+    const accepted = transitionBookingStatus(rec, 'VENDOR_ACCEPTED', vendorPrincipal, nowIso, 'test: accept');
+    assert.ok(accepted.ok);
+    rec = accepted.ok ? accepted.booking! : rec;
+    const dispatched = simulateOpsDispatch(rec, DEMO_PRINCIPALS, nowIso);
+    assert.ok(dispatched.ok);
+    rec = dispatched.ok ? dispatched.booking! : rec;
+    const fw = DEMO_PRINCIPALS.find((p) => p.role === 'field_worker');
+    assert.ok(fw);
+    for (const toStatus of ['PICKUP_COMPLETED', 'ARRIVED_AT_VENUE'] as const) {
+      const step = transitionBookingStatus(rec, toStatus, fw, nowIso, 'test: stage');
+      assert.ok(step.ok);
+      rec = step.ok ? step.booking! : rec;
+    }
+    const brief = confirmFieldSafetyBriefRead(rec, fw, nowIso, 'test: brief read');
+    assert.ok(brief.ok);
+    rec = brief.ok ? brief.booking! : rec;
+    const serving = transitionBookingStatus(rec, 'SERVING_STARTED', fw, nowIso, 'test: serving');
+    assert.ok(serving.ok);
+    return { booking: serving.ok ? serving.booking! : rec, fw };
+  }
+
+  it('no discrepancy: full return closes the loop with no review card', () => {
+    const { booking, fw } = servingBooking();
+    const defaults = demoReturnDefaults(booking);
+    const result = logEquipmentReturn(booking, fw, nowIso, {
+      returned: defaults,
+      damaged: { chafingDishes: 0, plates: 0, servingUtensils: 0 },
+      note: ''
+    });
+    assert.equal(result.ok, true);
+    const rec = result.ok ? result.booking! : booking;
+    assert.equal(rec.status, 'EQUIPMENT_RETURNED');
+    const reconciliation = equipmentReconciliationModel(rec);
+    assert.equal(reconciliation.hasDiscrepancy, false);
+    assert.equal(reconciliation.missingTotal, 0);
+    assert.equal(reconciliation.damagedTotal, 0);
+    assert.equal(rec.equipment.discrepancyNote, undefined);
+    const lines = equipmentReconciliationLines(reconciliation);
+    assert.ok(lines.every((line) => line.includes('sent ') && line.includes('returned ')));
+    assert.ok(lines.every((line) => !line.includes('missing') && !line.includes('damaged')));
+  });
+
+  it('missing items: short counts are recorded and the supervisor review is required by state', () => {
+    const { booking, fw } = servingBooking();
+    const defaults = demoReturnDefaults(booking);
+    const result = logEquipmentReturn(booking, fw, nowIso, {
+      returned: { ...defaults, plates: Math.max(0, defaults.plates - 2) },
+      damaged: { chafingDishes: 0, plates: 0, servingUtensils: 0 },
+      note: 'Two plates left at the venue wash area.'
+    });
+    assert.equal(result.ok, true);
+    const rec = result.ok ? result.booking! : booking;
+    const reconciliation = equipmentReconciliationModel(rec);
+    assert.equal(reconciliation.hasDiscrepancy, true);
+    assert.equal(reconciliation.missingTotal, 2);
+    assert.equal(rec.equipment.platesReturned, defaults.plates - 2);
+    assert.equal(rec.equipment.discrepancyNote, 'Two plates left at the venue wash area.');
+    assert.match(
+      equipmentReconciliationLines(reconciliation).find((l) => l.startsWith('Plates')) ?? '',
+      /2 missing/
+    );
+    // The record is a checkpoint in the existing audit trail, not an inventory mutation.
+    const checkpoint = rec.checkpoints[rec.checkpoints.length - 1];
+    assert.equal(checkpoint?.stage, 'EQUIPMENT_RETURN_CHECK');
+  });
+
+  it('damaged items: damaged ⊆ returned, recorded per item for the supervisor review', () => {
+    const { booking, fw } = servingBooking();
+    const defaults = demoReturnDefaults(booking);
+    const result = logEquipmentReturn(booking, fw, nowIso, {
+      returned: defaults,
+      damaged: { chafingDishes: 1, plates: 0, servingUtensils: 0 },
+      note: 'One chafing dish lid cracked in transit.'
+    });
+    assert.equal(result.ok, true);
+    const rec = result.ok ? result.booking! : booking;
+    const reconciliation = equipmentReconciliationModel(rec);
+    assert.equal(reconciliation.hasDiscrepancy, true);
+    assert.equal(reconciliation.missingTotal, 0);
+    assert.equal(reconciliation.damagedTotal, 1);
+    assert.equal(rec.equipment.chafingDishesDamaged, 1);
+  });
+
+  it('invalid counts: over-sent, negative, and damaged-over-returned are refused before the engine', () => {
+    const { booking, fw } = servingBooking();
+    const defaults = demoReturnDefaults(booking);
+    const overSent = logEquipmentReturn(booking, fw, nowIso, {
+      returned: { ...defaults, plates: defaults.plates + 1 },
+      damaged: { chafingDishes: 0, plates: 0, servingUtensils: 0 },
+      note: 'n/a'
+    });
+    assert.equal(overSent.ok, false);
+    if (!overSent.ok) assert.match(overSent.error ?? '', /cannot exceed/i);
+
+    const negative = logEquipmentReturn(booking, fw, nowIso, {
+      returned: { ...defaults, servingUtensils: -3 },
+      damaged: { chafingDishes: 0, plates: 0, servingUtensils: 0 },
+      note: 'n/a'
+    });
+    assert.equal(negative.ok, false);
+    if (!negative.ok) assert.match(negative.error ?? '', /whole number/i);
+
+    const damagedOver = logEquipmentReturn(booking, fw, nowIso, {
+      returned: { ...defaults, plates: 2 },
+      damaged: { chafingDishes: 0, plates: 5, servingUtensils: 0 },
+      note: 'n/a'
+    });
+    assert.equal(damagedOver.ok, false);
+    if (!damagedOver.ok) assert.match(damagedOver.error ?? '', /cannot exceed/i);
+
+    // The core engine agrees — the same over-sent input is rejected by the shared invariant.
+    const coreRefusal = transitionBookingStatus(booking, 'EQUIPMENT_RETURNED', fw, nowIso, 'note', {
+      chafingDishesReturned: defaults.chafingDishes,
+      platesReturned: defaults.plates + 1,
+      servingUtensilsReturned: defaults.servingUtensils
+    });
+    assert.equal(coreRefusal.ok, false);
+    assert.match(coreRefusal.error ?? '', /cannot exceed/i);
+  });
+
+  it('a discrepancy without a note is refused until the crew describes what happened', () => {
+    const { booking, fw } = servingBooking();
+    const defaults = demoReturnDefaults(booking);
+    const noNote = logEquipmentReturn(booking, fw, nowIso, {
+      returned: { ...defaults, plates: defaults.plates - 1 },
+      damaged: { chafingDishes: 0, plates: 0, servingUtensils: 0 },
+      note: '   '
+    });
+    assert.equal(noNote.ok, false);
+    if (!noNote.ok) assert.match(noNote.error ?? '', /describe/i);
+  });
+
+  it('repeat actions: the status guard refuses a second return log', () => {
+    const { booking, fw } = servingBooking();
+    const defaults = demoReturnDefaults(booking);
+    const first = logEquipmentReturn(booking, fw, nowIso, {
+      returned: defaults,
+      damaged: { chafingDishes: 0, plates: 0, servingUtensils: 0 },
+      note: ''
+    });
+    assert.equal(first.ok, true);
+    const rec = first.ok ? first.booking! : booking;
+    const second = logEquipmentReturn(rec, fw, nowIso, {
+      returned: defaults,
+      damaged: { chafingDishes: 0, plates: 0, servingUtensils: 0 },
+      note: ''
+    });
+    assert.equal(second.ok, false, 'EQUIPMENT_RETURNED→EQUIPMENT_RETURNED is not a legal transition');
+  });
+
+  it('the supervisor closes a discrepant event with the review recorded in the audit trail', () => {
+    const { booking, fw } = servingBooking();
+    const defaults = demoReturnDefaults(booking);
+    const short = logEquipmentReturn(booking, fw, nowIso, {
+      returned: { ...defaults, plates: defaults.plates - 2 },
+      damaged: { chafingDishes: 1, plates: 0, servingUtensils: 0 },
+      note: 'Two plates unaccounted for; one dish lid cracked.'
+    });
+    assert.ok(short.ok);
+    const rec = short.ok ? short.booking! : booking;
+    const sup = DEMO_PRINCIPALS.find((p) => p.role === 'supervisor');
+    assert.ok(sup);
+    // The field worker cannot sign off (existing rule, unchanged).
+    const fwDenied = transitionBookingStatus(rec, 'CLOSED', fw, nowIso, 'should be denied');
+    assert.equal(fwDenied.ok, false);
+    const closed = transitionBookingStatus(
+      rec,
+      'CLOSED',
+      sup,
+      nowIso,
+      'Supervisor reviewed the equipment discrepancy (2 missing, 1 damaged) and signed off the closeout (demo).'
+    );
+    assert.equal(closed.ok, true);
+    const closedRec = closed.ok ? closed.booking! : rec;
+    assert.equal(closedRec.status, 'CLOSED');
+    const signoff = closedRec.checkpoints[closedRec.checkpoints.length - 1];
+    assert.equal(signoff?.stage, 'SUPERVISOR_SIGNOFF');
+    assert.match(signoff?.summary ?? '', /reviewed the equipment discrepancy/i);
+    assert.ok(eventTimelineModel('CLOSED').every((st) => st.state === 'done'));
   });
 });
 

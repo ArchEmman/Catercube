@@ -247,18 +247,56 @@ export function transitionBookingStatus(
     ? { ...booking.equipment, ...equipmentUpdate }
     : booking.equipment;
 
-  // Equipment return invariant: return counts must be recorded when transitioning to EQUIPMENT_RETURNED
-  if (
-    toStatus === 'EQUIPMENT_RETURNED' &&
-    (nextEquipment.platesReturned === undefined ||
-      nextEquipment.chafingDishesReturned === undefined ||
-      nextEquipment.servingUtensilsReturned === undefined)
-  ) {
-    return {
-      ok: false,
-      error:
-        'Operations invariant: returned counts for plates, chafing dishes, and serving utensils are required before marking EQUIPMENT_RETURNED.'
-    };
+  // Equipment return invariant: return counts must be recorded when transitioning to EQUIPMENT_RETURNED,
+  // and they must describe a physically possible return (S30 reconciliation slice): integer counts
+  // that cannot exceed what was sent, with damaged items as a subset of what came back.
+  if (toStatus === 'EQUIPMENT_RETURNED') {
+    const returnedPairs: ReadonlyArray<[string, number | undefined, number]> = [
+      ['plates', nextEquipment.platesReturned, nextEquipment.platesSent],
+      ['chafing dishes', nextEquipment.chafingDishesReturned, nextEquipment.chafingDishesSent],
+      ['serving utensil sets', nextEquipment.servingUtensilsReturned, nextEquipment.servingUtensilsSent]
+    ];
+    if (returnedPairs.some(([, returned]) => returned === undefined)) {
+      return {
+        ok: false,
+        error:
+          'Operations invariant: returned counts for plates, chafing dishes, and serving utensils are required before marking EQUIPMENT_RETURNED.'
+      };
+    }
+    for (const [label, returned, sent] of returnedPairs) {
+      if (!Number.isInteger(returned) || (returned as number) < 0) {
+        return {
+          ok: false,
+          error: `Operations invariant: returned ${label} count must be a whole number of 0 or more.`
+        };
+      }
+      if ((returned as number) > sent) {
+        return {
+          ok: false,
+          error: `Operations invariant: returned ${label} count cannot exceed the ${sent} sent.`
+        };
+      }
+    }
+    const damagedPairs: ReadonlyArray<[string, number | undefined, number | undefined]> = [
+      ['plates', nextEquipment.platesDamaged, nextEquipment.platesReturned],
+      ['chafing dishes', nextEquipment.chafingDishesDamaged, nextEquipment.chafingDishesReturned],
+      ['serving utensil sets', nextEquipment.servingUtensilsDamaged, nextEquipment.servingUtensilsReturned]
+    ];
+    for (const [label, damaged, returned] of damagedPairs) {
+      if (damaged === undefined) continue;
+      if (!Number.isInteger(damaged) || damaged < 0) {
+        return {
+          ok: false,
+          error: `Operations invariant: damaged ${label} count must be a whole number of 0 or more.`
+        };
+      }
+      if (returned === undefined || damaged > returned) {
+        return {
+          ok: false,
+          error: `Operations invariant: damaged ${label} count cannot exceed the ${returned ?? 0} returned.`
+        };
+      }
+    }
   }
 
   const checkpointStageMap: Partial<Record<BookingStatus, StageCheckpoint['stage']>> = {

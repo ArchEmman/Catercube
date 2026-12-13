@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { StyleSheet, Text, TextInput, View, Pressable } from 'react-native';
 import {
   formatInrFromPaise,
@@ -15,7 +15,12 @@ import {
   builderSafetyReview,
   builderReady,
   demoDispatchPlan,
+  demoReturnDefaults,
   eventDateIsoFromDraft,
+  equipmentReconciliationLines,
+  equipmentReconciliationModel,
+  type DemoEquipmentReturnInput,
+  type EquipmentItemKey,
   type EventBuilderDraft
 } from './event-builder';
 import { eventTimelineModel } from './event-builder';
@@ -688,6 +693,42 @@ const builderStyles = StyleSheet.create({
     fontSize: 13,
     fontWeight: '700'
   },
+  returnRow: {
+    gap: 4
+  },
+  returnSteppers: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 6
+  },
+  stepButton: {
+    alignItems: 'center',
+    backgroundColor: tokens.colors.surface,
+    borderColor: tokens.colors.borderStrong,
+    borderRadius: tokens.radius.md,
+    borderWidth: 1,
+    justifyContent: 'center',
+    minHeight: tokens.touchTargetMin - 8,
+    minWidth: 40,
+    paddingHorizontal: 10
+  },
+  stepButtonDisabled: {
+    backgroundColor: tokens.colors.subtle,
+    borderColor: tokens.colors.border
+  },
+  stepButtonText: {
+    color: tokens.colors.textPrimary,
+    fontSize: 15,
+    fontWeight: '700'
+  },
+  stepValue: {
+    color: tokens.colors.textPrimary,
+    fontSize: 14,
+    fontWeight: '700',
+    minWidth: 34,
+    textAlign: 'center'
+  },
   timeline: {
     gap: 2,
     marginTop: 4
@@ -786,4 +827,241 @@ function shortPrincipalName(name: string): string {
   const match = /^(.*?)\s*\(/.exec(name);
   const base = (match?.[1] ?? '').trim();
   return base.length > 0 ? base : name;
+}
+
+/**
+ * The crew's equipment return form (S30 round 8): what came back, what is damaged, what went
+ * missing. Starts from "everything came back"; the crew edits only what differs. A discrepancy
+ * demands a note before the log button unlocks, and the log runs the real core transition with
+ * the recorded counts. Demo-only: counts are stored with the local record, never as stock levels.
+ */
+export function EquipmentReturnCard({
+  booking,
+  onLog
+}: {
+  booking: BookingRecord;
+  /** Receives the form input; the caller applies it as the signed-in principal (never a synthetic actor). */
+  onLog: (input: DemoEquipmentReturnInput) => void;
+}): React.JSX.Element | null {
+  const [returned, setReturned] = useState<Record<EquipmentItemKey, number>>(() =>
+    demoReturnDefaults(booking)
+  );
+  const [damaged, setDamaged] = useState<Record<EquipmentItemKey, number>>(() => ({
+    chafingDishes: 0,
+    plates: 0,
+    servingUtensils: 0
+  }));
+  const [note, setNote] = useState<string>('');
+
+  const sent: Record<EquipmentItemKey, number> = {
+    chafingDishes: booking.equipment.chafingDishesSent,
+    plates: booking.equipment.platesSent,
+    servingUtensils: booking.equipment.servingUtensilsSent
+  };
+  const missingTotal = (Object.keys(sent) as EquipmentItemKey[]).reduce(
+    (sum, key) => sum + Math.max(0, sent[key] - returned[key]),
+    0
+  );
+  const damagedTotal = (Object.keys(sent) as EquipmentItemKey[]).reduce(
+    (sum, key) => sum + damaged[key],
+    0
+  );
+  const hasDiscrepancy = missingTotal > 0 || damagedTotal > 0;
+  const noteMissing = hasDiscrepancy && note.trim().length === 0;
+
+  const stepReturned = (key: EquipmentItemKey, delta: number) => {
+    setReturned((prev) => ({ ...prev, [key]: Math.min(sent[key], Math.max(0, prev[key] + delta)) }));
+    // Damaged items are a subset of returned: keep the damaged count legal when returns shrink.
+    setDamaged((prev) => ({ ...prev, [key]: Math.min(prev[key], Math.min(sent[key], Math.max(0, returned[key] + delta))) }));
+  };
+
+  const log = () => {
+    onLog({ returned, damaged, note });
+  };
+
+  return (
+    <View style={builderStyles.nestedCard}>
+      <Text style={builderStyles.sectionTitle}>Log equipment return</Text>
+      <Text style={builderStyles.body}>
+        Counts are recorded with this event on your device only (demo) — CaterCube operations
+        reconciles real stock elsewhere. CaterCube plates &amp; chafing dishes, per the pickup
+        checklist.
+      </Text>
+      {(
+        [
+          { key: 'chafingDishes' as EquipmentItemKey, label: 'Chafing dishes' },
+          { key: 'plates' as EquipmentItemKey, label: 'Plates' },
+          { key: 'servingUtensils' as EquipmentItemKey, label: 'Serving utensil sets' }
+        ]
+      ).map(({ key, label }) => (
+        <View key={key} style={builderStyles.returnRow}>
+          <Text style={builderStyles.planLine}>{label}</Text>
+          <View style={builderStyles.returnSteppers}>
+            <Text
+              style={builderStyles.body}
+              accessibilityElementsHidden
+              importantForAccessibility="no"
+            >
+              returned
+            </Text>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={`One fewer ${label.toLowerCase()} returned`}
+              onPress={() => stepReturned(key, -1)}
+              style={builderStyles.stepButton}
+            >
+              <Text style={builderStyles.stepButtonText}>−</Text>
+            </Pressable>
+            <Text style={builderStyles.stepValue} accessibilityLabel={`${label} returned count`}>
+              {returned[key]}
+            </Text>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={`One more ${label.toLowerCase()} returned`}
+              onPress={() => stepReturned(key, 1)}
+              style={builderStyles.stepButton}
+            >
+              <Text style={builderStyles.stepButtonText}>+</Text>
+            </Pressable>
+            <Text
+              style={builderStyles.body}
+              accessibilityElementsHidden
+              importantForAccessibility="no"
+            >
+              damaged
+            </Text>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={`One fewer ${label.toLowerCase()} damaged`}
+              disabled={damaged[key] === 0}
+              onPress={() =>
+                setDamaged((prev) => ({ ...prev, [key]: Math.max(0, prev[key] - 1) }))
+              }
+              style={[
+                builderStyles.stepButton,
+                damaged[key] === 0 && builderStyles.stepButtonDisabled
+              ]}
+            >
+              <Text style={builderStyles.stepButtonText}>−</Text>
+            </Pressable>
+            <Text style={builderStyles.stepValue} accessibilityLabel={`${label} damaged count`}>
+              {damaged[key]}
+            </Text>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={`One more ${label.toLowerCase()} damaged`}
+              disabled={damaged[key] >= returned[key]}
+              onPress={() =>
+                setDamaged((prev) => ({ ...prev, [key]: Math.min(returned[key], prev[key] + 1) }))
+              }
+              style={[
+                builderStyles.stepButton,
+                damaged[key] >= returned[key] && builderStyles.stepButtonDisabled
+              ]}
+            >
+              <Text style={builderStyles.stepButtonText}>+</Text>
+            </Pressable>
+          </View>
+        </View>
+      ))}
+      <Text style={builderStyles.body}>
+        {hasDiscrepancy
+          ? `Discrepancy: ${missingTotal} missing · ${damagedTotal} damaged. Describe what happened below — the supervisor reviews it before closeout.`
+          : 'All items accounted for so far.'}
+      </Text>
+      <TextInput
+        accessibilityLabel="What happened to the missing or damaged items"
+        accessibilityHint={
+          hasDiscrepancy
+            ? 'Required before the return can be logged'
+            : 'Optional unless items are missing or damaged'
+        }
+        value={note}
+        onChangeText={setNote}
+        placeholder={
+          hasDiscrepancy ? 'e.g. two plates left at the venue; one lid cracked' : 'Optional note'
+        }
+        placeholderTextColor={tokens.colors.textSecondary}
+        multiline
+        style={builderStyles.input}
+      />
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={
+          noteMissing
+            ? 'Describe the missing or damaged items to enable logging the return'
+            : 'Log the equipment return (demo)'
+        }
+        disabled={noteMissing}
+        onPress={log}
+        style={({ pressed }) => [
+          builderStyles.secondaryButton,
+          noteMissing && builderStyles.submitButtonDisabled,
+          pressed && !noteMissing && builderStyles.chipPressed
+        ]}
+      >
+        <Text
+          style={[
+            builderStyles.secondaryButtonText,
+            noteMissing && builderStyles.submitButtonTextDisabled
+          ]}
+        >
+          Log equipment return (demo)
+        </Text>
+      </Pressable>
+      {noteMissing ? (
+        <Text style={builderStyles.body}>
+          The log button stays unavailable until the discrepancy is described — the supervisor reads
+          this before signing off the closeout.
+        </Text>
+      ) : null}
+    </View>
+  );
+}
+
+/**
+ * The supervisor's discrepancy review, shown on an EQUIPMENT_RETURNED card when counts do not
+ * balance. The sign-off itself follows the existing supervisor rule; the review note rides the
+ * existing SUPERVISOR_SIGNOFF checkpoint. Demo-only: no stock update, no charge, no claim.
+ */
+export function EquipmentDiscrepancyReviewCard({
+  booking,
+  onSignOff
+}: {
+  booking: BookingRecord;
+  onSignOff: () => void;
+}): React.JSX.Element | null {
+  const reconciliation = equipmentReconciliationModel(booking);
+  if (!reconciliation.hasDiscrepancy) return null;
+  return (
+    <View style={builderStyles.nestedCard}>
+      <Text style={builderStyles.sectionTitle}>Equipment discrepancy review</Text>
+      {equipmentReconciliationLines(reconciliation).map((line) => (
+        <Text key={line} style={builderStyles.planLine}>
+          {line}
+        </Text>
+      ))}
+      <Text style={builderStyles.body}>
+        Crew note: {booking.equipment.discrepancyNote || 'not provided'}
+      </Text>
+      <Text style={builderStyles.body}>
+        Recorded on this device for the demo — no stock update, charge, or replacement is implied.
+        Your sign-off records this review in the event's audit trail.
+      </Text>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="Acknowledge the equipment discrepancy and sign off the closeout (demo)"
+        accessibilityHint="Closes the event using the supervisor sign-off rule; the review is recorded in the audit trail"
+        onPress={onSignOff}
+        style={({ pressed }) => [
+          builderStyles.secondaryButton,
+          pressed && builderStyles.chipPressed
+        ]}
+      >
+        <Text style={builderStyles.secondaryButtonText}>
+          Acknowledge discrepancy &amp; sign off closeout (demo)
+        </Text>
+      </Pressable>
+    </View>
+  );
 }

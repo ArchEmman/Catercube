@@ -133,6 +133,10 @@ export interface EquipmentChecklist {
   chafingDishesReturned?: number;
   platesReturned?: number;
   servingUtensilsReturned?: number;
+  /** Items that came back but are damaged; damaged ⊆ returned (S30 reconciliation slice). */
+  chafingDishesDamaged?: number;
+  platesDamaged?: number;
+  servingUtensilsDamaged?: number;
   discrepancyNote?: string;
 }
 

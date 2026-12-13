@@ -186,6 +186,85 @@ describe('end-to-end catering lifecycle & safety invariants', () => {
     assert.match(res.error ?? '', /returned counts for plates/i);
   });
 
+  it('rejects impossible equipment return counts (over-sent, negative, non-integer, damaged > returned)', () => {
+    const booking = makeBooking({
+      status: 'SERVING_STARTED',
+      equipment: { chafingDishesSent: 8, platesSent: 100, servingUtensilsSent: 16 },
+      safetyBrief: {
+        hasAllergies: false,
+        allergens: [],
+        dietaryPreferences: [],
+        freeTextNotes: '',
+        fieldTeamReadConfirmedAt: '2026-12-20T12:15:00.000Z',
+        fieldTeamReadConfirmedBy: 'fw_1'
+      }
+    });
+    const fw: Principal = { id: 'fw_1', name: 'Crew 1', role: 'field_worker' };
+
+    const overSent = transitionBookingStatus(booking, 'EQUIPMENT_RETURNED', fw, '2026-12-20T16:00:00.000Z', 'note', {
+      chafingDishesReturned: 8,
+      platesReturned: 101,
+      servingUtensilsReturned: 16
+    });
+    assert.equal(overSent.ok, false);
+    assert.match(overSent.error ?? '', /plates.*cannot exceed/i);
+
+    const negative = transitionBookingStatus(booking, 'EQUIPMENT_RETURNED', fw, '2026-12-20T16:00:00.000Z', 'note', {
+      chafingDishesReturned: -1,
+      platesReturned: 100,
+      servingUtensilsReturned: 16
+    });
+    assert.equal(negative.ok, false);
+    assert.match(negative.error ?? '', /whole number/i);
+
+    const fractional = transitionBookingStatus(booking, 'EQUIPMENT_RETURNED', fw, '2026-12-20T16:00:00.000Z', 'note', {
+      chafingDishesReturned: 8,
+      platesReturned: 99.5,
+      servingUtensilsReturned: 16
+    });
+    assert.equal(fractional.ok, false);
+    assert.match(fractional.error ?? '', /whole number/i);
+
+    const damagedOverReturned = transitionBookingStatus(booking, 'EQUIPMENT_RETURNED', fw, '2026-12-20T16:00:00.000Z', 'note', {
+      chafingDishesReturned: 7,
+      chafingDishesDamaged: 9,
+      platesReturned: 100,
+      servingUtensilsReturned: 16
+    });
+    assert.equal(damagedOverReturned.ok, false);
+    assert.match(damagedOverReturned.error ?? '', /damaged.*cannot exceed/i);
+  });
+
+  it('accepts a physically possible short return with damaged items recorded', () => {
+    const booking = makeBooking({
+      status: 'SERVING_STARTED',
+      equipment: { chafingDishesSent: 8, platesSent: 100, servingUtensilsSent: 16 },
+      safetyBrief: {
+        hasAllergies: false,
+        allergens: [],
+        dietaryPreferences: [],
+        freeTextNotes: '',
+        fieldTeamReadConfirmedAt: '2026-12-20T12:15:00.000Z',
+        fieldTeamReadConfirmedBy: 'fw_1'
+      }
+    });
+    const fw: Principal = { id: 'fw_1', name: 'Crew 1', role: 'field_worker' };
+
+    const res = transitionBookingStatus(booking, 'EQUIPMENT_RETURNED', fw, '2026-12-20T16:00:00.000Z', 'Equipment return with discrepancy recorded on mobile.', {
+      chafingDishesReturned: 8,
+      chafingDishesDamaged: 1,
+      platesReturned: 98,
+      servingUtensilsReturned: 16,
+      discrepancyNote: 'Two plates missing; one chafing dish lid damaged.'
+    });
+    assert.equal(res.ok, true);
+    const rec = res.booking!;
+    assert.equal(rec.equipment.platesReturned, 98);
+    assert.equal(rec.equipment.platesDamaged, undefined);
+    assert.equal(rec.equipment.chafingDishesDamaged, 1);
+    assert.equal(rec.equipment.discrepancyNote, 'Two plates missing; one chafing dish lid damaged.');
+  });
+
   it('completes full controlled loop from REQUESTED to CLOSED with audit trail & checkpoints', () => {
     const base = makeBooking({ assignedFieldWorkerIds: [] });
     const { assignedSupervisorId: _omitted, ...withoutSupervisor } = base;

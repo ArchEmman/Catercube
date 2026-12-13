@@ -38,10 +38,18 @@ import {
   humanStatus
 } from './src/first-journey';
 import { EventOverviewCard, PreviewChip, WelcomeScreen } from './src/first-journey-screens';
-import { EventTimeline, OpsDispatchCard, PlanEventCard } from './src/event-builder-screens';
+import {
+  EquipmentDiscrepancyReviewCard,
+  EquipmentReturnCard,
+  EventTimeline,
+  OpsDispatchCard,
+  PlanEventCard
+} from './src/event-builder-screens';
 import {
   createEmptyDraft,
   demoDispatchPlan,
+  equipmentReconciliationModel,
+  logEquipmentReturn,
   selectVendor,
   simulateOpsDispatch,
   submitEventRequest,
@@ -1052,37 +1060,51 @@ export default function App({ initialDemoPrincipal, initialFirstRunSeen }: AppPr
                             </Pressable>
                           ) : null}
 
-                          {b.status === 'SERVING_STARTED' ? (
-                            <Pressable
-                              accessibilityRole="button"
-                              onPress={() =>
+                          {b.status === 'SERVING_STARTED' &&
+                          (principal.role === 'field_worker' || principal.role === 'supervisor') ? (
+                            <EquipmentReturnCard
+                              booking={bookings.find((x) => x.id === b.id)!}
+                              onLog={(input) =>
                                 applyMutation(
                                   b.id,
                                   (rec) =>
-                                    transitionBookingStatus(
-                                      rec,
-                                      'EQUIPMENT_RETURNED',
-                                      principal,
-                                      new Date().toISOString(),
-                                      'All plates, chafing dishes, and utensils returned.',
-                                      {
-                                        platesReturned: rec.equipment.platesSent,
-                                        chafingDishesReturned: rec.equipment.chafingDishesSent,
-                                        servingUtensilsReturned: rec.equipment.servingUtensilsSent
-                                      }
-                                    ),
-                                  'Recorded EQUIPMENT_RETURNED.'
+                                    logEquipmentReturn(rec, principal, new Date().toISOString(), input),
+                                  'Equipment return recorded (demo). Discrepancies go to the supervisor review.'
                                 )
                               }
-                              style={styles.primaryBtn}
-                            >
-                              <Text style={styles.primaryBtnText}>
-                                Log Full Equipment Return ({b.equipment.platesSent} plates)
-                              </Text>
-                            </Pressable>
+                            />
                           ) : null}
 
+                          {/* Supervisor discrepancy review (S30 round 8): shown only when counts do
+                              not balance; the sign-off uses the existing supervisor rule. */}
                           {b.status === 'EQUIPMENT_RETURNED' && principal.role === 'supervisor' ? (
+                            <EquipmentDiscrepancyReviewCard
+                              booking={bookings.find((x) => x.id === b.id)!}
+                              onSignOff={() =>
+                                applyMutation(
+                                  b.id,
+                                  (rec) => {
+                                    const reconciliation = equipmentReconciliationModel(rec);
+                                    const reviewNote = reconciliation.hasDiscrepancy
+                                      ? `Supervisor reviewed the equipment discrepancy (${reconciliation.missingTotal} missing, ${reconciliation.damagedTotal} damaged) and signed off the closeout (demo).`
+                                      : 'Supervisor signed off event closeout.';
+                                    return transitionBookingStatus(
+                                      rec,
+                                      'CLOSED',
+                                      principal,
+                                      new Date().toISOString(),
+                                      reviewNote
+                                    );
+                                  },
+                                  'Closeout signed off — the discrepancy review is recorded.'
+                                )
+                              }
+                            />
+                          ) : null}
+
+                          {b.status === 'EQUIPMENT_RETURNED' &&
+                          principal.role === 'supervisor' &&
+                          !equipmentReconciliationModel(bookings.find((x) => x.id === b.id)!).hasDiscrepancy ? (
                             <Pressable
                               accessibilityRole="button"
                               onPress={() =>
@@ -1104,6 +1126,7 @@ export default function App({ initialDemoPrincipal, initialFirstRunSeen }: AppPr
                               <Text style={styles.primaryBtnText}>Supervisor Closeout Sign-Off</Text>
                             </Pressable>
                           ) : null}
+
                         </View>
                       )}
                     </View>
