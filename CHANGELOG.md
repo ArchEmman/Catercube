@@ -30,6 +30,11 @@ excluded from this sequence).
   closeout); admin identities stay out of the mobile persona switcher; all data synthetic and all
   actions local, simulated, and non-binding; no real accounts, network bookings, payments, external
   messages, fulfillment claims, or allergen-safety guarantees.
+- **Delivered artifact:** EAS build `c240dde7-751e-44e5-8db7-7a1450db2578` FINISHED (versionName
+  0.2.0, versionCode 2, source `d13be84`, APK sha256
+  `41b6e267282d1ac570c9184921821a0c87347139a95e871bdd8d05ab120850a9`, pipeline run `49121895044`
+  — gitleaks preflight + gated build both `success`). Full record + install notes:
+  `docs/PILOT_RELEASE_PLAN.md` §5 (V1 APK record). Device verification pending.
 - **Accessibility (V1 acceptance fixes):** welcome entrance is race-free against the OS/browser
   reduced-motion setting (motion starts only after the preference is known; reduced motion keeps
   the static resting screen — behavioral tests cover enabled/disabled/changed-while-mounted);

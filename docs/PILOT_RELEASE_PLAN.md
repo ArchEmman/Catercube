@@ -136,6 +136,26 @@ created for this pilot and no user identifiers exist in any metrics.
 | APK SHA-256 | `a28de650af563782deee79291fedd6b0babed4120e5b270079db4d897a57840e` |
 | Retrieval | Expo dashboard (browser, signed in): project `@archemman-first/catercube` → Builds → the build ID above. The download URL is deliberately NOT printed here (public repository). |
 
+**V1 APK record (D-029 delivery — recorded 2026-12-13 from the run-`49121895044` summary; both
+jobs `success`; the reviewer-gated `eas-pilot` environment was approved by the owner in the
+browser):**
+
+| Field | Value |
+| --- | --- |
+| Delivery version | **V1 — 25%** (D-029; release notes `CHANGELOG.md` "0.2.0 — V1 — 25%") |
+| EAS build ID | `c240dde7-751e-44e5-8db7-7a1450db2578` |
+| Status | **FINISHED** (Expo-hosted cloud build; submit+wait exited 0 in run `49121895044`) |
+| App version (versionName) | `0.2.0` |
+| versionCode (appBuildVersion) | `2` |
+| Profile | `pilot-android` (internal distribution, installable APK) |
+| Source SHA | `d13be84a8e51f3a87356fc1a7cddb30134e30304` (`d13be84` — the reduced-motion race fix + 0.2.0 versioning commit) |
+| APK SHA-256 | `41b6e267282d1ac570c9184921821a0c87347139a95e871bdd8d05ab120850a9` |
+| Retrieval | Expo dashboard (browser, signed in): project `@archemman-first/catercube` → Builds → the build ID above. The download URL is deliberately NOT printed here (public repository). |
+| Verify after download | `sha256sum <apk>` must print `41b6e267282d1ac570c9184921821a0c87347139a95e871bdd8d05ab120850a9` |
+| Install notes | Same package as V0 and a higher `versionCode` (2 > 1): install straight over the existing pilot install (settings persist; demo data is local and disposable — if an update refuses, uninstall and reinstall; no real data can be lost, there is no backend). Fresh install: download the APK on the Android phone → accept the "install unknown apps" prompt for the app used → install → open CaterCube. No account, no code, no network needed — the demo runs fully offline. Requirements: Android 8.0+, ~50 MB free. |
+| Gates before build | Mobile 379 + admin 403 + core 92 = **874/0**; typecheck 0; smoke 77/77; lint not configured (no-op); gitleaks preflight **passed** (1 documented non-secret, 0 undocumented). |
+| Device checks | **Untested until performed**: owner installs and walks the V1 journey (plan → send → vendor ack/accept → simulated dispatch → field stages → equipment return incl. discrepancy → supervisor closeout) — real status bar/safe areas, TalkBack, gestures, and offline behaviour are verified on the device only. |
+
 **Build root cause (recorded for history):** every earlier cloud build errored in the
 EAGER_BUNDLE phase — `node_modules/@catercube/core` resolved but its `main`
 (`dist/index.js`) did not exist on the builder, because the TS workspace was compiled only by

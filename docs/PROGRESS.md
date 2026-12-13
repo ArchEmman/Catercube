@@ -1,6 +1,30 @@
 # CaterCube progress log
 
-## Current snapshot — 2026-12-04 (Session 30 round 10 — reduced-motion race fixed + behavioral tests; package version corrected to 0.2.0 "V1 — 25%"; gated run moved to the corrected SHA)
+## Current snapshot — 2026-12-13 (Session 30 round 11 — **V1 DELIVERED**: build `c240dde7…` FINISHED, checksum + install notes recorded; V2 not started)
+
+- **Owner approved the reviewer-gated `eas-pilot` environment** on run **`49121895044`** (source
+  `d13be84`); both jobs `success`. EAS build **`c240dde7-751e-44e5-8db7-7a1450db2578` FINISHED**:
+  versionName **0.2.0**, versionCode **2**, profile `pilot-android`, APK SHA-256
+  **`41b6e267282d1ac570c9184921821a0c87347139a95e871bdd8d05ab120850a9`** (computed in the runner;
+  the APK and its URL never touched artifacts or logs). Full record + install notes:
+  `docs/PILOT_RELEASE_PLAN.md` §5 "V1 APK record"; `CHANGELOG.md` "0.2.0 — V1 — 25%" carries the
+  build facts; `docs/VERSION_PLAN.md` V1 row → **Delivered** (owner device verification pending).
+- **Install notes (short form):** same package, higher versionCode → install over the existing
+  pilot APK (or fresh install; "install unknown apps" prompt; no account/network needed; demo runs
+  fully offline; Android 8.0+, ~50 MB). Verify the download with `sha256sum` against the digest
+  above.
+- **Untested until performed (device):** real status bar/safe areas, TalkBack, gestures, offline
+  behaviour, install-over-V0 — owner device verification is the remaining V1 gate; request device
+  screenshots after install.
+- **V1 gates before the build (already recorded in round 10):** typecheck 0; monorepo 874/0
+  (core 92 + admin 403 + mobile 379); smoke 77/77; lint no-op; gitleaks 1 documented / 0
+  undocumented.
+- **Next (per D-029 sequencing):** begin **V2 (50%)** — first step is recording the V2 scope in
+  `docs/VERSION_PLAN.md` from the approved Android+iOS MVP roadmap (product brief §9), then the
+  first vertical slice. The next push will open a new gated run — it stays unapproved until the
+  single planned V2 build, owner-gated as before (ask before any retry).
+
+## Snapshot — 2026-12-04 (Session 30 round 10 — reduced-motion race fixed + behavioral tests; package version corrected to 0.2.0 "V1 — 25%"; gated run moved to the corrected SHA)
 
 - **Owner directive (round 10):** keep the V1 candidate; do NOT approve the gate against
   `cb6b2b9` yet; fix the reduced-motion race so animation cannot start before the OS/browser

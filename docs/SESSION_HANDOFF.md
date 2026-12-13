@@ -1012,14 +1012,14 @@ Production auth is unchanged.
   raised to the 44 px touch-target floor. `versionName` → **0.2.0** (conventional package version;
 milestone label "V1 — 25%" lives in the release notes, per the round-10 correction);
   `versionCode` stays **2** (banked, unused — the planned V1 build consumes it).
-- **Next action (updated round 10):** the reduced-motion race is fixed and behavioral-tested
-  (`motion-preference.test.ts`: unknown→full / unknown→reduced / changed-while-mounted / cleanup /
-  rejection); package version corrected to **0.2.0** with release notes "V1 — 25%" in
-  `CHANGELOG.md`; the stale gated run `49120240618` (cb6b2b9) was cancelled UNAPPROVED. The
-  corrected V1 commit (see `git log -1`) is pushed; approve the reviewer-gated `eas-pilot`
-  environment on the LATEST "EAS pilot Android build" run only. The run submits the EAS
-  `pilot-android` build (stops on charge prompts) and reports build ID + APK SHA-256 in its
-  summary. Record checksum + install notes before starting V2. Native device checks: untested.
+- **DELIVERED (round 11):** the owner approved the gate on run **`49121895044`** (source
+  `d13be84`); EAS build **`c240dde7-751e-44e5-8db7-7a1450db2578` FINISHED** — versionName **0.2.0**,
+  versionCode **2**, APK sha256 **`41b6e267282d1ac570c9184921821a0c87347139a95e871bdd8d05ab120850a9`**
+  (never in artifacts/logs). Full record + install notes: `docs/PILOT_RELEASE_PLAN.md` §5 "V1 APK
+  record"; `CHANGELOG.md` "0.2.0 — V1 — 25%"; `docs/VERSION_PLAN.md` V1 → Delivered (owner device
+  verification pending). **V2 has NOT started** — its first step is recording the V2 scope in
+  `docs/VERSION_PLAN.md` from the MVP roadmap, then the first vertical slice; the single planned
+  V2 build stays owner-gated.
 
 ## Known limitations / honest gaps
 - **All three booking routes and both payment routes accept bearer credentials** (list, actions,
