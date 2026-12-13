@@ -1,6 +1,6 @@
 # CaterCube architecture (initial proposal, not yet approved)
 
-**Status:** No implementation stack chosen; repository currently contains context/assets only. Owner selected India as the target country, standalone CaterCube, own field operations, Android/iOS as primary, and asked the agent to recommend the admin approach. This document records a recommended surface architecture and a bounded reference architecture, not a claim of existing implementation.
+**Status:** This remains the initial architecture proposal, not an audit of the current implementation. The active `arena/e4382f25-catercube` checkout contains context/assets only; application code exists on separate branch `arena/93c462e8-catercube`. Inspect that code-bearing branch before relying on any proposed stack or implementation-state statements below. Owner selected India as the target country, standalone CaterCube, own field operations, Android/iOS as primary, and asked the agent to recommend the admin approach. This document records a recommended surface architecture and a bounded reference architecture.
 
 ## Requirements that architecture must satisfy
 - First release supports distinct client, vendor, field-team, supervisor, and admin permissions.
@@ -51,5 +51,8 @@
 - Accessible component primitives, semantic design tokens, design references in `docs/skills/`, realistic fixtures clearly marked as demo.
 - CI should run formatting/lint, type checks, unit/integration tests, migration checks, dependency/security scanning where available, and a production build. Coverage is evidence, not a substitute for threat-based testing.
 
+## Cross-branch implementation snapshot (read-only, 2026-12-04)
+Origin's code-bearing branch `arena/93c462e8-catercube` was verified at `14155e78ddef6f3d1cf8ddf5f10ddbd051af6e81`. The tree contains an Expo/React Native mobile app, Next.js admin/API, shared TypeScript core, server-side Principal resolution, bearer-authoritative read routes, role-scoped booking lifecycle, deterministic safety rules, pricing and a local synthetic demo mode. The mobile app excludes admin from its persona chooser; core operations assignment is admin-authorized and is exposed in the web ops architecture. Real email delivery, real-user enrollment, durable production data and live operations remain unverified/not approved. The owner-provided code-session report claims local, unpushed commits `5bbf5dc` and `bb77444` add an event builder and simulated dispatch continuation; these are not in the inspected remote tree and are not independently verified here. `D-012` remains OPEN and `productionAuthReady` false. Treat this as a code snapshot, not Production approval; use the code-bearing session's exact local SHA for implementation.
+
 ## Decisions still pending
-All technology selections and deployment topology are pending answers to `docs/PRODUCT_SPEC.md`, product validation, and threat modeling. A later session must write an Architecture Decision Record in `docs/DECISIONS.md` before initial app scaffolding; present trade-offs and reasoned recommendation rather than choosing tools by habit.
+The existing application stack is implemented on the code-bearing branch, but this docs-only branch does not approve Production topology, persistent storage, external provider contracts, or legal/commercial policy. Revisit those through explicit decisions/ADRs before they become Production behavior. Do not hold safe, reversible app work idle while owner-side account or legal prerequisites remain open.

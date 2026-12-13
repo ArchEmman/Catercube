@@ -52,8 +52,13 @@ Favor a testable catering operations loop rather than shipping every future feat
 - Payment, tax, consumer-protection, food-safety, employment, privacy, messaging, and app-store requirements depend on launch geography and legal review.
 - Emergency, food-safety, accident, cancellation, and vendor-cancellation flows require real operational owners and written policies.
 
-## Integrations (provider TBD)
-Auth/OTP, payment collection/refunds/payouts, maps/geocoding/route tracking, push/email/SMS/WhatsApp, call masking, secure media storage, analytics/monitoring. Use provider-neutral ports and tested sandbox adapters; do not claim an integration works until credentials and provider tests confirm it. Swiggy has no assumed public API or authorization; any partnership is explicitly out of scope until written approval.
+## Integrations
+- **Auth/OTP working direction:** Supabase Auth generates and verifies email one-time codes; the mobile UI uses code entry rather than magic-link deep linking for the initial Preview path. MSG91/SMS is deferred by the owner's latest direction. No custom OTP/token system. Verify current Supabase email delivery limits/config before claiming Preview delivery works; D-012 remains OPEN.
+- **Other provider choices remain open:** payment collection/refunds/payouts, maps/geocoding/route tracking, push/email beyond auth OTP, WhatsApp, call masking, secure media storage, analytics/monitoring. Use provider-neutral ports and tested sandbox adapters; do not claim an integration works until its actual configuration and tests confirm it.
+- Swiggy has no assumed public API or authorization; any partnership is explicitly out of scope until written approval.
+
+## Version 1 private APK (owner-directed, not full product launch)
+The already-built APK is the baseline and is excluded from the four-version plan. Version 1 is the next private Android APK and the first 25% cumulative scope gate; it is a synthetic/local/non-binding showcase, not a live service or public store launch. Version 1's host event-builder flow must continue on the same synthetic event through vendor acknowledgement/acceptance, clearly simulated ops dispatch, field stages/equipment return, and supervisor closeout. No real account, backend-submitted booking, payment, external message, live fulfillment, shared cross-device state, or allergen-free guarantee. V2 targets 50%, V3 75%, and V4 is the complete approved Android+iOS MVP, submission-ready once owner-controlled requirements are met. See `docs/VERSION_PLAN.md`, D-029, and `docs/PILOT_RELEASE_PLAN.md`.
 
 ## Quality and acceptance principles
 - Users understand each screen's purpose quickly; consolidate core intent and keep primary flows short.

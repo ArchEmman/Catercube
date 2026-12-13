@@ -1,31 +1,43 @@
 # CaterCube session handoff
 
-**Updated:** 2026-12-04 (UTC)
-**State:** Discovery bootstrap and owner response captured; application implementation has not begun.
+**Current owner direction (2026-12-04):** Deliver four cumulative versions after the existing APK, which is Version 0 and excluded. V1=25% is the next private synthetic-showcase APK; V2=50%; V3=75%; V4=100% of the approved Android+iOS MVP, submission-ready after owner-side requirements. `docs/VERSION_PLAN.md` and D-029 are authoritative for scope and gates. GitHub branch `arena/93c462e8-catercube` is at `d13be84a8e51f3a87356fc1a7cddb30134e30304`; CI run `49121895132` is green. The code session reports typecheck clean, 874/0 monorepo tests (mobile 379), and 77/77 live-bundle smoke checks. Workflow `49121895044` passed preflight/Gitleaks and is still waiting at the `eas-pilot` reviewer gate; no APK/checksum exists. I attempted the owner-requested deployment approval, but GitHub returned HTTP 403 (“Resource not accessible by integration”), so the gate remains unapproved and no build was triggered. Reconnect/repair GitHub approval access before retrying that approval. This active branch is docs-only. Keep D-012 OPEN, `productionAuthReady=false`, and all real-service/safety claims honest.
+
+**Updated:** V1 gate review — candidate, not yet delivered; reduced-motion race and version label require resolution before artifact approval.
+**Current checkout:** docs-only branch `arena/e4382f25-catercube` (active; do not switch branches).
+**Implementation branch:** origin `arena/93c462e8-catercube` at `cb6b2b9043ec9764c5d7512a0a9788967786394e` when last checked. V1 workflow run `49120240618` is owner-gated; do not approve that exact SHA until the review findings in `docs/VERSION_PLAN.md` are fixed and the gated run is updated. App source is absent from this active checkout (`apps/mobile/App.tsx` and root `package.json` are missing). Continue in session 93c; do not start a replacement unless its local tree cannot be recovered.
+**Owner direction:** keep progressing toward a complete app; do not stall or send the owner back through repeated provider choices. The latest instruction supersedes D-022 for now: use Supabase email one-time codes instead of MSG91/SMS (D-024); do not continue DLT/MSG91 setup. Supabase remains the sole OTP generator/verifier. D-012 remains OPEN; no Production change.
 
 ## Read first
-Read `AGENTS.md`, then `docs/PROJECT_BRAIN.md`, `docs/PRODUCT_SPEC.md`, `docs/ARCHITECTURE.md`, `docs/ROADMAP.md`, `docs/PROGRESS.md`, `docs/DECISIONS.md`, this handoff, `docs/TESTING_AND_RELEASE.md`, and `docs/skills/README.md`. Read the relevant skill files before work.
+Read `AGENTS.md`, then `docs/PROJECT_BRAIN.md`, `docs/PRODUCT_SPEC.md`, `docs/ARCHITECTURE.md`, `docs/ROADMAP.md`, `docs/PROGRESS.md`, `docs/DECISIONS.md`, this handoff, `docs/TESTING_AND_RELEASE.md`, and `docs/skills/README.md`. Before forming or sharing any substantive product/design/feature decision, read all relevant skill PDFs/adaptations and derive explicit acceptance checks; record skill applicability. Do this before—not after—the decision, and before code edits. **Skills are standing project policy; never wait for the owner to remind a session.** See `AGENTS.md`.
 
-## Owner answers / current recommendations
-- Owner selected India as the launch country. City, languages and legal entity remain open; verify India/state-specific requirements rather than treating the brief as legal advice.
-- Owner confirmed standalone CaterCube; no Swiggy integration without written authorization.
-- Owner confirmed partner caterers prepare the food, while CaterCube provides its own team, pickup, plates/utensils, serving, return and supervisor oversight.
-- Owner prioritized Android and iOS and asked the agent to choose a suitable admin/review approach.
-- Recommended baseline: one role-separated cross-platform mobile app plus secure responsive web admin/operations console. No public customer website or purchased domain needed for MVP. Use Vercel preview/default host as appropriate; store/privacy/support URLs must be verified before submission.
-- No repeated install/uninstall: fast refresh/dev builds for daily work; isolated web previews; TestFlight/Google Play internal tracks for installed device QA; OTA only for eligible compatible JS/assets, native changes need a new build. See `docs/TESTING_AND_RELEASE.md`.
-- Commercial model recommendation: transparent hybrid quote, fee lines clear, internal vendor commission, configurable deposit/balance. Rates, taxes, settlement, cancellation/refunds are not decided; do not enable live payment.
-- Privacy pilot recommendation: stage checklist and limited private photos; avoid guests; no call recording, event video, or continuous client-visible GPS. Consent, access and retention need policy/legal review.
+## Verified Preview state
+- Vercel project: `catercube`; Production Branch remains `main`.
+- Latest READY Preview observed by read-only Vercel inspection: `dpl_4cfBeGn9cTooWmKrpJFqGs7Hr5qt`, source ref `arena/93c462e8-catercube`, SHA `8af04eae68ddb24ff4375867ebc58d50f3e5c001`.
+- Branch alias: `https://catercube-git-arena-93c462e8-catercube-surexend.vercel.app`. Treat signed-out access as unverified until tested in a private browser window. No deployment or Vercel settings were changed during this planning sync.
+- OIDC environment is `preview`; Vercel project SSO protection is configured `all_except_custom_domains`. This configuration and deployment metadata were verified. A logged-out browser challenge has not been independently confirmed.
+- Preview-scoped sandbox env var names are attached to the deployment; no secret values were read. Do not retrieve, paste, or commit the secret.
+- User supplied a mobile screenshot showing the synthetic-principal chooser and reports signout/switch-role works. They request UI improvement; do not interpret the functional report as visual approval.
 
-## Immediate next action
-Next session: inspect actual repo/branch and read all context. Decide whether any remaining unanswered item truly blocks the next safe step; do not ask the owner to repeat answered items. Compare and record a stack/architecture ADR, threat model, design-token proposal, and first vertical slice acceptance criteria. Research current authoritative India/provider guidance when selecting auth/payment/storage/store requirements. Begin implementation in small tested slices; keep rates/providers configurable and clearly sandboxed. No assumptions about real vendor listings or certifications.
+## Immediate code-session instruction — Version 1 (use existing session 93c)
 
-## Existing assets and records
-- Original user docs: `docs/product/originals/`.
-- Supplied brand assets: `assets/brand/`.
-- Master prompt: `docs/NEXT_SESSION_PROMPT.md`.
-- Source-informed playbooks: `docs/skills/`.
-- Release/test loop: `docs/TESTING_AND_RELEASE.md`.
-- No app source code, selected stack, payment/call/provider integration, preview deployment, or store submission exists yet.
+**Decision:** Continue with session 93c; its report shows it has the relevant local app state and has made a domain-faithful fix. Do not start a new implementation session just because the docs branch is separate; a new session risks losing the unpushed local work. Change sessions only if 93c cannot recover its exact worktree/commit or cannot follow this contract.
 
-## Session close checklist
-Update `PROGRESS.md`, `ROADMAP.md`, `DECISIONS.md`, and this file before stopping. Update brain/spec/architecture/security docs when impacted. State exact tests and results; call out blockers and precise next actions. Never mark a store submission or production integration complete without external confirmation.
+**Copy/paste work order:**
+
+> Owner reset the plan. The already-built APK is Version 0 and is excluded. Deliver four cumulative versions: V1 25%, V2 50%, V3 75%, V4 100% of the approved Android+iOS MVP. Use `docs/VERSION_PLAN.md` / D-029 as the scope source; the code branch's old docs may not contain the latest version plan, so follow the exact contract here if needed.
+>
+> **Do Version 1 only now.** Reconcile `git status`, exact local SHA and tree; preserve current work. Latest reported/pushed V1 candidate is `cb6b2b9`; CI run `49120240565` is green, the code session reports 370 mobile tests and 77 real-bundle smoke checks, and workflow `49120240618` is waiting at the reviewer gate. Independently verify those results in the app worktree. A code review found a reduced-motion race: the preference state starts `false` and the asynchronous system query can resolve after animation starts; fix the initial unknown state and add a behavior test before approving the gated run. Also separate product milestone `V1 / 25%` from package `versionName` (`0.25.0`); choose the next normal app version from the existing `0.1.0` baseline and keep the milestone label in release notes. Then rerun typecheck, mobile/core tests, lint, smoke, and real interaction through one synthetic event: host setup/menu/safety/quote/request preview → vendor acknowledgement/acceptance → clearly simulated ops dispatch → field-team safety/stages/equipment return → supervisor closeout. Confirm status and text correctly say completed only at the true terminal state. No admin persona in the mobile switcher; do not weaken core authz; no real booking, account, payment, dispatch, external message, inventory, fulfillment, or allergen-free claim.
+>
+> Review the actual app render before calling V1 ready. Fix blockers in hierarchy, content, clipping, status-bar/safe-area, floating controls, interaction, large text, contrast, touch targets, accessible labels/focus and reduced motion. Use CaterCube assets and native components; avoid generic card/badge/template patterns. State what cannot be physically tested. Keep demo/simulation disclosures visible.
+>
+> The current gated run targets the pre-fix SHA and should not be approved. After the reduced-motion/version fixes are committed, cancel or leave that stale gate unapproved and use the same single planned V1 artifact authorization for the corrected SHA. Record source SHA, app version/build number, checksum, install notes and exact test results. Do not begin V2 before the V1 APK artifact/report exists. No paid upgrade or retry after an actual artifact build attempt without owner approval.
+>
+> Before any further feature/design decision, follow `AGENTS.md`: read the full skills index, inspect owner materials, ledger every indexed skill, read all applicable playbooks in full and convert them into checks. Relevant V1 gates: product workflow/local-first modular code, brand-specific design, native accessibility/responsiveness, interaction states, actual visual critique, least privilege and allergy safety. Gitleaks applies to the artifact if available (redact output); ZAP/k6 only if there is an authorized isolated network target; do not add Sentry/Grafana without approved need. Update progress, roadmap, decisions and handoff with exact evidence.
+
+> Return a scorecard with Pass / Fail / Not tested for: V1 scope; full journey; tests/typecheck/lint/smoke; rendered UX/accessibility; local-only/demo truth; artifact/source/checksum; physical-device limits; remaining risks and next version gate. Do not end by asking the owner to make routine choices.
+
+**Current verified limitations in this orchestrator checkout:** mobile source is absent; origin is at `14155e78ddef6f3d1cf8ddf5f10ddbd051af6e81`; the reported local `bb77444` and live evidence were not directly inspectable here. Preserve this distinction in reports.
+## Owner evidence rubric
+Report Pass / Fail / Not tested, with links or paths: (1) real user value and complete flow, not mockup-only; (2) working interactions and correct business/state transitions; (3) coherent CaterCube visual hierarchy using product content/assets; (4) mobile layout/accessibility checks above, including actual rendered evidence; (5) regression/type/test evidence with exact commands/results; (6) synthetic/demo truth and safety/privacy boundaries; (7) candid gaps and next step. A polished verbal summary without these artifacts is not a pass.
+## Required closeout
+The implementation session must update `docs/PROGRESS.md`, `docs/ROADMAP.md`, `docs/DECISIONS.md`, and `docs/SESSION_HANDOFF.md` after implementation, with exact changes, tests, visual evidence and untested scope. Update design tokens/architecture/security records if affected. Work only on that session's current branch; do not open/merge a PR or change `main`.

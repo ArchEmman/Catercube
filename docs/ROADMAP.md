@@ -1,6 +1,6 @@
 # CaterCube roadmap
 
-**Overall state:** 0% implementation complete. This is a discovery-to-store plan; only repository context/bootstrap has been prepared. Dates are not estimated because market, provider, platform, and operations decisions are open.
+**Overall state (owner-directed four-version plan):** The first APK is Version 0 and excluded from the four planned versions. `docs/VERSION_PLAN.md` and D-029 define cumulative V1 25% (next private synthetic showcase APK), V2 50% (secure connected catering foundation), V3 75% (operational beta), and V4 100% (approved Android+iOS MVP submission-ready). This roadmap's technical gates map into those version gates; do not treat the percent labels as code/time estimates. Origin's code branch was read-only inspected at `14155e78ddef6f3d1cf8ddf5f10ddbd051af6e81`; the owner reports later unpushed local work through `bb77444`, which needs verification in the code-bearing session. No live production/service, real booking/payment, or public store launch is implied. D-012 remains OPEN and `productionAuthReady=false`.
 
 ## Gate 0 — Owner decisions and validation (CURRENT)
 - [x] Select launch country: India (owner-selected). [ ] Confirm city/coverage, first language(s), legal entity and jurisdiction details. Currency/tax treatment remains to be verified.
@@ -9,14 +9,34 @@
 - [x] Confirm operating model: partner caterers prepare food; CaterCube owns pickup, plates/utensils, serving, return and supervision. [ ] Validate supplier/fleet/staff capacity, maximum guests, coverage and escalation owner.
 - [x] Recommend transparent hybrid quote with separate service/logistics/equipment lines and vendor commission as internal settlement; no rates approved. [ ] Validate exact pricing, tax, deposit, refund/cancellation and settlement policy.
 - [x] Recommend limited private stage photos/checklists only; no call recording, event video or continuous client-visible GPS in pilot. [ ] Confirm consent, access/retention and incident policies for India.
-- [ ] Validate actual integrations/contracts/providers for India (payments, auth/OTP, messaging, maps, masked calls, media).
+- [ ] Verify Supabase email OTP delivery for Preview (D-024); the mobile email-code flow is implemented, but custom mail configuration and real delivery are not verified. MSG91/DLT is superseded and paused. Keep demo-only pilot independent of this gate.
 - [ ] Conduct customer/vendor discovery and document MVP acceptance criteria / success metrics.
 - **Exit:** approved product spec, initial threat model, architecture ADR, design direction/tokens, and testable milestone plan.
+
+## Time-bound milestone — stronger private demo app by the 25th
+- [ ] Freeze a small **private usability/demo** scope; no public store launch or live catering operation.
+- [ ] Use existing synthetic, local demo mode; no real auth, real customer data, live booking/payment, privileged admin, or cross-device sync.
+- [ ] Apply Gitleaks and scoped security checks; use ZAP/k6 only if the released path has an isolated, authorized server target. No new Sentry/Grafana service for this small cohort unless approved and justified.
+- [ ] Share only through a private invite to ~10 testers; provide install, feedback, support/rollback instructions, build SHA/version/checksum and honest limitations.
+- [ ] Revisit scope if testers require iOS, real email accounts, shared bookings, or actual service operations; these introduce separate prerequisites (Apple signing, email delivery + identity directory, durable storage, and legal/operational readiness).
+
+### Current owner direction — expand the demo into a working product showcase
+- [ ] Inspect the post-S29 code and identify what is already functional before adding anything; do not duplicate existing screens.
+- [ ] Complete one host-led local journey: configure a synthetic event, choose from sample menu items, view dietary/allergen notes, and recalculate a clearly non-binding quote.
+- [ ] Add an honest simulated request preview and a coherent local status timeline; no network submission, payment, or claim of real acceptance.
+- [ ] Connect the same synthetic event to existing vendor/field/supervisor actions where safe: acknowledgement, pickup/service checklist, equipment return, and closeout. Keep role boundaries and safety warnings explicit.
+- [ ] Keep shipping focused, testable product improvements through the deadline.
+- **Decision rule:** D-028 is the first feature priority unless code inspection verifies its complete local journey is already working; then select the next highest-value unfinished roadmap item. The code session should make this call from evidence without asking the owner to choose routine implementation details.
+- **Showcase exit:** one compelling end-to-end walkthrough works offline, every visible control is functional or clearly unavailable, and source-level tests/render evidence pass. This enriches the pilot only; it does not complete or reduce the standard Android+iOS MVP.
+
+## Main delivery after the private pilot — complete standard MVP (owner-confirmed)
+The Android demo APK is not the finish line. Following the pilot, continue the existing standard-MVP roadmap for both Android and iOS over the owner's two-plus-month horizon. Use tester feedback to prioritize, then complete the real account/directory and durable persistence foundations, client discovery/booking, vendor/operations/field lifecycle, allergy/safety and audit controls, approved commercial/payment policies, and operational/support readiness. Keep real payments and external messaging sandboxed until provider/legal/owner approval. Do not announce a completed MVP or public store launch until the applicable release gates pass.
 
 ## Gate 1 — Product foundation and design system
 - [ ] Confirm app structure and technical stack with ADR.
 - [ ] Preserve and inspect provided brand mark/icon; draft tokenized visual system and obtain owner sign-off if required.
 - [ ] Build accessible reusable primitives and navigation per role; document loading/empty/error/offline states.
+- [ ] Polish the existing web-admin sandbox identity/role-switch screen against the owner's supplied mobile screenshot: preserve working signout/switch behavior and synthetic-only notice, improve compactness/hierarchy, prevent fixed controls from obscuring content, and review narrow viewport, keyboard/touch, text zoom and reduced-motion behavior.
 - [ ] Establish repository workspace, CI, environments, secure secret handling, local test fixtures, migration/test strategy.
 - **Exit:** project boots, lint/type/test/build checks run, design foundations approved, security baseline in place.
 
