@@ -2,7 +2,7 @@
   "expo": {
     "name": "CaterCube",
     "slug": "catercube",
-    "version": "0.25.0",
+    "version": "0.2.0",
     "orientation": "portrait",
     "icon": "./assets/brand/catercube-icon.png",
     "userInterfaceStyle": "light",

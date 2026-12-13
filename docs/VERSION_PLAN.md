@@ -7,7 +7,7 @@ records it verbatim in structure. The existing pilot APK (EAS build `26b6ecf7-�
 | Version | Share | Content | Status |
 |---|---|---|---|
 | V0 | — | Existing pilot APK (versionCode 1, owner device-tested). Excluded from the new sequence. | Delivered (excluded) |
-| **V1** | **25%** | **The complete local synthetic demo journey, delivered as the next private synthetic-showcase APK** (`pilot-android` profile, versionCode 2): host event/menu/safety/quote/request preview → vendor acknowledgement/acceptance → clearly simulated ops dispatch → field stages/equipment return → supervisor closeout. Core authorization intact; admin out of the mobile persona switcher; every action local, simulated, and non-binding. | **In delivery this round** |
+| **V1** | **25%** | **The complete local synthetic demo journey, delivered as the next private synthetic-showcase APK** (`pilot-android` profile, versionCode 2, package version **0.2.0**, release notes labelled **"V1 — 25%"** in `CHANGELOG.md`): host event/menu/safety/quote/request preview → vendor acknowledgement/acceptance → clearly simulated ops dispatch → field stages/equipment return → supervisor closeout. Core authorization intact; admin out of the mobile persona switcher; every action local, simulated, and non-binding. | **In delivery this round** |
 | V2 | 50% | Cumulative share of the approved Android+iOS MVP. Scope is recorded when V2 starts (after V1 is delivered). | Not started |
 | V3 | 75% | Cumulative share of the approved Android+iOS MVP. | Not started |
 | V4 | 100% | Full approved Android+iOS MVP (product brief §9: 4-role basics, menu browsing + customization + allergy fields, booking/payments/invoices, tracking + field checklists with photo proof, masked calling, ratings). | Not started |

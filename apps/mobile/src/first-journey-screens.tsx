@@ -18,6 +18,11 @@ import {
   PREVIEW_MARKER,
   type EventOverviewModel
 } from './first-journey';
+import {
+  accessibilityReducedMotionSource,
+  createReducedMotionTracker,
+  type MotionPreferenceState
+} from './motion-preference';
 import { tokens } from './tokens';
 
 /**
@@ -49,12 +54,16 @@ export function PreviewChip(): React.JSX.Element {
  * Welcome entrance (S29 polish): the cube rolls in and settles with a spring, then keeps a gentle
  * rocking idle — playful, but built only on RN's own `Animated`, so no new native module touches
  * the one allowed EAS build. Copy and CTA fade up in a short stagger after the logo lands.
- * Animated values start at their FINAL state so static evidence renders show the resting screen;
- * the effect resets and plays the animation on real devices only.
+ * Animated values start at their FINAL state so static evidence renders show the resting screen.
  *
- * The LIVE browser preview bundle defines __CATERCUBE_LIVE_PREVIEW__, which skips the entrance
- * (the headless smoke environment cannot exercise RN's Animated teardown); the APK/Metro build
- * never defines it, so devices always play the full animation.
+ * Motion plays only when BOTH are true: the platform preference is KNOWN and allows motion
+ * (see `motion-preference.ts` — until `AccessibilityInfo.isReduceMotionEnabled` answers, the
+ * screen stays static, so the entrance can never race ahead of the OS/browser setting; a
+ * `prefers-reduced-motion` request or its native equivalent keeps the screen static permanently),
+ * and this is not the LIVE browser preview bundle (which defines __CATERCUBE_LIVE_PREVIEW__ and
+ * skips the entrance because the headless smoke environment cannot exercise RN's Animated
+ * teardown). Devices with motion enabled play the full entrance and idle rocking; devices (or
+ * browsers) with reduced motion requested see the complete resting screen with no motion.
  */
 declare const __CATERCUBE_LIVE_PREVIEW__: boolean | undefined;
 
@@ -65,32 +74,24 @@ export function WelcomeScreen({ onAck }: { onAck: () => void }): React.JSX.Eleme
   const copy = useRef(new Animated.Value(1)).current;
   const cta = useRef(new Animated.Value(1)).current;
 
-  // Reduced motion (V1 acceptance fix): when the OS or browser asks for reduced motion, the
-  // entrance and idle rocking never run — the resting screen is the useful static state. Native
-  // answers via AccessibilityInfo; the web implementation resolves the same API from the
-  // `prefers-reduced-motion` media query (feature-tested, so older web builds simply see `false`).
-  const [reduceMotion, setReduceMotion] = useState<boolean>(false);
+  // Reduced motion, race-free (V1 delivery fix): motion starts only after the OS/browser
+  // preference is KNOWN and allows it. The tracker starts 'unknown' — which blocks all motion —
+  // and resolves to 'full'/'reduced' when AccessibilityInfo answers (native; web resolves the same
+  // API from the prefers-reduced-motion media query). Until then, and on any 'reduced' answer,
+  // the complete resting screen shows with no motion.
+  const [motionState, setMotionState] = useState<MotionPreferenceState>('unknown');
   useEffect(() => {
-    let subscription: { remove: () => void } | null = null;
-    try {
-      AccessibilityInfo.isReduceMotionEnabled()
-        .then((enabled) => {
-          if (enabled) setReduceMotion(true);
-        })
-        .catch(() => {});
-      const added = AccessibilityInfo.addEventListener('reduceMotionChanged', setReduceMotion);
-      subscription = added && typeof added.remove === 'function' ? added : null;
-    } catch {
-      subscription = null;
-    }
+    const tracker = createReducedMotionTracker(accessibilityReducedMotionSource(AccessibilityInfo));
+    const unsubscribe = tracker.subscribe(setMotionState);
     return () => {
-      if (subscription) subscription.remove();
+      unsubscribe();
+      tracker.dispose();
     };
   }, []);
 
   const animate =
     (typeof __CATERCUBE_LIVE_PREVIEW__ === 'undefined' || !__CATERCUBE_LIVE_PREVIEW__) &&
-    !reduceMotion;
+    motionState === 'full';
 
   useEffect(() => {
     if (!animate) return;

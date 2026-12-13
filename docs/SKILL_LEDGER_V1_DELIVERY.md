@@ -49,3 +49,9 @@ below maps them to this round's actual decisions.
 3. Contrast re-verified numerically for every token pair the new UI uses (see PROGRESS evidence).
 4. Narrow layout verified by 320 px rasterization of the densest screen; hierarchy/safe areas/
    floating controls already test-guarded (status-bar inset, no-absolute-overlay, tab padding).
+
+## Correction (owner directive, round 10)
+The round-9 `versionName 0.25.0` choice mixed the milestone percentage into the package version.
+Corrected per the owner: package versions stay conventional — **0.2.0** (next after baseline
+0.1.0) for both `app.json` (versionName the APK reports) and `apps/mobile/package.json` — while the
+milestone lives in the release-notes heading **"V1 — 25%"** (`CHANGELOG.md`). versionCode stays 2.

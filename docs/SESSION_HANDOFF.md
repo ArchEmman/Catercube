@@ -1009,13 +1009,17 @@ Production auth is unchanged.
   token pairs ≥ 4.5:1 (computed)**; 320 px raster inspected. Acceptance fixes this round:
   welcome entrance honors reduced motion (`AccessibilityInfo.isReduceMotionEnabled` +
   `reduceMotionChanged`; web `prefers-reduced-motion`), builder chips and reconciliation steppers
-  raised to the 44 px touch-target floor. `versionName` → **0.25.0** (V1 = 25% framing);
+  raised to the 44 px touch-target floor. `versionName` → **0.2.0** (conventional package version;
+milestone label "V1 — 25%" lives in the release notes, per the round-10 correction);
   `versionCode` stays **2** (banked, unused — the planned V1 build consumes it).
-- **Next action:** push the branch (auto-triggers `eas-pilot-android.yml`), let CI go green, and
-  the owner approves the reviewer-gated `eas-pilot` environment in the browser; the run then
-  submits the EAS `pilot-android` build (stops on charge prompts) and reports build ID +
-  APK SHA-256 in its summary. Report: source SHA, version/build, checksum, install notes, tests,
-  gaps. Do not start V2 until V1 is delivered.
+- **Next action (updated round 10):** the reduced-motion race is fixed and behavioral-tested
+  (`motion-preference.test.ts`: unknown→full / unknown→reduced / changed-while-mounted / cleanup /
+  rejection); package version corrected to **0.2.0** with release notes "V1 — 25%" in
+  `CHANGELOG.md`; the stale gated run `49120240618` (cb6b2b9) was cancelled UNAPPROVED. The
+  corrected V1 commit (see `git log -1`) is pushed; approve the reviewer-gated `eas-pilot`
+  environment on the LATEST "EAS pilot Android build" run only. The run submits the EAS
+  `pilot-android` build (stops on charge prompts) and reports build ID + APK SHA-256 in its
+  summary. Record checksum + install notes before starting V2. Native device checks: untested.
 
 ## Known limitations / honest gaps
 - **All three booking routes and both payment routes accept bearer credentials** (list, actions,

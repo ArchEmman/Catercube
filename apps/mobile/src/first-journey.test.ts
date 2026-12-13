@@ -156,19 +156,33 @@ describe('first journey: disclosure copy', () => {
   });
 });
 
-describe('first journey: welcome reduced-motion guard (V1 acceptance)', () => {
+describe('first journey: welcome reduced-motion guard (V1 delivery)', () => {
   const screensSource = readFileSync(
     fileURLToPath(new URL('./first-journey-screens.tsx', import.meta.url)),
     'utf8'
   );
 
-  it('the welcome entrance honors the OS/browser reduced-motion setting', () => {
-    assert.match(screensSource, /AccessibilityInfo\.isReduceMotionEnabled/, 'must query the OS setting');
-    assert.match(screensSource, /reduceMotionChanged/, 'must track changes while mounted');
+  it('motion is blocked until the platform preference is KNOWN (no assume-allowed race)', () => {
     assert.match(
       screensSource,
-      /!reduceMotion/,
-      'the entrance must not run when reduced motion is requested'
+      /useState<MotionPreferenceState>\('unknown'\)/,
+      'initial state must be unknown, which blocks motion'
+    );
+    assert.match(
+      screensSource,
+      /motionState === 'full'/,
+      'the entrance must run only in the known-allowed state'
+    );
+    assert.match(screensSource, /createReducedMotionTracker\(/, 'must track via the race-free tracker');
+    assert.match(
+      screensSource,
+      /accessibilityReducedMotionSource\(AccessibilityInfo\)/,
+      'must use the real platform source'
+    );
+    assert.doesNotMatch(
+      screensSource,
+      /isReduceMotionEnabled\(\)\s*\.\s*then/,
+      'the component must not hand-roll the old racy promise chain'
     );
     // The resting state stays useful: values start at their final state so no-motion users and
     // static evidence renders see the complete screen.

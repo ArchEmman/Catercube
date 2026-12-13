@@ -1,6 +1,44 @@
 # CaterCube progress log
 
-## Current snapshot — 2026-12-04 (Session 30 round 9 — V1 delivery: version plan recorded, acceptance fixes applied, planned APK authorized by D-029)
+## Current snapshot — 2026-12-04 (Session 30 round 10 — reduced-motion race fixed + behavioral tests; package version corrected to 0.2.0 "V1 — 25%"; gated run moved to the corrected SHA)
+
+- **Owner directive (round 10):** keep the V1 candidate; do NOT approve the gate against
+  `cb6b2b9` yet; fix the reduced-motion race so animation cannot start before the OS/browser
+  preference is known; add behavioral tests (enabled / disabled / changed while mounted); correct
+  the stale "devices always play the full animation" comment; keep package versioning distinct
+  from the milestone (recommended 0.2.0 after baseline 0.1.0) with release notes labelled
+  "V1 — 25%"; rerun everything; move the gated run to the corrected SHA via the single planned V1
+  delivery path; no V2 until the APK exists and checksum + install notes are recorded; native
+  device checks stay marked untested until performed.
+- **Race fix:** new `apps/mobile/src/motion-preference.ts` — a platform-free reduced-motion
+  tracker whose state machine starts at `'unknown'` (motion BLOCKED), moves to `'full'`/`'reduced'`
+  only when the platform answers, treats a rejected query as permanently unknown, unsubscribes on
+  dispose, and never mutates after disposal. Platform adapter wraps React Native's
+  `AccessibilityInfo` (react-native-web implements `isReduceMotionEnabled`/`reduceMotionChanged`
+  from the `prefers-reduced-motion` media query — verified in the installed RNW). `WelcomeScreen`
+  now renders statically until the preference is known and only animates in the `'full'` state.
+  Stale comment corrected: motion plays on devices only when the OS allows it — never "always".
+- **Behavioral tests (9 new, `motion-preference.test.ts`, registered in the test script):** motion
+  blocked while the query is pending; unknown → full on a "motion allowed" answer; unknown →
+  reduced on a reduced answer; full → reduced → full while mounted; late initial answer cannot
+  clobber a newer change; rejected query stays unknown (motion stays off); dispose freezes state,
+  unsubscribes from the platform, and stops notifications; per-listener unsubscribe; adapter
+  subscription removal. Plus the updated source guard (initial `'unknown'`, `motionState ===
+  'full'` gate, no hand-rolled promise chain, final-state Animated values).
+- **Versioning corrected:** `apps/mobile/app.json` versionName **0.2.0** (replacing the round-9
+  0.25.0 — milestone percentages stay out of package versions); `apps/mobile/package.json` →
+  **0.2.0**; **`CHANGELOG.md` created with the "0.2.0 — V1 — 25%" release notes** (journey
+  summary, hard rules, accessibility fixes). `versionCode` stays **2**. Correction noted in
+  `docs/SKILL_LEDGER_V1_DELIVERY.md`; `docs/VERSION_PLAN.md` updated.
+- **Gates (exact):** `npm run typecheck` **0 errors**; full monorepo suite **874/0** (core 92 +
+  admin 403 + mobile **379**); `npm run lint` → not configured in workspaces (no-op); live bundle
+  rebuilt; `node .rendercheck/smoke-live.mjs` → **77/77**. Stale gated run **`49120240618`
+  (cb6b2b9) cancelled unapproved** so the old SHA can never be built by mistake; the fresh push
+  creates the new gated run at the corrected SHA — the single planned V1 delivery path (D-029).
+- **Untested (unchanged):** native device checks (real status bar/safe areas, TalkBack, gestures,
+  install) — no emulator; owner device verification happens after the V1 APK exists. No V2 work.
+
+## Snapshot — 2026-12-04 (Session 30 round 9 — V1 delivery: version plan recorded, acceptance fixes applied, planned APK authorized by D-029)
 
 - **Owner directive:** delivery reset into four cumulative versions (D-029). Existing APK = V0
   (excluded). **V1 = 25% = the next private synthetic-showcase APK** — the complete local demo
