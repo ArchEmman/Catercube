@@ -156,6 +156,27 @@ describe('first journey: disclosure copy', () => {
   });
 });
 
+describe('first journey: welcome reduced-motion guard (V1 acceptance)', () => {
+  const screensSource = readFileSync(
+    fileURLToPath(new URL('./first-journey-screens.tsx', import.meta.url)),
+    'utf8'
+  );
+
+  it('the welcome entrance honors the OS/browser reduced-motion setting', () => {
+    assert.match(screensSource, /AccessibilityInfo\.isReduceMotionEnabled/, 'must query the OS setting');
+    assert.match(screensSource, /reduceMotionChanged/, 'must track changes while mounted');
+    assert.match(
+      screensSource,
+      /!reduceMotion/,
+      'the entrance must not run when reduced motion is requested'
+    );
+    // The resting state stays useful: values start at their final state so no-motion users and
+    // static evidence renders see the complete screen.
+    assert.match(screensSource, /new Animated\.Value\(0\)\)\.current/);
+    assert.match(screensSource, /new Animated\.Value\(1\)\)\.current/);
+  });
+});
+
 describe('first journey: App wiring guards (render-free source checks)', () => {
   const appSource = readFileSync(fileURLToPath(new URL('../App.tsx', import.meta.url)), 'utf8');
   const code = appSource

@@ -604,7 +604,7 @@ const builderStyles = StyleSheet.create({
     borderRadius: tokens.radius.pill,
     borderWidth: 1,
     justifyContent: 'center',
-    minHeight: tokens.touchTargetMin - 10,
+    minHeight: tokens.touchTargetMin,
     paddingHorizontal: tokens.spacing.sm,
     paddingVertical: 4
   },
@@ -709,8 +709,8 @@ const builderStyles = StyleSheet.create({
     borderRadius: tokens.radius.md,
     borderWidth: 1,
     justifyContent: 'center',
-    minHeight: tokens.touchTargetMin - 8,
-    minWidth: 40,
+    minHeight: tokens.touchTargetMin,
+    minWidth: tokens.touchTargetMin,
     paddingHorizontal: 10
   },
   stepButtonDisabled: {

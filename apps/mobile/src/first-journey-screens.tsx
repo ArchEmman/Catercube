@@ -1,5 +1,15 @@
-import React, { useEffect, useRef } from 'react';
-import { Animated, Easing, Platform, StyleSheet, Text, View, Pressable, Image } from 'react-native';
+import React, { useEffect, useRef, useState } from 'react';
+import {
+  AccessibilityInfo,
+  Animated,
+  Easing,
+  Platform,
+  StyleSheet,
+  Text,
+  View,
+  Pressable,
+  Image
+} from 'react-native';
 import {
   FIRST_RUN_ACK,
   FIRST_RUN_BODY,
@@ -55,7 +65,32 @@ export function WelcomeScreen({ onAck }: { onAck: () => void }): React.JSX.Eleme
   const copy = useRef(new Animated.Value(1)).current;
   const cta = useRef(new Animated.Value(1)).current;
 
-  const animate = typeof __CATERCUBE_LIVE_PREVIEW__ === 'undefined' || !__CATERCUBE_LIVE_PREVIEW__;
+  // Reduced motion (V1 acceptance fix): when the OS or browser asks for reduced motion, the
+  // entrance and idle rocking never run — the resting screen is the useful static state. Native
+  // answers via AccessibilityInfo; the web implementation resolves the same API from the
+  // `prefers-reduced-motion` media query (feature-tested, so older web builds simply see `false`).
+  const [reduceMotion, setReduceMotion] = useState<boolean>(false);
+  useEffect(() => {
+    let subscription: { remove: () => void } | null = null;
+    try {
+      AccessibilityInfo.isReduceMotionEnabled()
+        .then((enabled) => {
+          if (enabled) setReduceMotion(true);
+        })
+        .catch(() => {});
+      const added = AccessibilityInfo.addEventListener('reduceMotionChanged', setReduceMotion);
+      subscription = added && typeof added.remove === 'function' ? added : null;
+    } catch {
+      subscription = null;
+    }
+    return () => {
+      if (subscription) subscription.remove();
+    };
+  }, []);
+
+  const animate =
+    (typeof __CATERCUBE_LIVE_PREVIEW__ === 'undefined' || !__CATERCUBE_LIVE_PREVIEW__) &&
+    !reduceMotion;
 
   useEffect(() => {
     if (!animate) return;

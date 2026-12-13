@@ -1,6 +1,44 @@
 # CaterCube progress log
 
-## Current snapshot — 2026-12-04 (Session 30 round 8 — equipment discrepancy reconciliation implemented; owner review BEFORE any push or EAS build)
+## Current snapshot — 2026-12-04 (Session 30 round 9 — V1 delivery: version plan recorded, acceptance fixes applied, planned APK authorized by D-029)
+
+- **Owner directive:** delivery reset into four cumulative versions (D-029). Existing APK = V0
+  (excluded). **V1 = 25% = the next private synthetic-showcase APK** — the complete local demo
+  journey (host event/menu/safety/quote/request → vendor ack/accept → simulated ops dispatch →
+  field stages/equipment return → supervisor closeout). V2 only after V1 is delivered. Created
+  `docs/VERSION_PLAN.md` (directive text; V2–V4 scope recorded when each starts) and **D-029** in
+  `docs/DECISIONS.md`.
+- **Reconciliation (verified, not assumed):** owner reported `bb77444` / 362 mobile / 62 smoke;
+  actual worktree was **`26da312` / 369 / 77** (rounds 6–8 local, preserved; origin was behind at
+  `14155e7`). Nothing reverted; the local head is the V1 candidate.
+- **Skills gate:** `docs/SKILL_LEDGER_V1_DELIVERY.md` written before edits (all 15 sources;
+  playbooks read in full rounds 7–8).
+- **Acceptance inspection findings → fixes:**
+  1. Reduced motion not honored by the welcome entrance/idle — fixed:
+     `AccessibilityInfo.isReduceMotionEnabled()` + `reduceMotionChanged` subscription (native), web
+     resolves `prefers-reduced-motion`; entrance + rocking skipped under reduced motion; resting
+     state unchanged. Guard test added (`first-journey.test.ts`).
+  2. Touch targets below 44 px: builder chips (34 px) and reconciliation steppers (36×40 px) →
+     `tokens.touchTargetMin` (44) both axes for steppers, height for chips.
+  3. Contrast re-verified numerically: **9/9 token pairs ≥ 4.5:1** (textPrimary 16.3–18.4:1,
+     textSecondary 7.9–8.9:1, textOnBrand 17.3:1, danger 8.3:1, safe 9.1:1).
+  4. Narrow layout: 320 px rasterization of the densest screen (`eventbuilder-draft-320.png`) —
+     no overflow/clipping; rasterizer does not paint text-input placeholders (limitation noted;
+     live-bundle smoke proves the input works).
+  5. Hierarchy/safe areas/floating controls already test-guarded (status-bar inset header,
+     no-absolute-overlay, tab padding); accessible labels/hints present on every control.
+- **Gates (exact):** `npm run typecheck` 0 errors; full monorepo suite **865/0** (core 92 + admin
+  403 + mobile **370** — reduced-motion guard added); `npm run lint` → not configured in
+  workspaces (`--if-present` no-op, exit 0); `node .rendercheck/smoke-live.mjs` → **77/77**;
+  live bundle rebuilt. `versionName` → **0.25.0**; `versionCode` **2** (banked for the planned V1
+  build; V0 was versionCode 1).
+- **Build path (authorized by D-029):** push → `eas-pilot-android.yml` runs (gitleaks preflight →
+  reviewer-gated `eas-pilot` environment → EAS `pilot-android`, non-interactive, stops on charge
+  prompts) → build ID + APK SHA-256 in the run summary; APK/URL never in artifacts or logs.
+  Device checks (real status bar, TalkBack, gestures) remain unperformed in this sandbox — owner
+  device screenshots after install remain the verification step.
+
+## Snapshot — 2026-12-04 (Session 30 round 8 — equipment discrepancy reconciliation implemented; owner review BEFORE any push or EAS build)
 
 - **Directive round 8:** a local, clearly simulated discrepancy-reconciliation flow for the same
   synthetic event — compare expected equipment with returned counts, show missing/damaged items,

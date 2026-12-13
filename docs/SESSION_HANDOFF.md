@@ -992,6 +992,31 @@ Production auth is unchanged.
 - **D-013**: response window and any consequence policy are unapproved sandbox values.
 - **Persistence**: `globalThis` in-memory state; not safe for multiple instances or restarts.
 
+## Current state — V1 delivery in progress (D-029, 2026-12-04)
+
+- **Branch/worktree:** `arena/93c462e8-catercube` @ the V1-delivery commit (see `git log -1`);
+  tree clean after commit. Local rounds 6–8 preserved (`5bbf5dc` builder, `bb77444` journey
+  completion, `26da312` reconciliation). The owner-reported state (bb77444 / 362 mobile / 62
+  smoke) was one round behind; actuals at reconciliation: **`26da312`, 369 mobile tests, 77 smoke
+  checks** — verified, not assumed.
+- **Version plan:** `docs/VERSION_PLAN.md` (created from the owner directive; V0 = the existing
+  APK, excluded; V1 = 25% = the next private synthetic-showcase APK; V2–V4 scoped when started).
+  Decision recorded as **D-029** in `docs/DECISIONS.md`. The directive authorizes the single
+  planned V1 EAS build once acceptance passes (retry still asks first).
+- **V1 acceptance (executed):** skills ledger `docs/SKILL_LEDGER_V1_DELIVERY.md`; monorepo suite
+  **865/0** (core 92 + admin 403 + mobile 370); `npm run typecheck` **0 errors**; lint **not
+  configured** in workspaces (`--if-present` no-op); real-bundle smoke **77/77**; contrast **9/9
+  token pairs ≥ 4.5:1 (computed)**; 320 px raster inspected. Acceptance fixes this round:
+  welcome entrance honors reduced motion (`AccessibilityInfo.isReduceMotionEnabled` +
+  `reduceMotionChanged`; web `prefers-reduced-motion`), builder chips and reconciliation steppers
+  raised to the 44 px touch-target floor. `versionName` → **0.25.0** (V1 = 25% framing);
+  `versionCode` stays **2** (banked, unused — the planned V1 build consumes it).
+- **Next action:** push the branch (auto-triggers `eas-pilot-android.yml`), let CI go green, and
+  the owner approves the reviewer-gated `eas-pilot` environment in the browser; the run then
+  submits the EAS `pilot-android` build (stops on charge prompts) and reports build ID +
+  APK SHA-256 in its summary. Report: source SHA, version/build, checksum, install notes, tests,
+  gaps. Do not start V2 until V1 is delivered.
+
 ## Known limitations / honest gaps
 - **All three booking routes and both payment routes accept bearer credentials** (list, actions,
   create/preview, payments GET + POST — the POST strictly sandbox-simulation), and the phone has

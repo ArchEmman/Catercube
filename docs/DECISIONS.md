@@ -1037,3 +1037,21 @@ redacted from customer views (`authz.ts`) — it is not a payout instruction.
   verification is **pending** (no device here; never claimed). App version `0.1.0`, `versionCode: 1`
   (auto-incrementing), package `com.catercube.pilot`; the owner records the artifact SHA-256 and
   source commit after the build (placeholders deliberately blank in `PILOT_RELEASE_PLAN.md` §5).
+
+### D-029 — Delivery reset: four cumulative versions (V1–V4); existing APK is V0 and excluded (2026-12-04, owner directive)
+- **Decision:** delivery is reset into four cumulative versions. The existing pilot APK
+  (build `26b6ecf7…`, versionCode 1) is **Version 0 and excluded**. **V1 = 25%** and is the next
+  **private synthetic-showcase APK**; V2 = 50%; V3 = 75%; V4 = 100% of the approved Android+iOS
+  MVP. `docs/VERSION_PLAN.md` records the plan; V2–V4 scope is written down when each version
+  starts (the directive does not enumerate them).
+- **V1 scope (from the directive):** the same synthetic event run through host event/menu/safety/
+  quote/request preview → vendor acknowledgement/acceptance → clearly simulated ops dispatch →
+  field stages/equipment return → supervisor closeout; core authorization intact; admin out of the
+  mobile persona switcher; all actions local, simulated, and non-binding. No real accounts, network
+  bookings, payments, external messages, fulfillment claims, or safety guarantees.
+- **Build authorization:** once V1 acceptance passes, the distinct private APK is prepared through
+  the existing authorized path (push-triggered `eas-pilot-android.yml`, gitleaks preflight,
+  reviewer-gated `eas-pilot` environment, `pilot-android` profile, versionCode 2, APK/URL never in
+  artifacts or logs, stop on charge prompts). This directive constitutes the owner's approval for
+  the single planned V1 build; the retry rule (ask first) is unchanged.
+- **Sequencing:** do not start V2 until V1 is delivered.
