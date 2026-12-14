@@ -1012,10 +1012,13 @@ Production auth is unchanged.
   raised to the 44 px touch-target floor. `versionName` → **0.2.0** (conventional package version;
 milestone label "V1 — 25%" lives in the release notes, per the round-10 correction);
   `versionCode` stays **2** (banked, unused — the planned V1 build consumes it).
-- **V2 STARTED (round 12, planning + first slice only):** worktree reconciled clean at `123b057`
-  (= the V1 record; preserved, no branch switch). **V2 gate defined before implementation** in
-  `docs/VERSION_PLAN.md` — cumulative 50% against the six verbatim MVP lines (brief §9), capability
-  ledger (V1 ≈ 46/100), V2-A…E acceptance criteria written first; no scope outside the six lines.
+- **V2 STARTED (round 12, planning + first slice only; records corrected round 13):** worktree
+  reconciled clean at `123b057` (= the V1 record; preserved, no branch switch). **V2 gate defined
+  before implementation** in `docs/VERSION_PLAN.md` — cumulative 50% FRAMING against the six
+  verbatim MVP lines (brief §9), deliverable→line mapping + V2-A…E acceptance criteria written
+  first; no scope outside the six lines. **Round-13 correction:** invented numeric weights removed
+  (the 25%/50% figures are owner milestone labels, D-029) and the future-dated V1/V2 record stamps
+  normalized to the session date 2026-12-04 (run/build IDs + SHAs are the time anchors).
   **V2-A implemented:** menu-customization selection through the REAL core seam (builder option
   chips → `menuSelections[].customizations` → `booking.selectedCustomizations` → caterer
   `OrderedMenuCard`); engine-only validation proven by test. Gates: typecheck 0; monorepo 905/0

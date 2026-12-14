@@ -652,18 +652,47 @@ describe('menu customization selection (V2-A)', () => {
   });
 
   it('dishes without declared options submit cleanly with no customization entry', () => {
+    // Every fixture dish declares options, so this path is exercised with a clearly synthetic
+    // vendor VARIANT: the first fixture catalog cloned with one optionless dish appended. The
+    // engine's own validation applies unchanged (verified vendor, on-menu dish, terms version).
     const { vendor } = passingDraft();
-    const plain = vendor.menuItems.find((i) => i.customizationOptions.length === 0);
-    if (!plain) return; // every fixture dish declares options; nothing to pin in that case
-    const bare = { ...createEmptyDraft(), vendorId: vendor.id, selectedItemIds: [plain.id] };
-    const result = submitEventRequest(validDraftOf(bare), principal, baseBookings, DEMO_VENDORS, nowIso);
+    const plainDish = {
+      id: 'item_plain_rice_test',
+      name: 'Plain Steamed Rice (Synthetic Test Dish)',
+      category: 'Bread & Rice' as const,
+      dietaryType: 'veg' as const,
+      perGuestPaise: 8000,
+      declaredAllergens: [],
+      customizationOptions: []
+    };
+    const variantVendor = {
+      ...vendor,
+      id: `${vendor.id}_variant`,
+      menuItems: [...vendor.menuItems, plainDish]
+    };
+    const vendors = [...DEMO_VENDORS, variantVendor];
+    const bare = {
+      ...createEmptyDraft(),
+      vendorId: variantVendor.id,
+      selectedItemIds: [plainDish.id],
+      selectedCustomizations: {}
+    };
+    const result = submitEventRequest(validDraftOf(bare), principal, baseBookings, vendors, nowIso);
     assert.equal(result.ok, true);
     const booking = result.ok ? result.booking! : undefined;
     assert.ok(booking);
-    assert.deepEqual(booking.selectedCustomizations?.[plain.id] ?? [], []);
+    assert.equal(booking.selectedMenuItemIds[0], plainDish.id);
+    assert.equal(booking.selectedCustomizations, undefined, 'no options chosen → no entry recorded');
   });
 });
 
+/**
+ * Test helper: normalizes a partially-filled draft into a submit-ready one — fills the venue when
+ * absent and sets `acceptedTerms: true`. The UI-level readiness gate (`builderReady`) is
+ * deliberately bypassed here: these tests exercise the ENGINE's rules, and the engine-rejection
+ * paths (guest count, date floor, off-menu dishes/customizations, safety acknowledgements) are
+ * asserted explicitly on the result instead.
+ */
 function validDraftOf(draft: {
   vendorId: string | null;
   selectedItemIds: readonly string[];

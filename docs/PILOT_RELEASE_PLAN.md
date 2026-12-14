@@ -136,9 +136,10 @@ created for this pilot and no user identifiers exist in any metrics.
 | APK SHA-256 | `a28de650af563782deee79291fedd6b0babed4120e5b270079db4d897a57840e` |
 | Retrieval | Expo dashboard (browser, signed in): project `@archemman-first/catercube` → Builds → the build ID above. The download URL is deliberately NOT printed here (public repository). |
 
-**V1 APK record (D-029 delivery — recorded 2026-12-13 from the run-`49121895044` summary; both
+**V1 APK record (D-029 delivery — recorded from the run-`49121895044` summary; both
 jobs `success`; the reviewer-gated `eas-pilot` environment was approved by the owner in the
-browser):**
+browser. Record date normalized to the session date, 2026-12-04 — see the note in
+`docs/VERSION_PLAN.md`; the run/build IDs and SHAs below are the verifiable time anchors):**
 
 | Field | Value |
 | --- | --- |

@@ -1,16 +1,49 @@
 # CaterCube progress log
 
-## Current snapshot — 2026-12-13 (Session 30 round 12 — **V2 started: gate defined (cumulative 50%), first slice V2-A menu-customization implemented + evidenced; NO V2 build requested**)
+## Current snapshot — session date 2026-12-04 (Session 30 round 13 — records reconciled: future-dated V1/V2 stamps normalized, invented scope weights removed, optionless-dish test + helper docs fixed; V2-B PAUSED; no build)
+
+- **Directive round 13:** pause V2-B; resolve the future-dated V1/V2 evidence record; correct the
+  25%/50% scope mapping **without inventing weights**; fix the optionless-dish test and the helper
+  documentation; keep the V2 EAS build unrequested; report the corrected SHA + evidence before
+  proceeding. Worktree was clean at `c6743bf` (= the V2-A record); all work preserved.
+- **Record dates normalized:** the V1/V2 evidence records carried infrastructure-derived stamps
+  (2026-12-12/13 from GitHub/sandbox clocks) that read as future-dated against the session date.
+  All of this session's V1/V2 records are now stamped **2026-12-04** (earlier sessions' stamps
+  untouched), with the normalization noted in `docs/VERSION_PLAN.md`; **run IDs, build IDs, and
+  source SHAs remain the verifiable time anchors** (e.g., gated run `49121895044`, EAS build
+  `c240dde7-751e-44e5-8db7-7a1450db2578`, source `d13be84`).
+- **Scope mapping corrected without invented weights:** the 100-point capability ledger
+  ("V1 ≈ 46/100", "+N per deliverable") was this plan's own construction and is removed from
+  `docs/VERSION_PLAN.md`, this log, `docs/SESSION_HANDOFF.md`, and the V2-A ledger. The **25%/50%
+  figures are the owner's milestone labels (D-029)**; the V2 gate is now the qualitative
+  deliverable→MVP-line mapping plus the V2-A…E acceptance criteria, completed by **owner
+  confirmation** that the cumulative 50% framing is satisfied. Also fixed: the V2 table said
+  "Four deliverables" while five (V2-A…E) are defined.
+- **Test/helper fixes (`apps/mobile/src/event-builder.test.ts`):** the optionless-dish test no
+  longer silently no-ops — every fixture dish declares options, so the test now submits through
+  the real engine with a **clearly synthetic vendor variant** (the first fixture catalog cloned
+  with one optionless dish added) and pins that the record carries no customization entry for it;
+  the `validDraftOf` helper now documents exactly what it does (venue fallback + deliberate terms
+  acceptance to exercise the ENGINE's rules, bypassing the UI-level readiness gate).
+- **Gates re-run after the changes:** `npm run typecheck` **0 errors**; full monorepo suite
+  **905/0** (core 92 + admin 403 + mobile **387** — same count, one test rewritten); smoke
+  **81/81** stands unchanged (no app code changed this round — test + docs only).
+- **Build state:** **no V2 EAS build requested**; the docs push's auto-triggered gated run is
+  cancelled unapproved. **V2-B stays paused** until the owner reviews the corrected records and
+  gate. V1 device checks: untested until performed. D-012 OPEN; `productionAuthReady=false`.
+
+## Snapshot — session date 2026-12-04 (Session 30 round 12 — **V2 started: gate defined (cumulative 50% framing), first slice V2-A menu-customization implemented + evidenced; NO V2 build requested**)
 
 - **Directive round 12:** start V2 planning + first vertical slice only. Reconciled first: tree
   clean at **`123b057`** = origin = the exact V1 record; no branch switch; all work preserved.
 - **V2 gate defined BEFORE implementation** (in `docs/VERSION_PLAN.md`): denominator = the six
-  verbatim MVP lines (product brief §9, re-extracted from the owner PDF); capability ledger with
-  weights summing to 100 (V1 ≈ 46 ≈ 25%); V2 targets → cumulative ≈50% via menu customization
-  (+6), booking decision paths (+3), sandbox payment view (+5), stage evidence checklists (+5),
-  ratings start (+8). Explicit acceptance criteria for V2-A…E written into the plan. Brief's
-  product-v2/v3 categories excluded; payments sandbox-simulation only (D-019); masked calling off
-  (D-008); no invoice (D-006). Skills ledger: `docs/SKILL_LEDGER_V2A_MENU_CUSTOMIZATION.md`.
+  verbatim MVP lines (product brief §9, re-extracted from the owner PDF); deliverable→line mapping
+  (V2-A…E) with explicit acceptance criteria written into the plan. **Corrected in round 13:** an
+  earlier draft attached invented numeric weights (a 100-point ledger, "V1 ≈ 46/100", "+N"
+  arithmetic) — removed; the 25%/50% figures are the owner's milestone labels (D-029), not derived
+  numbers. Brief's product-v2/v3 categories excluded; payments sandbox-simulation only (D-019);
+  masked calling off (D-008); no invoice (D-006). Skills ledger:
+  `docs/SKILL_LEDGER_V2A_MENU_CUSTOMIZATION.md` (its scope note corrected likewise).
 - **V2-A implemented (menu customization selection):** `event-builder.ts` — draft carries
   `selectedCustomizations` (itemId → chosen declared options; empty entries never stored);
   `toggleMenuItem` (deselect drops the dish's choices), `toggleCustomization` (guarded: no choice
@@ -38,7 +71,7 @@
   run; **cancel it unapproved** (as with the V1 docs push). V1 device checks stay **untested until
   performed**; D-012 OPEN; `productionAuthReady=false`.
 
-## Snapshot — 2026-12-13 (Session 30 round 11 — **V1 DELIVERED**: build `c240dde7…` FINISHED, checksum + install notes recorded; V2 not started)
+## Snapshot — session date 2026-12-04 (Session 30 round 11 — **V1 DELIVERED**: build `c240dde7…` FINISHED, checksum + install notes recorded; V2 not started)
 
 - **Owner approved the reviewer-gated `eas-pilot` environment** on run **`49121895044`** (source
   `d13be84`); both jobs `success`. EAS build **`c240dde7-751e-44e5-8db7-7a1450db2578` FINISHED**:

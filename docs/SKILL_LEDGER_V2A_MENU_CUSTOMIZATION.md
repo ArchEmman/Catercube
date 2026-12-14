@@ -25,9 +25,12 @@ this session (rounds 7, 8; re-affirmed rounds 9–10); this ledger maps them to 
 | 14 | BuildWithOmar (PDF) | Yes | Brain sync (VERSION_PLAN, PROGRESS, SESSION_HANDOFF, ledger); visual verification. |
 | 15 | AmanBirdi (PDF) | Yes | One journey consolidated; no scope creep — V2-B…E deferred to their own slices; no build requested. |
 
-## Scope decision (recorded, not invented)
-The V2 gate is a **capability ledger against the six verbatim MVP lines** (§9 of the owner brief),
-weights summing to 100: V1 ≈ 46 ≈ 25%; V2 targets menu customization (+6), booking decision paths
-(+3), sandbox payment view (+5), stage evidence checklists (+5), ratings start (+8) → cumulative
-≈50%. Nothing outside the six lines; brief's product-v2/v3 categories excluded; payments stay
-sandbox-simulation; masked calling stays off (D-008); no invoice (D-006). V2-A is the first slice.
+## Scope decision (corrected — no invented weights)
+The V2 gate maps deliverables to the **six verbatim MVP lines** (§9 of the owner brief):
+menu customization (V2-A), booking decision paths (V2-B), sandbox payment view (V2-D), stage
+evidence checklists (V2-C), and the start of ratings (V2-E); masked calling stays off (D-008) and
+no invoice is issued (D-006). Nothing outside the six lines; brief's product-v2/v3 categories
+excluded; payments stay sandbox-simulation. **An earlier draft of this note attached invented
+numeric weights ("V1 ≈ 46 ≈ 25%", "+N per deliverable") — removed per the owner's correction:**
+the 25%/50% figures are the **owner's milestone labels (D-029)**, not derived numbers, and the V2
+gate completes with owner confirmation of that framing. V2-A is the first slice.

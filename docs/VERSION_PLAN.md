@@ -7,8 +7,8 @@ records it verbatim in structure. The existing pilot APK (EAS build `26b6ecf7-�
 | Version | Share | Content | Status |
 |---|---|---|---|
 | V0 | — | Existing pilot APK (versionCode 1, owner device-tested). Excluded from the new sequence. | Delivered (excluded) |
-| **V1** | **25%** | **The complete local synthetic demo journey, delivered as the next private synthetic-showcase APK** (`pilot-android` profile, versionCode 2, package version **0.2.0**, release notes labelled **"V1 — 25%"** in `CHANGELOG.md`): host event/menu/safety/quote/request preview → vendor acknowledgement/acceptance → clearly simulated ops dispatch → field stages/equipment return → supervisor closeout. Core authorization intact; admin out of the mobile persona switcher; every action local, simulated, and non-binding. | **Delivered 2026-12-13 — EAS build `c240dde7-751e-44e5-8db7-7a1450db2578` FINISHED (versionName 0.2.0, versionCode 2, source `d13be84`, APK sha256 `41b6e267…850a9`); owner device verification pending** |
-| V2 | 50% | **Gate defined 2026-12-13 (below).** Cumulative 50% of the approved MVP denominator (product brief §9, verbatim six lines). Four deliverables, all MVP-scoped; brief's product-v2/v3 categories excluded. First slice (V2-A) implemented; no V2 EAS build yet. | **Scope recorded; V2-A implemented; build NOT requested** |
+| **V1** | **25%** | **The complete local synthetic demo journey, delivered as the next private synthetic-showcase APK** (`pilot-android` profile, versionCode 2, package version **0.2.0**, release notes labelled **"V1 — 25%"** in `CHANGELOG.md`): host event/menu/safety/quote/request preview → vendor acknowledgement/acceptance → clearly simulated ops dispatch → field stages/equipment return → supervisor closeout. Core authorization intact; admin out of the mobile persona switcher; every action local, simulated, and non-binding. | **Delivered — EAS build `c240dde7-751e-44e5-8db7-7a1450db2578` FINISHED (versionName 0.2.0, versionCode 2, source `d13be84`, APK sha256 `41b6e267…850a9`); owner device verification pending. Dates in these records are normalized to the session date (see the note below); the run/build IDs are the verifiable time anchors.** |
+| V2 | 50% | **Gate defined this session, before implementation (below).** Cumulative 50% framing of the approved MVP denominator (product brief §9, verbatim six lines). Five deliverables (V2-A…E), all MVP-scoped; brief's product-v2/v3 categories excluded. First slice (V2-A) implemented; no V2 EAS build requested. | **Scope recorded (corrected mapping); V2-A implemented; build NOT requested** |
 | V3 | 75% | Cumulative share of the approved Android+iOS MVP. | Not started |
 | V4 | 100% | Full approved Android+iOS MVP (product brief §9: 4-role basics, menu browsing + customization + allergy fields, booking/payments/invoices, tracking + field checklists with photo proof, masked calling, ratings). | Not started |
 
@@ -24,9 +24,18 @@ records it verbatim in structure. The existing pilot APK (EAS build `26b6ecf7-�
 - The Android+iOS MVP roadmap is unchanged — versions are a delivery/cadence overlay, not a scope
   change.
 
-## V2 gate — cumulative 50% (defined 2026-12-13, before implementation)
+## V2 gate — cumulative 50% framing (defined this session, corrected before further implementation)
 
-**Denominator (unchanged, from the approved MVP roadmap — product brief §9, verbatim):**
+> **Correction (owner directive):** an earlier draft of this section assigned invented numeric
+> weights (a 100-point capability ledger, "V1 ≈ 46/100", per-deliverable "+N" arithmetic). Those
+> weights were this plan's own construction, not an owner-approved metric, and are **removed**.
+> The **25% / 50% figures are the owner's milestone labels from D-029** — this plan does not
+> derive or re-compute them. The V2 gate is the deliverable-to-MVP-line mapping below plus the
+> acceptance criteria: V2 is done when **V2-A…E are all implemented, tested, and evidenced**, the
+> brief's product-v2/v3 categories remain excluded, and the **owner confirms** the cumulative 50%
+> framing is satisfied.
+
+**Denominator (unchanged, from the approved MVP roadmap — product brief §9, verbatim six lines):**
 1. Client, vendor, field team, and admin basics
 2. Menu browsing, customization, allergy fields
 3. Booking, payments, and invoices
@@ -34,23 +43,23 @@ records it verbatim in structure. The existing pilot APK (EAS build `26b6ecf7-�
 5. Masked calling and in-app support
 6. Ratings and reviews
 
-**Capability ledger (weights sum to 100; state at V1 delivery, verified against the code):**
+**Deliverable → MVP-line mapping (qualitative; V1 state verified against the code):**
 
-| MVP line | Weight | V1 state (verified) | V2 target |
-| --- | --- | --- | --- |
-| Role basics + lifecycle | 20 | 15 — full 4-role demo journey; admin stays web-console (out of APK by decision); vendor decline + client cancel paths not exposed in UI | 18 — booking decision paths (decline/cancel) exposed for authorized roles |
-| Menu browsing, customization, allergy fields | 20 | 12 — browsing + allergy fields done; **customization not selectable** (builder sends menuItemId only; the core seam already validates customizations) | 18 — per-dish customization selection through the real core seam; caterer sees the customized order |
-| Booking, payments, invoices | 20 | 8 — booking request done (simulated); payments QUOTE_ONLY_SANDBOX; no invoice | 13 — clearly-simulated sandbox payment status/deposit-balance view; **no** checkout (D-006/D-020/D-021 gates make a demo checkout misleading) |
-| Order tracking + field checklists w/ photo proof | 15 | 8 — client timeline + stage checkpoints + equipment reconciliation; no photo proof | 13 — structured per-stage checklist evidence; photo capture shown honestly unavailable in demo (D-008) |
-| Masked calling + in-app support | 10 | 3 — support tab exists; masked calling stays OFF (D-008; demo must not imply it) | 3 — unchanged this version |
-| Ratings and reviews | 15 | 0 — not started | 8 — post-closeout host rating + review of the caterer (synthetic, local), visible to the caterer |
+| MVP line (verbatim) | V1 delivered (verified) | V2 deliverable |
+| --- | --- | --- |
+| Client, vendor, field team, and admin basics | Full 4-role demo journey (admin remains the web console by recorded decision); vendor decline / host cancel paths not exposed in the UI | **V2-B** booking decision paths (decline/cancel) for authorized roles |
+| Menu browsing, customization, allergy fields | Browsing + allergy fields done; customization was not selectable (the core seam already existed) | **V2-A** per-dish customization through the real core seam; caterer sees the customized order — **implemented** |
+| Booking, payments, and invoices | Simulated request done; payment status `QUOTE_ONLY_SANDBOX`; no invoice | **V2-D** honest sandbox payment view (deposit/balance/status; no checkout, no invoice — D-006/D-019/D-021 gates make a demo checkout misleading) |
+| Order tracking and field team checklists with photo proof | Client timeline + stage checkpoints + equipment reconciliation; no photo proof | **V2-C** structured per-stage checklist evidence; photo capture rendered clearly unavailable in the demo (D-008) |
+| Masked calling and in-app support | Support tab exists; masked calling stays off (D-008; the demo must not imply it) | Unchanged in V2 |
+| Ratings and reviews | Not started | **V2-E** post-closeout host rating + review of the caterer (synthetic, local), visible to the caterer; no public-review surface |
 
-V1 ≈ 46/100 ≈ **25%** (consistent with the owner's framing). V2 adds the four targets above
-(+27) and trims the gate to the delivered state; the **V2 acceptance gate = cumulative ≈50% with
-every V2 deliverable implemented, tested, and evidenced**. Nothing outside the six lines is added;
-the brief's product-v2/v3 categories remain excluded; payments stay sandbox-simulation only
-(D-019), masked calling stays off (D-008), and no invoice is issued (D-006: no approved commercial
-terms — an invoice would imply real charges).
+**Record-date normalization:** the session's records were written with two different stamps (an
+early conversation date of 2026-12-04 and later infrastructure dates from GitHub/sandbox clocks
+showing 2026-12-12/13, which made the V1/V2 evidence look future-dated). All V1/V2 records in this
+plan, `PROGRESS.md`, `SESSION_HANDOFF.md`, `PILOT_RELEASE_PLAN.md` and the ledgers are normalized
+to the session date **2026-12-04**; earlier sessions' own stamps are left untouched. The GitHub
+run IDs, EAS build IDs, and source SHAs recorded alongside are the verifiable time anchors.
 
 ### V2 acceptance criteria (explicit, written before implementation)
 
