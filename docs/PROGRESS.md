@@ -1,17 +1,50 @@
 # CaterCube progress log
 
-## Current snapshot — session date 2026-12-04 (Session 30 round 13 — records reconciled: future-dated V1/V2 stamps normalized, invented scope weights removed, optionless-dish test + helper docs fixed; V2-B PAUSED; no build)
+## Current snapshot — session date 2026-12-04 (Session 30 round 14 — toggleCustomization comment matches implementation; record/review dates distinguished from GitHub run timestamps with the chronology conflict UNRESOLVED; V2-B paused awaiting owner 50%-gate confirmation; no build)
+
+- **Directive round 14:** keep V2-B paused; correct the `toggleCustomization` comment so it matches
+  the implementation and preserves the core as the authoritative validator; distinguish the
+  record/review date from the actual GitHub run dates in the release records, leaving the
+  chronology conflict unresolved until timestamps are reconciled; keep the V2 build unrequested and
+  V1 device checks marked untested; rerun tests/CI and report the SHA, then wait for owner
+  confirmation of the qualitative 50% gate before V2-B. Worktree was clean at `9299e5d`.
+- **Comment fix (`apps/mobile/src/event-builder.ts`):** the old comment claimed the guard also
+  covered "not carrying this option in its declared `customizationOptions`" — the implementation
+  guards ONLY dish selection. The comment now states exactly that, and why: the model deliberately
+  does not duplicate the validation because **the core engine is the authoritative validator**
+  (`createBookingRequest` rejects off-menu options with `fieldErrors.customizations.{itemId}`,
+  pinned by the engine-rejection test); the UI offers only declared options. Behavior unchanged —
+  comment-only.
+- **Record dates vs. run dates:** the round-13 "normalization" wording was misleading — it implied
+  the prose dates were settled. Corrected in `docs/VERSION_PLAN.md` (full note),
+  `docs/PILOT_RELEASE_PLAN.md` (V1 record), and below: the **record/review date** (session clock,
+  2026-12-04) is bookkeeping only; the **GitHub/EAS platform timestamps** read differently
+  (run `49121895044` gated job started `2026-12-13T14:44:54Z` per the API). The conflict is
+  **UNRESOLVED**; prose dates are not proof of when anything ran — the run ID, build ID, source
+  SHA, and APK digest are the verifiable facts. Reconciliation is owner-side and must precede any
+  chronology claim.
+- **Gates re-run:** `npm run typecheck` **0 errors**; full monorepo **905/0** (core 92 + admin 403
+  + mobile 387); smoke **81/81** (bundle unchanged — comment-only code diff, bundle not rebuilt).
+- **State:** **no V2 EAS build requested** (docs push auto-runs cancelled unapproved); **V2-B
+  paused** — awaiting the owner's confirmation of the qualitative 50% gate before it starts; V1
+  device checks (install-over-V0, real-device journey) remain **untested until performed**; D-012
+  OPEN; `productionAuthReady=false`.
+
+## Snapshot — session date 2026-12-04 (Session 30 round 13 — records reconciled: future-dated V1/V2 stamps normalized, invented scope weights removed, optionless-dish test + helper docs fixed; V2-B PAUSED; no build)
 
 - **Directive round 13:** pause V2-B; resolve the future-dated V1/V2 evidence record; correct the
   25%/50% scope mapping **without inventing weights**; fix the optionless-dish test and the helper
   documentation; keep the V2 EAS build unrequested; report the corrected SHA + evidence before
   proceeding. Worktree was clean at `c6743bf` (= the V2-A record); all work preserved.
-- **Record dates normalized:** the V1/V2 evidence records carried infrastructure-derived stamps
-  (2026-12-12/13 from GitHub/sandbox clocks) that read as future-dated against the session date.
-  All of this session's V1/V2 records are now stamped **2026-12-04** (earlier sessions' stamps
-  untouched), with the normalization noted in `docs/VERSION_PLAN.md`; **run IDs, build IDs, and
-  source SHAs remain the verifiable time anchors** (e.g., gated run `49121895044`, EAS build
-  `c240dde7-751e-44e5-8db7-7a1450db2578`, source `d13be84`).
+- **Record dates vs. run dates (corrected in round 14):** the session's V1/V2 records are stamped
+  with the **record/review date** (the session's own clock, 2026-12-04); the **GitHub/EAS platform
+  timestamps** for the referenced runs read differently (e.g., run `49121895044`'s gated job
+  started `2026-12-13T14:44:54Z` per the API; other stamps read 2026-12-12/13). That chronology
+  conflict is **left unresolved** — prose dates are NOT presented as proof of when anything ran.
+  The verifiable facts are the **run ID, EAS build ID, source SHA, and APK SHA-256** (run
+  `49121895044`, build `c240dde7-751e-44e5-8db7-7a1450db2578`, source `d13be84`, digest
+  `41b6e267…850a9`), each checkable independent of any prose date; timestamp reconciliation is an
+  owner-side task (see the full note in `docs/VERSION_PLAN.md`).
 - **Scope mapping corrected without invented weights:** the 100-point capability ledger
   ("V1 ≈ 46/100", "+N per deliverable") was this plan's own construction and is removed from
   `docs/VERSION_PLAN.md`, this log, `docs/SESSION_HANDOFF.md`, and the V2-A ledger. The **25%/50%

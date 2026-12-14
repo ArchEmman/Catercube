@@ -106,9 +106,15 @@ export function toggleMenuItem(draft: EventBuilderDraft, itemId: string): EventB
 }
 
 /**
- * Toggle one customization option on one selected dish. Guarded: a dish that is not selected (or
- * not carrying this option in its declared `customizationOptions`) is returned unchanged — the
- * UI only offers declared options, and the core engine remains the sole validator on submit.
+ * Toggle one customization option on one selected dish.
+ *
+ * The ONLY guard here is selection: a dish that is not selected is returned unchanged (and an
+ * unselected dish can never carry choices — deselecting drops them). This function deliberately
+ * does NOT check the option against the dish's declared `customizationOptions`: the core engine
+ * is the authoritative validator — `createBookingRequest` rejects off-menu options at submit with
+ * `fieldErrors.customizations.{itemId}` (pinned by the engine-rejection test), and duplicating
+ * that validation here would risk the two disagreeing. The UI layer offers only declared options
+ * (see PlanEventCard), so in practice every choice comes from the dish's declared list.
  * Empty entries are never stored.
  */
 export function toggleCustomization(

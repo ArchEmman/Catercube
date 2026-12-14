@@ -54,12 +54,24 @@ records it verbatim in structure. The existing pilot APK (EAS build `26b6ecf7-�
 | Masked calling and in-app support | Support tab exists; masked calling stays off (D-008; the demo must not imply it) | Unchanged in V2 |
 | Ratings and reviews | Not started | **V2-E** post-closeout host rating + review of the caterer (synthetic, local), visible to the caterer; no public-review surface |
 
-**Record-date normalization:** the session's records were written with two different stamps (an
-early conversation date of 2026-12-04 and later infrastructure dates from GitHub/sandbox clocks
-showing 2026-12-12/13, which made the V1/V2 evidence look future-dated). All V1/V2 records in this
-plan, `PROGRESS.md`, `SESSION_HANDOFF.md`, `PILOT_RELEASE_PLAN.md` and the ledgers are normalized
-to the session date **2026-12-04**; earlier sessions' own stamps are left untouched. The GitHub
-run IDs, EAS build IDs, and source SHAs recorded alongside are the verifiable time anchors.
+**Record dates vs. run dates — the chronology conflict is UNRESOLVED and prose dates are NOT
+evidence of when anything ran.** Two different clocks appear in this delivery's records:
+
+- **Record/review date:** the session's own clock, **2026-12-04** — the date under which this plan
+  and this session's records (PROGRESS.md, SESSION_HANDOFF.md, PILOT_RELEASE_PLAN.md, the ledgers)
+  are written and reviewed. This is a bookkeeping stamp, nothing more.
+- **GitHub/EAS platform timestamps:** the timestamps the platforms themselves attach — e.g., the
+  V1 pipeline run `49121895044`'s gated job started `2026-12-13T14:44:54Z` per the GitHub API, and
+  other runs/stamps in the same period read 2026-12-12/13.
+
+These clocks conflict. The conflict is **deliberately left unresolved here**: no prose date in
+these records is presented as, or may be cited as, proof of when a build ran or a record was
+written. The verifiable facts about the V1 build are its **pipeline run ID (`49121895044`), EAS
+build ID (`c240dde7-751e-44e5-8db7-7a1450db2578`), source SHA (`d13be84`), and APK SHA-256
+(`41b6e267…850a9`)** — each checkable against the GitHub run summary and the Expo dashboard
+independently of any prose date. Reconciling which clock is authoritative (and producing a
+reconciled timeline) is a separate, owner-side task that must complete before any chronology
+claim is made in these records. Earlier sessions' record stamps are left untouched.
 
 ### V2 acceptance criteria (explicit, written before implementation)
 

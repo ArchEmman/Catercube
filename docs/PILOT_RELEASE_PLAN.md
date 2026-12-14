@@ -138,8 +138,11 @@ created for this pilot and no user identifiers exist in any metrics.
 
 **V1 APK record (D-029 delivery — recorded from the run-`49121895044` summary; both
 jobs `success`; the reviewer-gated `eas-pilot` environment was approved by the owner in the
-browser. Record date normalized to the session date, 2026-12-04 — see the note in
-`docs/VERSION_PLAN.md`; the run/build IDs and SHAs below are the verifiable time anchors):**
+browser). Record/review date: the session's own clock (2026-12-04) — the GitHub/EAS platform
+timestamps for the referenced runs read differently (e.g., the gated job started
+`2026-12-13T14:44:54Z` per the API); that chronology conflict is UNRESOLVED and no prose date here
+is proof of when the build ran — see the full note in `docs/VERSION_PLAN.md`. The verifiable facts
+are the run ID, build ID, source SHA, and APK SHA-256 below):**
 
 | Field | Value |
 | --- | --- |

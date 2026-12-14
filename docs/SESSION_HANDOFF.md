@@ -1016,9 +1016,14 @@ milestone label "V1 — 25%" lives in the release notes, per the round-10 correc
   reconciled clean at `123b057` (= the V1 record; preserved, no branch switch). **V2 gate defined
   before implementation** in `docs/VERSION_PLAN.md` — cumulative 50% FRAMING against the six
   verbatim MVP lines (brief §9), deliverable→line mapping + V2-A…E acceptance criteria written
-  first; no scope outside the six lines. **Round-13 correction:** invented numeric weights removed
-  (the 25%/50% figures are owner milestone labels, D-029) and the future-dated V1/V2 record stamps
-  normalized to the session date 2026-12-04 (run/build IDs + SHAs are the time anchors).
+  first; no scope outside the six lines. **Round-13/14 corrections:** invented numeric weights removed
+  (the 25%/50% figures are owner milestone labels, D-029); record/review dates (session clock,
+  2026-12-04) are distinguished from GitHub/EAS platform timestamps (which read 2026-12-12/13) and
+  the chronology conflict is left UNRESOLVED — prose dates are not proof of when anything ran; the
+  run ID/build ID/SHA/APK digest are the verifiable facts (full note in `docs/VERSION_PLAN.md`).
+  The `toggleCustomization` comment now matches its implementation (selection-only guard; the core
+  engine is the authoritative validator). **V2-B stays paused until the owner confirms the
+  qualitative 50% gate.**
   **V2-A implemented:** menu-customization selection through the REAL core seam (builder option
   chips → `menuSelections[].customizations` → `booking.selectedCustomizations` → caterer
   `OrderedMenuCard`); engine-only validation proven by test. Gates: typecheck 0; monorepo 905/0
