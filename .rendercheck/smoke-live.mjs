@@ -159,6 +159,11 @@ check('builder quote step renders', text().includes('Quote (estimate, not a bill
 check('send disabled before the plan is complete', clickByLabelPrefix('Complete every step'));
 check('dish selectable', clickByLabelPrefix('Select '));
 await sleep(80);
+// V2-A: choose a declared customization option on the selected dish; it must reach the record
+// through the core seam and surface on the caterer's order card.
+check('customization options render', text().includes('Options for'));
+check('customization chip clickable', clickByLabelPrefix('Jain (no onion/garlic)'));
+await sleep(80);
 check('venue input found', typeIntoLabel('Venue description', 'Community hall, 3rd cross, Indiranagar (synthetic)'));
 check('terms chip clickable', clickByText('I accept the pilot booking terms'));
 await sleep(80);
@@ -183,6 +188,8 @@ await sleep(120);
 check('vendor accept clickable', clickByText('Accept Catering Order'));
 await sleep(150);
 check('vendor accept shows in product language', text().includes('Accepted by the caterer'));
+check('caterer order card renders dishes', text().includes('Ordered dishes'));
+check('caterer sees the host customization choice', text().includes('Host choices: Jain (no onion/garlic)'));
 
 // — Journey completion: the SAME builder-created event continues through ops dispatch, the
 //   field supervisor's stages, and the closeout, then reads CLOSED on the host's timeline —

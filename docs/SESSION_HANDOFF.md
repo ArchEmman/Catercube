@@ -1012,14 +1012,18 @@ Production auth is unchanged.
   raised to the 44 px touch-target floor. `versionName` → **0.2.0** (conventional package version;
 milestone label "V1 — 25%" lives in the release notes, per the round-10 correction);
   `versionCode` stays **2** (banked, unused — the planned V1 build consumes it).
-- **DELIVERED (round 11):** the owner approved the gate on run **`49121895044`** (source
-  `d13be84`); EAS build **`c240dde7-751e-44e5-8db7-7a1450db2578` FINISHED** — versionName **0.2.0**,
-  versionCode **2**, APK sha256 **`41b6e267282d1ac570c9184921821a0c87347139a95e871bdd8d05ab120850a9`**
-  (never in artifacts/logs). Full record + install notes: `docs/PILOT_RELEASE_PLAN.md` §5 "V1 APK
-  record"; `CHANGELOG.md` "0.2.0 — V1 — 25%"; `docs/VERSION_PLAN.md` V1 → Delivered (owner device
-  verification pending). **V2 has NOT started** — its first step is recording the V2 scope in
-  `docs/VERSION_PLAN.md` from the MVP roadmap, then the first vertical slice; the single planned
-  V2 build stays owner-gated.
+- **V2 STARTED (round 12, planning + first slice only):** worktree reconciled clean at `123b057`
+  (= the V1 record; preserved, no branch switch). **V2 gate defined before implementation** in
+  `docs/VERSION_PLAN.md` — cumulative 50% against the six verbatim MVP lines (brief §9), capability
+  ledger (V1 ≈ 46/100), V2-A…E acceptance criteria written first; no scope outside the six lines.
+  **V2-A implemented:** menu-customization selection through the REAL core seam (builder option
+  chips → `menuSelections[].customizations` → `booking.selectedCustomizations` → caterer
+  `OrderedMenuCard`); engine-only validation proven by test. Gates: typecheck 0; monorepo 905/0
+  (mobile 387); smoke 81/81; evidence `eventbuilder-customization.html` + 320 px raster. Skills
+  ledger `docs/SKILL_LEDGER_V2A_MENU_CUSTOMIZATION.md`. **NO V2 EAS build requested** — awaiting
+  owner authorization after scope/implementation gates; docs pushes' auto-triggered gated runs are
+  cancelled unapproved. V1 device checks: untested until performed. Next slices: V2-B decision
+  paths, V2-C stage checklists, V2-D sandbox payment view, V2-E ratings start.
 
 ## Known limitations / honest gaps
 - **All three booking routes and both payment routes accept bearer credentials** (list, actions,

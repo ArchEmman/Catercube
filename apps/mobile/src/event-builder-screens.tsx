@@ -5,7 +5,8 @@ import {
   type BookingRecord,
   type Principal,
   type SafetyFlag,
-  type VendorCatalogRecord
+  type VendorCatalogRecord,
+  type VendorMenuItem
 } from '@catercube/core';
 import {
   BOOKING_TERMS_TEXT,
@@ -17,6 +18,8 @@ import {
   demoDispatchPlan,
   demoReturnDefaults,
   eventDateIsoFromDraft,
+  toggleCustomization,
+  toggleMenuItem,
   equipmentReconciliationLines,
   equipmentReconciliationModel,
   type DemoEquipmentReturnInput,
@@ -146,16 +149,14 @@ export function PlanEventCard({
             {vendor.menuItems.map((item) => {
               const selected = draft.selectedItemIds.includes(item.id);
               return (
+                <React.Fragment key={item.id}>
                 <Pressable
-                  key={item.id}
                   accessibilityRole="checkbox"
                   accessibilityState={{ checked: selected }}
                   accessibilityLabel={`Select ${item.name}`}
                   onPress={() =>
                     onDraft({
-                      selectedItemIds: selected
-                        ? draft.selectedItemIds.filter((id) => id !== item.id)
-                        : [...draft.selectedItemIds, item.id],
+                      ...toggleMenuItem(draft, item.id),
                       acknowledgedFlagIds: []
                     })
                   }
@@ -179,7 +180,7 @@ export function PlanEventCard({
                         ? ` · contains: ${item.declaredAllergens.join(', ')}`
                         : ' · no declared allergens'}
                     </Text>
-                    {item.customizationOptions.length > 0 ? (
+                    {item.customizationOptions.length > 0 && !selected ? (
                       <Text style={builderStyles.body}>
                         Options: {item.customizationOptions.join(', ')}
                       </Text>
@@ -193,6 +194,30 @@ export function PlanEventCard({
                     {selected ? '✓' : ''}
                   </Text>
                 </Pressable>
+                {selected && item.customizationOptions.length > 0 ? (
+                  <View style={builderStyles.customizationBlock}>
+                    <Text style={builderStyles.body}>Options for {item.name}:</Text>
+                    <View style={builderStyles.chipWrap}>
+                      {item.customizationOptions.map((option) => {
+                        const chosen = draft.selectedCustomizations[item.id]?.includes(option);
+                        return (
+                          <Chip
+                            key={option}
+                            label={option}
+                            selected={chosen ?? false}
+                            onPress={() =>
+                              onDraft({ ...toggleCustomization(draft, item.id, option) })
+                            }
+                          />
+                        );
+                      })}
+                    </View>
+                    <FieldError
+                      message={fieldErrors?.[`customizations.${item.id}`]}
+                    />
+                  </View>
+                ) : null}
+              </React.Fragment>
               );
             })}
             <FieldError message={fieldErrors?.menuSelections} />
@@ -693,6 +718,10 @@ const builderStyles = StyleSheet.create({
     fontSize: 13,
     fontWeight: '700'
   },
+  customizationBlock: {
+    gap: 6,
+    marginLeft: 10
+  },
   returnRow: {
     gap: 4
   },
@@ -1062,6 +1091,50 @@ export function EquipmentDiscrepancyReviewCard({
           Acknowledge discrepancy &amp; sign off closeout (demo)
         </Text>
       </Pressable>
+    </View>
+  );
+}
+
+/**
+ * The caterer's (or host's) ordered-menu card (V2-A): every ordered dish with its chosen
+ * customization options, resolved from the booking's least-privilege projection
+ * (`selectedMenuItemIds` + `selectedCustomizations`) against the declared vendor catalog — no
+ * invented dishes. Rendered on the vendor order card so the caterer can actually cook what the
+ * host chose.
+ */
+export function OrderedMenuCard({
+  orderedItemIds,
+  selectedCustomizations,
+  vendor
+}: {
+  orderedItemIds: readonly string[];
+  selectedCustomizations?: Readonly<Record<string, readonly string[]>>;
+  vendor: VendorCatalogRecord;
+}): React.JSX.Element | null {
+  const items: VendorMenuItem[] = [];
+  for (const id of orderedItemIds) {
+    const item = vendor.menuItems.find((m) => m.id === id);
+    if (item) items.push(item);
+  }
+  if (items.length === 0) return null;
+  return (
+    <View style={builderStyles.nestedCard}>
+      <Text style={builderStyles.sectionTitle}>Ordered dishes</Text>
+      {items.map((item) => {
+        const options = selectedCustomizations?.[item.id] ?? [];
+        return (
+          <View key={item.id} style={builderStyles.returnRow}>
+            <Text style={builderStyles.planLine}>
+              {item.name} · {formatInrFromPaise(item.perGuestPaise)}/plate
+            </Text>
+            {options.length > 0 ? (
+              <Text style={builderStyles.body}>
+                Host choices: {options.join('; ')}
+              </Text>
+            ) : null}
+          </View>
+        );
+      })}
     </View>
   );
 }

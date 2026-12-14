@@ -34,7 +34,7 @@ globalThis.__rnRequire = () => ({
 import { register } from 'node:module';
 register('./rn-alias.mjs', import.meta.url);
 
-const { PlanEventCard, EventTimeline, OpsDispatchCard, EquipmentReturnCard, EquipmentDiscrepancyReviewCard } = await import(
+const { PlanEventCard, EventTimeline, OpsDispatchCard, EquipmentReturnCard, EquipmentDiscrepancyReviewCard, OrderedMenuCard } = await import(
   '../apps/mobile/src/event-builder-screens.tsx'
 );
 const {
@@ -43,7 +43,8 @@ const {
   builderQuote,
   logEquipmentReturn,
   simulateOpsDispatch,
-  submitEventRequest
+  submitEventRequest,
+  toggleCustomization
 } = await import('../apps/mobile/src/event-builder.ts');
 const {
   acknowledgeVendorAllergyBrief,
@@ -110,6 +111,10 @@ const filledDraft = (() => {
     freeTextNotes: 'Strict nut-free preparation; separate serving spoons.',
     acceptedTerms: true
   };
+  const firstDish = vendor.menuItems[0];
+  if (firstDish && firstDish.customizationOptions.length > 0) {
+    draft = toggleCustomization(draft, firstDish.id, firstDish.customizationOptions[0]);
+  }
   return draft;
 })();
 write(
@@ -261,3 +266,32 @@ write(
   )
 );
 console.log('reconciliation evidence: discrepancy', discrepant.ok ? 'recorded through the real chain' : 'FAILED');
+
+// 6 · V2-A: the caterer's customized order — dishes + host choices resolved from the least-
+// privilege projection of the vendor-accepted builder-created record.
+const orderedVendor = DEMO_VENDORS.find((v) => v.id === accepted.booking.vendorId);
+write(
+  'eventbuilder-customization.html',
+  'V2-A · menu customization — host choices reach the caterer',
+  'Top: the builder with a declared customization option chosen on the first dish (per-dish toggle chips; the engine, not the UI, validates every option against the dish\'s declared list). Bottom: the caterer\'s order card — ordered dishes with per-plate prices and the host\'s customization choices, resolved from the least-privilege projection (selectedMenuItemIds + selectedCustomizations) against the declared vendor catalog. The choices ride the real core seam (menuSelections[].customizations) onto the booking record.',
+  React.createElement(
+    'div',
+    null,
+    React.createElement(PlanEventCard, {
+      draft: filledDraft,
+      vendors: DEMO_VENDORS,
+      onDraft: noopPatch,
+      onSubmit: noop,
+      submitting: false
+    }),
+    React.createElement('div', { style: { fontSize: 13, fontWeight: 700, color: '#4a4a44', margin: '16px 0 8px' } }, 'Caterer · the customized order'),
+    orderedVendor
+      ? React.createElement(OrderedMenuCard, {
+          orderedItemIds: accepted.booking.selectedMenuItemIds,
+          selectedCustomizations: accepted.booking.selectedCustomizations,
+          vendor: orderedVendor
+        })
+      : null
+  )
+);
+console.log('customization evidence: record carries', Object.keys(accepted.booking.selectedCustomizations ?? {}).length, 'customized dish(es)');

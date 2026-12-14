@@ -1,6 +1,44 @@
 # CaterCube progress log
 
-## Current snapshot — 2026-12-13 (Session 30 round 11 — **V1 DELIVERED**: build `c240dde7…` FINISHED, checksum + install notes recorded; V2 not started)
+## Current snapshot — 2026-12-13 (Session 30 round 12 — **V2 started: gate defined (cumulative 50%), first slice V2-A menu-customization implemented + evidenced; NO V2 build requested**)
+
+- **Directive round 12:** start V2 planning + first vertical slice only. Reconciled first: tree
+  clean at **`123b057`** = origin = the exact V1 record; no branch switch; all work preserved.
+- **V2 gate defined BEFORE implementation** (in `docs/VERSION_PLAN.md`): denominator = the six
+  verbatim MVP lines (product brief §9, re-extracted from the owner PDF); capability ledger with
+  weights summing to 100 (V1 ≈ 46 ≈ 25%); V2 targets → cumulative ≈50% via menu customization
+  (+6), booking decision paths (+3), sandbox payment view (+5), stage evidence checklists (+5),
+  ratings start (+8). Explicit acceptance criteria for V2-A…E written into the plan. Brief's
+  product-v2/v3 categories excluded; payments sandbox-simulation only (D-019); masked calling off
+  (D-008); no invoice (D-006). Skills ledger: `docs/SKILL_LEDGER_V2A_MENU_CUSTOMIZATION.md`.
+- **V2-A implemented (menu customization selection):** `event-builder.ts` — draft carries
+  `selectedCustomizations` (itemId → chosen declared options; empty entries never stored);
+  `toggleMenuItem` (deselect drops the dish's choices), `toggleCustomization` (guarded: no choice
+  on unselected dishes), vendor switch resets choices; `submitEventRequest` rides the REAL core
+  seam (`menuSelections[].customizations`) so `createBookingRequest` — not the UI — validates
+  every option against the dish's declared `customizationOptions`
+  (`fieldErrors.customizations.{itemId}`). Screens — per-dish option chips under each selected
+  dish (shared 44 px Chip, selected state, per-dish engine error surfacing); new
+  `OrderedMenuCard` renders the caterer's customized order from the least-privilege projection
+  (`selectedMenuItemIds` + `selectedCustomizations`) against the declared vendor catalog; wired on
+  vendor order cards. `App.tsx` dish toggle now uses `toggleMenuItem` (stale-choice cleanup).
+- **Gates (exact):** typecheck **0 errors**; full monorepo **905/0** (core 92 + admin 403 + mobile
+  **387** — 8 new V2-A tests: empty start, on/off + cleanup, unselected-dish refusal, deselect
+  drops choices, vendor-switch reset, pass-through to `booking.selectedCustomizations` through the
+  real seam, engine rejection of an off-menu option, option-less dishes clean); smoke rebuilt →
+  **81/81** (added: options render, chip tap, "Ordered dishes" card, "Host choices: Jain (no
+  onion/garlic)" on the caterer card); rendered evidence `eventbuilder-customization.html`
+  (builder mid-choice + caterer customized order; record carries 1 customized dish) +
+  `eventbuilder-customization-320.png` (320 px, no overflow; selected-chip text is the known
+  rasterizer limitation — interactivity is smoke-proven); accessibility: chips carry checkbox role/
+  labels/selected state, errors name the dish, no new color pairs (existing tokens; 9/9 contrast
+  pairs unchanged).
+- **Build state:** **NO V2 EAS build requested** — waiting on scope + implementation gates and
+  owner authorization (D-029 process gates). The docs push for this round auto-triggered a gated
+  run; **cancel it unapproved** (as with the V1 docs push). V1 device checks stay **untested until
+  performed**; D-012 OPEN; `productionAuthReady=false`.
+
+## Snapshot — 2026-12-13 (Session 30 round 11 — **V1 DELIVERED**: build `c240dde7…` FINISHED, checksum + install notes recorded; V2 not started)
 
 - **Owner approved the reviewer-gated `eas-pilot` environment** on run **`49121895044`** (source
   `d13be84`); both jobs `success`. EAS build **`c240dde7-751e-44e5-8db7-7a1450db2578` FINISHED**:

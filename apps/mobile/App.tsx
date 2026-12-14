@@ -43,6 +43,7 @@ import {
   EquipmentReturnCard,
   EventTimeline,
   OpsDispatchCard,
+  OrderedMenuCard,
   PlanEventCard
 } from './src/event-builder-screens';
 import {
@@ -890,6 +891,24 @@ export default function App({ initialDemoPrincipal, initialFirstRunSeen }: AppPr
                           {b.safetyBrief.fieldTeamReadConfirmedAt ? 'Confirmed' : 'Pending'}
                         </Text>
                       </View>
+
+                      {/* V2-A: the caterer's customized order — dishes + host choices resolved
+                          from the least-privilege projection against the declared vendor catalog. */}
+                      {principal.role === 'vendor' && b.status !== 'CANCELLED' && b.status !== 'VENDOR_REJECTED' ? (
+                        (() => {
+                          const catalog = DEMO_VENDORS.find((v) => v.id === b.vendorId);
+                          if (!catalog) return null;
+                          return (
+                            <OrderedMenuCard
+                              orderedItemIds={b.selectedMenuItemIds}
+                              {...(b.selectedCustomizations !== undefined
+                                ? { selectedCustomizations: b.selectedCustomizations }
+                                : {})}
+                              vendor={catalog}
+                            />
+                          );
+                        })()
+                      ) : null}
 
                       {/* Simulated CaterCube operations dispatch (S30 journey completion):
                           core authz stays ops-only and the switcher never offers internal-ops

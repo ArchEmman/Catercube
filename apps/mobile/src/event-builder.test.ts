@@ -14,6 +14,7 @@ import {
   type BookingRecord,
   type Principal
 } from '@catercube/core';
+import type { EventBuilderDraft } from './event-builder.ts';
 import {
   BOOKING_TERMS_VERSION,
   builderQuote,
@@ -27,6 +28,8 @@ import {
   equipmentReconciliationModel,
   eventDateIsoFromDraft,
   logEquipmentReturn,
+  toggleCustomization,
+  toggleMenuItem,
   eventTimelineModel,
   nextDemoBookingId,
   selectVendor,
@@ -567,6 +570,120 @@ describe('simulated operations dispatch (journey completion)', () => {
     assert.equal(stages[stages.length - 1]!.label.length > 0, true);
   });
 });
+
+describe('menu customization selection (V2-A)', () => {
+  it('starts empty and never stores empty entries', () => {
+    const draft = createEmptyDraft();
+    assert.deepEqual(draft.selectedCustomizations, {});
+    const { vendor } = passingDraft();
+    const withDish = toggleMenuItem(draft, vendor.menuItems[0]!.id);
+    assert.deepEqual(withDish.selectedCustomizations, {});
+  });
+
+  it('toggles a declared option on and off, cleaning up when the last choice is removed', () => {
+    const { draft, item } = passingDraft();
+    assert.ok(item.customizationOptions.length > 0, 'fixture dish must declare options');
+    const option = item.customizationOptions[0]!;
+    const chosen = toggleCustomization(draft, item.id, option);
+    assert.deepEqual(chosen.selectedCustomizations[item.id], [option]);
+    const another = item.customizationOptions[1];
+    if (another) {
+      const both = toggleCustomization(chosen, item.id, another);
+      assert.deepEqual(both.selectedCustomizations[item.id], [option, another]);
+      const removed = toggleCustomization(both, item.id, option);
+      assert.deepEqual(removed.selectedCustomizations[item.id], [another]);
+      const empty = toggleCustomization(removed, item.id, another);
+      assert.equal(empty.selectedCustomizations[item.id], undefined, 'no empty entries stored');
+    }
+  });
+
+  it('refuses to store a choice for a dish that is not selected', () => {
+    const { item } = passingDraft();
+    const empty = createEmptyDraft();
+    const option = item.customizationOptions[0] ?? 'Jain (no onion/garlic)';
+    const untouched = toggleCustomization(empty, item.id, option);
+    assert.deepEqual(untouched.selectedCustomizations, {});
+    assert.deepEqual(untouched.selectedItemIds, []);
+  });
+
+  it('deselecting a dish drops its customization choices', () => {
+    const { draft, item } = passingDraft();
+    const option = item.customizationOptions[0]!;
+    const chosen = toggleCustomization(draft, item.id, option);
+    const deselected = toggleMenuItem(chosen, item.id);
+    assert.deepEqual(deselected.selectedItemIds, []);
+    assert.deepEqual(deselected.selectedCustomizations, {});
+    // And re-selecting starts with no stale choices.
+    const reselected = toggleMenuItem(deselected, item.id);
+    assert.deepEqual(reselected.selectedCustomizations, {});
+  });
+
+  it('switching caterer drops customization choices together with the dish selection', () => {
+    const { draft, item } = passingDraft();
+    const option = item.customizationOptions[0]!;
+    const chosen = toggleCustomization(draft, item.id, option);
+    const other = DEMO_VENDORS.find((v) => v.id !== draft.vendorId)!;
+    const switched = selectVendor(chosen, other.id);
+    assert.deepEqual(switched.selectedItemIds, []);
+    assert.deepEqual(switched.selectedCustomizations, {});
+  });
+
+  it('carries the choices through the real core seam onto the booking record', () => {
+    const { draft, item } = passingDraft();
+    const options = item.customizationOptions.slice(0, 2);
+    let customized: EventBuilderDraft = draft;
+    for (const option of options) customized = toggleCustomization(customized, item.id, option);
+    const result = submitEventRequest(validDraftOf(customized), principal, baseBookings, DEMO_VENDORS, nowIso);
+    assert.equal(result.ok, true);
+    const booking = result.ok ? result.booking! : undefined;
+    assert.ok(booking);
+    assert.deepEqual(booking.selectedCustomizations?.[item.id], options);
+  });
+
+  it('the core engine — not the UI — rejects an off-menu option with a field error', () => {
+    const { draft, item } = passingDraft();
+    const bogus = { ...draft, selectedCustomizations: { [item.id]: ['Extra spicy'] } };
+    const result = submitEventRequest(validDraftOf(bogus), principal, baseBookings, DEMO_VENDORS, nowIso);
+    assert.equal(result.ok, false);
+    if (!result.ok) {
+      const key = `customizations.${item.id}`;
+      assert.match(result.fieldErrors?.[key] ?? '', /Unsupported customization/i);
+    }
+  });
+
+  it('dishes without declared options submit cleanly with no customization entry', () => {
+    const { vendor } = passingDraft();
+    const plain = vendor.menuItems.find((i) => i.customizationOptions.length === 0);
+    if (!plain) return; // every fixture dish declares options; nothing to pin in that case
+    const bare = { ...createEmptyDraft(), vendorId: vendor.id, selectedItemIds: [plain.id] };
+    const result = submitEventRequest(validDraftOf(bare), principal, baseBookings, DEMO_VENDORS, nowIso);
+    assert.equal(result.ok, true);
+    const booking = result.ok ? result.booking! : undefined;
+    assert.ok(booking);
+    assert.deepEqual(booking.selectedCustomizations?.[plain.id] ?? [], []);
+  });
+});
+
+function validDraftOf(draft: {
+  vendorId: string | null;
+  selectedItemIds: readonly string[];
+  venueSummary: string;
+  acceptedTerms: boolean;
+  hasAllergies: boolean;
+  allergens: readonly string[];
+  dietaryPreferences: readonly string[];
+  freeTextNotes: string;
+  acknowledgedFlagIds: readonly string[];
+  selectedCustomizations: Readonly<Record<string, readonly string[]>>;
+  guestCount: number;
+  daysAhead: number;
+}) {
+  return {
+    ...draft,
+    venueSummary: draft.venueSummary || 'Community hall, 3rd cross, Indiranagar (synthetic)',
+    acceptedTerms: true
+  };
+}
 
 describe('equipment discrepancy reconciliation (S30 round 8)', () => {
   /** Drive a builder-created booking all the way to SERVING_STARTED with real core calls. */

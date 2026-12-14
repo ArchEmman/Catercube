@@ -44,6 +44,12 @@ export { BOOKING_TERMS_TEXT, BOOKING_TERMS_VERSION, KNOWN_ALLERGEN_LABELS };
 export interface EventBuilderDraft {
   vendorId: string | null;
   selectedItemIds: readonly string[];
+  /**
+   * Per-dish customization choices (V2-A): itemId → chosen options from that dish's declared
+   * `customizationOptions`. Only non-empty entries are stored; the core engine — not this UI —
+   * is the sole validator (`menuSelections[].customizations` must be on-menu).
+   */
+  selectedCustomizations: Readonly<Record<string, readonly string[]>>;
   guestCount: number;
   /** Days ahead of "now" for the event; the core enforces its own 48-hour floor on submit. */
   daysAhead: number;
@@ -60,6 +66,7 @@ export function createEmptyDraft(): EventBuilderDraft {
   return {
     vendorId: null,
     selectedItemIds: [],
+    selectedCustomizations: {},
     guestCount: 80,
     daysAhead: 7,
     venueSummary: '',
@@ -79,7 +86,47 @@ export function selectVendor(draft: EventBuilderDraft, vendorId: string): EventB
     ...draft,
     vendorId,
     selectedItemIds: [],
+    selectedCustomizations: {},
     acknowledgedFlagIds: []
+  };
+}
+
+/** Toggle one dish selection; deselecting a dish drops its customization choices too. */
+export function toggleMenuItem(draft: EventBuilderDraft, itemId: string): EventBuilderDraft {
+  if (draft.selectedItemIds.includes(itemId)) {
+    const { [itemId]: _dropped, ...rest } = draft.selectedCustomizations;
+    void _dropped;
+    return {
+      ...draft,
+      selectedItemIds: draft.selectedItemIds.filter((id) => id !== itemId),
+      selectedCustomizations: rest
+    };
+  }
+  return { ...draft, selectedItemIds: [...draft.selectedItemIds, itemId] };
+}
+
+/**
+ * Toggle one customization option on one selected dish. Guarded: a dish that is not selected (or
+ * not carrying this option in its declared `customizationOptions`) is returned unchanged — the
+ * UI only offers declared options, and the core engine remains the sole validator on submit.
+ * Empty entries are never stored.
+ */
+export function toggleCustomization(
+  draft: EventBuilderDraft,
+  itemId: string,
+  option: string
+): EventBuilderDraft {
+  if (!draft.selectedItemIds.includes(itemId)) return draft;
+  const current = draft.selectedCustomizations[itemId] ?? [];
+  const next = current.includes(option)
+    ? current.filter((o) => o !== option)
+    : [...current, option];
+  const { [itemId]: _entry, ...rest } = draft.selectedCustomizations;
+  void _entry;
+  return {
+    ...draft,
+    selectedCustomizations:
+      next.length > 0 ? { ...rest, [itemId]: next } : rest
   };
 }
 
@@ -179,7 +226,14 @@ export function submitEventRequest(
       eventDateIso: eventDateIsoFromDraft(draft, nowIso),
       guestCount: draft.guestCount,
       venueSummary: draft.venueSummary,
-      menuSelections: draft.selectedItemIds.map((id) => ({ menuItemId: id })),
+      // V2-A: per-dish customization choices ride the real core seam; createBookingRequest
+      // validates every option against the dish's declared customizationOptions.
+      menuSelections: draft.selectedItemIds.map((id) => ({
+        menuItemId: id,
+        ...(draft.selectedCustomizations[id]?.length
+          ? { customizations: draft.selectedCustomizations[id] }
+          : {})
+      })),
       hasAllergies: draft.hasAllergies,
       allergens: draft.allergens,
       dietaryPreferences: draft.dietaryPreferences,
