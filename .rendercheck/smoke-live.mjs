@@ -128,6 +128,7 @@ check('switch role clickable', clickByText('Switch role'));
 await sleep(120);
 check('persona switcher renders', text().includes('Explore the pilot as'));
 check('persona rows render', text().includes('Priya Sharma') && text().includes('Meera Joshi'));
+check('persona tasks orient the choice', text().includes('Plans events and reviews the menu') && text().includes('accepts orders'));
 
 const vendorClicked = clickByText('Meera Joshi');
 check('vendor persona clickable', vendorClicked);
@@ -145,8 +146,14 @@ check('host workspace again', text().includes('Active as Priya Sharma'));
 check('caterers tab navigates', clickByText('Caterers'));
 await sleep(120);
 check('discover renders', text().includes('Verified Pilot Caterers'));
-check('plan-event entry renders', text().includes('Plan a new event'));
-check('start-planning action clickable', clickByText('Start planning'));
+check('caterers orientation hint renders', text().includes('To plan an event, use Plan an event on the Overview tab'));
+check('no planner on the caterers tab', !text().includes('Choose the caterer'));
+
+// V1 remediation: the prominent Plan an event action lives on Overview.
+check('overview tab navigates', clickByText('Overview'));
+await sleep(120);
+check('plan-event action renders', text().includes('Plan a new event'));
+check('start-planning action clickable', clickByText('Plan an event'));
 await sleep(120);
 
 // — Event builder: the S29 slice, end to end in the real bundle —
@@ -176,6 +183,7 @@ check('send action clickable', clickByLabelPrefix('Send the booking request to t
 await sleep(150);
 check('banner states the simulation', text().includes('simulated only; nobody was contacted'));
 check('banner stays honest about the caterer', text().includes('The caterer decides next'));
+check('post-send route hint names My Events and the timeline', text().includes('Find it as the first card under My Events, with its request timeline'));
 check('builder closed after send', !text().includes('Quote (estimate, not a bill)'));
 
 // — The vendor side reacts to the same local record (no network): ack → accept —
@@ -220,7 +228,7 @@ await sleep(120);
 
 // — Equipment reconciliation (S30 round 8): the crew logs a short, damaged return; the
 //   supervisor must review it before the closeout —
-check('return form renders', text().includes('Log equipment return'));
+check('return form renders', text().includes('Record equipment return'));
 check('counts start at sent values', text().includes('All items accounted for so far.'));
 check('one plate fewer returned', clickByLabelPrefix('One fewer plates returned'));
 check('one chafing dish damaged', clickByLabelPrefix('One more chafing dishes damaged'));
@@ -228,10 +236,10 @@ await sleep(80);
 check('discrepancy preview shows', text().includes('Discrepancy: 1 missing · 1 damaged'));
 check('log disabled without a note', clickByLabelPrefix('Describe the missing or damaged items'));
 await sleep(80);
-check('disabled log did nothing', text().includes('Log equipment return'));
+check('disabled record did nothing', text().includes('Record equipment return (demo)'));
 check('crew note typed', typeIntoLabel('What happened to the missing or damaged items', 'One plate left at the venue wash area; one dish lid cracked.'));
 await sleep(80);
-check('return logged', clickByLabelPrefix('Log the equipment return (demo)'));
+check('return logged', clickByLabelPrefix('Record the equipment return (demo)'));
 await sleep(150);
 check('return banner states recording', text().includes('Equipment return recorded'));
 check('supervisor review card renders', text().includes('Equipment discrepancy review'));

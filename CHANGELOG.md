@@ -40,3 +40,23 @@ excluded from this sequence).
   the static resting screen — behavioral tests cover enabled/disabled/changed-while-mounted);
   builder chips and reconciliation steppers meet the 44 px touch-target floor; contrast verified
   9/9 token pairs ≥ 4.5:1 (computed); accessible labels/hints on every control.
+- **V1 usability remediation (owner Android report, 2026-12-14 — pending owner acceptance):**
+  the host Overview now carries the prominent **Plan an event** action (and My Events' empty
+  state carries the same action); after sending, the app lands on My Events, the banner points at
+  the first card and its request timeline, and Back returns to the surface the request was planned
+  from. The Caterers tab stays browsing-only with an orientation hint. Persona groups state what
+  each demo persona does; after a switch the app lands on the persona's primary work area (the
+  same list the tab bar renders); the same synthetic event survives every switch; admin stays out
+  of the mobile switcher. The equipment return form is grouped per item with Returned/Damaged as
+  atomic control clusters (labels never wrap away from their +/- controls at 320 px), accessible
+  counts/bounds/disabled-state explanations, a visible discrepancy-note requirement, and the
+  explicit **Record equipment return (demo)** action. Android hardware Back is wired as in-app
+  navigation (planner Close → previous persona from the switcher → previous tab → platform
+  default at root) with behavior tests; the planner draft is preserved on close/Back. First-time
+  review extras: vendor acceptance is gated behind the allergy-brief acknowledgement (the
+  previously always-error button), action feedback sits above the scroll area, My Kitchen shows
+  the declared catalog, and the Equipment tab shows per-event return status with a jump to where
+  recording happens. Evidence: behavior tests + render-free wiring guards, smoke 86/86, contrast
+  pass, before/after PNGs at 320 px (raster structure/copy evidence — not a device, TalkBack, or
+  gesture pass; no emulator exists in this sandbox). No new APK build — rebuild (versionCode 3)
+  only after the owner reviews this remediation and authorizes it.

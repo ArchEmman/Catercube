@@ -335,6 +335,24 @@ nothing in chat; no tokens):
    — `android.image: "latest"` added to `pilot-android` only (production profile untouched;
    suite re-run green).
 
+### 5d. Installed-APK source reconciliation (recorded 2026-12-14; no build performed)
+
+The owner's Android screenshots (11 files) were matched against the repository history to answer
+"which source is actually installed?":
+
+| Fact | Value |
+| --- | --- |
+| Installed APK | = **V1 record above**: EAS build `c240dde7-751e-44e5-8db7-7a1450db2578`, versionName `0.2.0`, versionCode `2`, source SHA `d13be84a8e51f3a87356fc1a7cddb30134e30304`, APK sha256 `41b6e267282d1ac570c9184921821a0c87347139a95e871bdd8d05ab120850a9` |
+| Screenshot content | The welcome gate, plan wizard and equipment-return screens visible in the uploads match source states at or before `d13be84` (introduced by `075a41c` welcome gate, `5bbf5dc` plan wizard, `26da312` equipment return — all ancestors of `d13be84`) |
+| This checkout | `c3928c3` + the V1 usability remediation (D-030) — a **strict superset** of `d13be84` (the intervening commits are `123b057`, `c6743bf` (V2-A), `9299e5d`, `c3928c3`) |
+| Conclusion | The installed APK **lacks V2-A and the usability remediation**. Nothing on the device can be cited as evidence for the remediation's behavior. |
+| Next build | A rebuild would be versionCode **3** (bump `android.versionCode` first, per §7) and requires the owner to review this remediation and **explicitly authorize** the single build — not requested, not queued, by this session. |
+
+Left-edge floating widget: the app source contains no `position:'absolute'`, `zIndex` or
+`elevation` anywhere (guard-tested absent in `signin-hygiene.test.ts`), so the floating controls
+in the owner's screenshots are judged to be **OS/Chrome system overlays, not app UI** — source
+evidence only; a clean device screenshot at the same screen would confirm it if it ever recurs.
+
 ## 6. Install / update instructions (testers — mirrored in the tester guide)
 
 - **Install:** open the build link on the Android phone → download the APK → accept the

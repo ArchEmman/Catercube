@@ -87,12 +87,13 @@ const startDraft = createEmptyDraft();
 write(
   'eventbuilder-start.html',
   'Event builder · start',
-  'The builder as it opens on the Caterers tab: choose a verified caterer first. Every field is local to this device — the pilot-sandbox rule, not a demo shortcut: the real product would submit to the server, this build cannot, and the copy says so.',
+  'The builder as it opens on the Overview tab after Plan an event (also reachable from the My Events empty state): choose a verified caterer first. Every field is local to this device — the pilot-sandbox rule, not a demo shortcut: the real product would submit to the server, this build cannot, and the copy says so.',
   React.createElement(PlanEventCard, {
     draft: startDraft,
     vendors: DEMO_VENDORS,
     onDraft: noopPatch,
     onSubmit: noop,
+    onClose: noop,
     submitting: false
   })
 );
@@ -126,6 +127,7 @@ write(
     vendors: DEMO_VENDORS,
     onDraft: noopPatch,
     onSubmit: noop,
+    onClose: noop,
     submitting: false
   })
 );
@@ -282,6 +284,7 @@ write(
       vendors: DEMO_VENDORS,
       onDraft: noopPatch,
       onSubmit: noop,
+      onClose: noop,
       submitting: false
     }),
     React.createElement('div', { style: { fontSize: 13, fontWeight: 700, color: '#4a4a44', margin: '16px 0 8px' } }, 'Caterer · the customized order'),

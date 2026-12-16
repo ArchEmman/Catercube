@@ -17,12 +17,16 @@ import {
   builderReady,
   demoDispatchPlan,
   demoReturnDefaults,
+  equipmentCountGroups,
+  equipmentReturnFormState,
   eventDateIsoFromDraft,
+  stepEquipmentCount,
   toggleCustomization,
   toggleMenuItem,
   equipmentReconciliationLines,
   equipmentReconciliationModel,
   type DemoEquipmentReturnInput,
+  type EquipmentItemCounts,
   type EquipmentItemKey,
   type EventBuilderDraft
 } from './event-builder';
@@ -74,11 +78,48 @@ function FieldError({ message }: { message: string | undefined }): React.JSX.Ele
   return <Text style={builderStyles.fieldError}>{message}</Text>;
 }
 
+/**
+ * The prominent "Plan an event" entry (V1 usability remediation).
+ *
+ * Rendered on the host's Overview tab (always) and on My Events when it is empty, so a first-time
+ * user can find the planner from either host surface without hunting through the Caterers tab —
+ * which now stays focused on browsing. One action, one destination: the step-by-step planner.
+ */
+export function PlanEventActionCard({
+  onOpen,
+  heading = 'Plan a new event',
+  body = 'Pick a verified caterer, choose dishes with allergen information, set the guest count and day, review the safety brief, and send a simulated request. Nothing leaves this device.'
+}: {
+  onOpen: () => void;
+  heading?: string;
+  body?: string;
+}): React.JSX.Element {
+  return (
+    <View style={builderStyles.card}>
+      <Text style={builderStyles.title}>{heading}</Text>
+      <Text style={builderStyles.body}>{body}</Text>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="Plan an event"
+        accessibilityHint="Opens the step-by-step event planner"
+        onPress={onOpen}
+        style={({ pressed }) => [
+          builderStyles.submitButton,
+          pressed && builderStyles.chipPressed
+        ]}
+      >
+        <Text style={builderStyles.submitButtonText}>Plan an event</Text>
+      </Pressable>
+    </View>
+  );
+}
+
 export function PlanEventCard({
   draft,
   vendors,
   onDraft,
   onSubmit,
+  onClose,
   submitting,
   error,
   fieldErrors
@@ -87,6 +128,8 @@ export function PlanEventCard({
   vendors: readonly VendorCatalogRecord[];
   onDraft: (patch: Partial<EventBuilderDraft>) => void;
   onSubmit: () => void;
+  /** Close the planner without sending; the draft is kept (Android Back does the same). */
+  onClose: () => void;
   submitting: boolean;
   error?: string | null;
   fieldErrors?: Readonly<Record<string, string>> | null;
@@ -99,7 +142,23 @@ export function PlanEventCard({
 
   return (
     <View style={builderStyles.card}>
-      <Text style={builderStyles.title}>Plan a new event</Text>
+      {/* Close lives in the header (V1 remediation): visible from the very first step — the old
+          placement only appeared after a caterer was chosen, leaving no close affordance there. */}
+      <View style={builderStyles.titleRow}>
+        <Text style={builderStyles.title}>Plan a new event</Text>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Close the event planner (your draft is kept)"
+          accessibilityHint="Returns to the previous screen; nothing is sent"
+          onPress={onClose}
+          style={({ pressed }) => [
+            { ...builderStyles.secondaryButton, marginTop: 0 },
+            pressed && builderStyles.chipPressed
+          ]}
+        >
+          <Text style={builderStyles.secondaryButtonText}>Close planner</Text>
+        </Pressable>
+      </View>
       <Text style={builderStyles.body}>
         Build the request step by step. This is a simulated pilot: the request stays on this device,
         uses the same rules as the real product, and the caterer decides next.
@@ -512,6 +571,13 @@ const builderStyles = StyleSheet.create({
     fontSize: 18,
     fontWeight: '700'
   },
+  titleRow: {
+    // Title + Close planner on one line: the close affordance is visible from step 1.
+    alignItems: 'center',
+    flexDirection: 'row',
+    gap: tokens.spacing.sm,
+    justifyContent: 'space-between'
+  },
   body: {
     color: tokens.colors.textSecondary,
     fontSize: 13,
@@ -725,11 +791,73 @@ const builderStyles = StyleSheet.create({
   returnRow: {
     gap: 4
   },
-  returnSteppers: {
+  /* ---- Equipment return: grouped, non-splitting count controls (V1 remediation) ---- */
+  itemGroup: {
+    gap: 6,
+    marginTop: tokens.spacing.xs,
+    paddingTop: tokens.spacing.xs,
+    borderTopWidth: 1,
+    borderTopColor: tokens.colors.border
+  },
+  itemHeader: {
     alignItems: 'center',
     flexDirection: 'row',
+    gap: tokens.spacing.sm,
+    justifyContent: 'space-between'
+  },
+  /* Row of count GROUPS: wraps between groups only — a group is one flex child. */
+  countWrap: {
+    flexDirection: 'row',
     flexWrap: 'wrap',
+    gap: tokens.spacing.sm
+  },
+  /* Label directly above its own control cluster; grows/stacks as a single unit. */
+  countGroup: {
+    gap: 4,
+    flexGrow: 1,
+    flexShrink: 1,
+    minWidth: 148
+  },
+  countGroupLabel: {
+    color: tokens.colors.textPrimary,
+    fontSize: 13,
+    fontWeight: '600'
+  },
+  /* The − value + cluster. Deliberately NO flexWrap: controls never split from each other. */
+  countControls: {
+    alignItems: 'center',
+    flexDirection: 'row',
     gap: 6
+  },
+  notice: {
+    borderRadius: tokens.radius.md,
+    borderWidth: 1,
+    padding: tokens.spacing.sm
+  },
+  noticeWarn: {
+    backgroundColor: tokens.colors.warnBg,
+    borderColor: tokens.colors.warn
+  },
+  noticeSafe: {
+    backgroundColor: tokens.colors.safeBg,
+    borderColor: tokens.colors.safe
+  },
+  noticeText: {
+    fontSize: 13,
+    fontWeight: '600',
+    lineHeight: 18
+  },
+  noticeTextWarn: {
+    color: tokens.colors.warn
+  },
+  noticeTextSafe: {
+    color: tokens.colors.safe
+  },
+  requiredNote: {
+    color: tokens.colors.warn,
+    fontSize: 12,
+    fontWeight: '600',
+    lineHeight: 17
   },
   stepButton: {
     alignItems: 'center',
@@ -859,10 +987,21 @@ function shortPrincipalName(name: string): string {
 }
 
 /**
- * The crew's equipment return form (S30 round 8): what came back, what is damaged, what went
- * missing. Starts from "everything came back"; the crew edits only what differs. A discrepancy
- * demands a note before the log button unlocks, and the log runs the real core transition with
- * the recorded counts. Demo-only: counts are stored with the local record, never as stock levels.
+ * The crew's equipment return form (S30 round 8, redesigned in the V1 usability remediation):
+ * what came back, what is damaged, what went missing. Starts from "everything came back"; the
+ * crew edits only what differs.
+ *
+ * Layout contract (the owner's device report: a damaged-count cluster wrapped away from its
+ * label at narrow width): each item is one block — a header (name + sent count), then the
+ * Returned and Damaged COUNT GROUPS. Each group is a single flex child (label directly above its
+ * own − value + cluster); the cluster row itself never wraps, so controls can only move as a
+ * whole unit with their label, never apart from it. Groups wrap BETWEEN each other, not within.
+ * Every control carries an accessible name, the count is announced against its bound, and every
+ * disabled control explains WHY it cannot move.
+ *
+ * A discrepancy demands a note before the record action unlocks, and both the requirement and
+ * the "Record equipment return" action are stated in visible, warn-styled copy — not implied.
+ * Demo-only: counts are stored with the local record, never as stock levels.
  */
 export function EquipmentReturnCard({
   booking,
@@ -887,21 +1026,35 @@ export function EquipmentReturnCard({
     plates: booking.equipment.platesSent,
     servingUtensils: booking.equipment.servingUtensilsSent
   };
-  const missingTotal = (Object.keys(sent) as EquipmentItemKey[]).reduce(
-    (sum, key) => sum + Math.max(0, sent[key] - returned[key]),
-    0
-  );
-  const damagedTotal = (Object.keys(sent) as EquipmentItemKey[]).reduce(
-    (sum, key) => sum + damaged[key],
-    0
-  );
-  const hasDiscrepancy = missingTotal > 0 || damagedTotal > 0;
-  const noteMissing = hasDiscrepancy && note.trim().length === 0;
+  const itemDefs: ReadonlyArray<{ key: EquipmentItemKey; label: string }> = [
+    { key: 'chafingDishes', label: 'Chafing dishes' },
+    { key: 'plates', label: 'Plates' },
+    { key: 'servingUtensils', label: 'Serving utensil sets' }
+  ];
+  const items: EquipmentItemCounts[] = itemDefs.map(({ key, label }) => ({
+    key,
+    label,
+    sent: sent[key],
+    returned: returned[key],
+    damaged: damaged[key]
+  }));
+  const form = equipmentReturnFormState(items, note);
 
   const stepReturned = (key: EquipmentItemKey, delta: number) => {
-    setReturned((prev) => ({ ...prev, [key]: Math.min(sent[key], Math.max(0, prev[key] + delta)) }));
+    const next = stepEquipmentCount(returned[key], delta, 0, sent[key]);
+    setReturned((prev) => ({
+      ...prev,
+      [key]: stepEquipmentCount(prev[key], delta, 0, sent[key])
+    }));
     // Damaged items are a subset of returned: keep the damaged count legal when returns shrink.
-    setDamaged((prev) => ({ ...prev, [key]: Math.min(prev[key], Math.min(sent[key], Math.max(0, returned[key] + delta))) }));
+    setDamaged((prev) => ({ ...prev, [key]: Math.min(prev[key], next) }));
+  };
+
+  const stepDamaged = (key: EquipmentItemKey, delta: number) => {
+    setDamaged((prev) => ({
+      ...prev,
+      [key]: stepEquipmentCount(prev[key], delta, 0, returned[key])
+    }));
   };
 
   const log = () => {
@@ -910,105 +1063,110 @@ export function EquipmentReturnCard({
 
   return (
     <View style={builderStyles.nestedCard}>
-      <Text style={builderStyles.sectionTitle}>Log equipment return</Text>
+      <Text style={builderStyles.sectionTitle}>Record equipment return</Text>
       <Text style={builderStyles.body}>
         Counts are recorded with this event on your device only (demo) — CaterCube operations
         reconciles real stock elsewhere. CaterCube plates &amp; chafing dishes, per the pickup
         checklist.
       </Text>
-      {(
-        [
-          { key: 'chafingDishes' as EquipmentItemKey, label: 'Chafing dishes' },
-          { key: 'plates' as EquipmentItemKey, label: 'Plates' },
-          { key: 'servingUtensils' as EquipmentItemKey, label: 'Serving utensil sets' }
-        ]
-      ).map(({ key, label }) => (
-        <View key={key} style={builderStyles.returnRow}>
-          <Text style={builderStyles.planLine}>{label}</Text>
-          <View style={builderStyles.returnSteppers}>
-            <Text
-              style={builderStyles.body}
-              accessibilityElementsHidden
-              importantForAccessibility="no"
-            >
-              returned
-            </Text>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={`One fewer ${label.toLowerCase()} returned`}
-              onPress={() => stepReturned(key, -1)}
-              style={builderStyles.stepButton}
-            >
-              <Text style={builderStyles.stepButtonText}>−</Text>
-            </Pressable>
-            <Text style={builderStyles.stepValue} accessibilityLabel={`${label} returned count`}>
-              {returned[key]}
-            </Text>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={`One more ${label.toLowerCase()} returned`}
-              onPress={() => stepReturned(key, 1)}
-              style={builderStyles.stepButton}
-            >
-              <Text style={builderStyles.stepButtonText}>+</Text>
-            </Pressable>
-            <Text
-              style={builderStyles.body}
-              accessibilityElementsHidden
-              importantForAccessibility="no"
-            >
-              damaged
-            </Text>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={`One fewer ${label.toLowerCase()} damaged`}
-              disabled={damaged[key] === 0}
-              onPress={() =>
-                setDamaged((prev) => ({ ...prev, [key]: Math.max(0, prev[key] - 1) }))
-              }
-              style={[
-                builderStyles.stepButton,
-                damaged[key] === 0 && builderStyles.stepButtonDisabled
-              ]}
-            >
-              <Text style={builderStyles.stepButtonText}>−</Text>
-            </Pressable>
-            <Text style={builderStyles.stepValue} accessibilityLabel={`${label} damaged count`}>
-              {damaged[key]}
-            </Text>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={`One more ${label.toLowerCase()} damaged`}
-              disabled={damaged[key] >= returned[key]}
-              onPress={() =>
-                setDamaged((prev) => ({ ...prev, [key]: Math.min(returned[key], prev[key] + 1) }))
-              }
-              style={[
-                builderStyles.stepButton,
-                damaged[key] >= returned[key] && builderStyles.stepButtonDisabled
-              ]}
-            >
-              <Text style={builderStyles.stepButtonText}>+</Text>
-            </Pressable>
+      {items.map((item) => {
+        const groups = equipmentCountGroups(item);
+        return (
+          <View key={item.key} style={builderStyles.itemGroup}>
+            <View style={builderStyles.itemHeader}>
+              <Text style={builderStyles.planLine}>{item.label}</Text>
+              <Text style={builderStyles.body}>Sent {item.sent}</Text>
+            </View>
+            {/* Wraps BETWEEN groups only: a count group moves as one unit, never splits. */}
+            <View style={builderStyles.countWrap}>
+              {[groups.returned, groups.damaged].map((group) => {
+                const isReturned = group.label === 'Returned';
+                const step = isReturned ? stepReturned : stepDamaged;
+                return (
+                  <View key={group.label} style={builderStyles.countGroup}>
+                    <Text style={builderStyles.countGroupLabel}>{group.label}</Text>
+                    {/* No flexWrap here: label + cluster stay together at any width or text size. */}
+                    <View style={builderStyles.countControls}>
+                      <Pressable
+                        accessibilityRole="button"
+                        accessibilityLabel={`One fewer ${item.label.toLowerCase()} ${group.label.toLowerCase()}`}
+                        {...(group.decrementDisabledReason
+                          ? { accessibilityHint: group.decrementDisabledReason }
+                          : {})}
+                        disabled={group.decrementDisabled}
+                        onPress={() => step(item.key, -1)}
+                        style={[
+                          builderStyles.stepButton,
+                          group.decrementDisabled && builderStyles.stepButtonDisabled
+                        ]}
+                      >
+                        <Text style={builderStyles.stepButtonText}>−</Text>
+                      </Pressable>
+                      <Text
+                        style={builderStyles.stepValue}
+                        accessibilityLabel={`${item.label} ${group.label.toLowerCase()} count`}
+                        accessibilityValue={{ text: group.valueAccessibilityText }}
+                      >
+                        {group.value}
+                      </Text>
+                      <Pressable
+                        accessibilityRole="button"
+                        accessibilityLabel={`One more ${item.label.toLowerCase()} ${group.label.toLowerCase()}`}
+                        {...(group.incrementDisabledReason
+                          ? { accessibilityHint: group.incrementDisabledReason }
+                          : {})}
+                        disabled={group.incrementDisabled}
+                        onPress={() => step(item.key, 1)}
+                        style={[
+                          builderStyles.stepButton,
+                          group.incrementDisabled && builderStyles.stepButtonDisabled
+                        ]}
+                      >
+                        <Text style={builderStyles.stepButtonText}>+</Text>
+                      </Pressable>
+                    </View>
+                  </View>
+                );
+              })}
+            </View>
           </View>
-        </View>
-      ))}
+        );
+      })}
       <Text style={builderStyles.body}>
-        {hasDiscrepancy
-          ? `Discrepancy: ${missingTotal} missing · ${damagedTotal} damaged. Describe what happened below — the supervisor reviews it before closeout.`
-          : 'All items accounted for so far.'}
+        Damaged is counted out of the returned total. Anything missing or damaged needs a note
+        before the return can be recorded.
+      </Text>
+      <View
+        style={[
+          builderStyles.notice,
+          form.hasDiscrepancy ? builderStyles.noticeWarn : builderStyles.noticeSafe
+        ]}
+      >
+        <Text
+          style={[
+            builderStyles.noticeText,
+            form.hasDiscrepancy ? builderStyles.noticeTextWarn : builderStyles.noticeTextSafe
+          ]}
+        >
+          {form.hasDiscrepancy
+            ? `Discrepancy: ${form.missingTotal} missing · ${form.damagedTotal} damaged — describe what happened below before recording. The supervisor reviews it before closeout.`
+            : 'All items accounted for so far.'}
+        </Text>
+      </View>
+      <Text style={builderStyles.countGroupLabel}>
+        {form.hasDiscrepancy ? 'What happened? (required)' : 'What happened? (optional)'}
       </Text>
       <TextInput
         accessibilityLabel="What happened to the missing or damaged items"
         accessibilityHint={
-          hasDiscrepancy
-            ? 'Required before the return can be logged'
+          form.hasDiscrepancy
+            ? 'Required before the return can be recorded'
             : 'Optional unless items are missing or damaged'
         }
         value={note}
         onChangeText={setNote}
         placeholder={
-          hasDiscrepancy ? 'e.g. two plates left at the venue; one lid cracked' : 'Optional note'
+          form.hasDiscrepancy ? 'e.g. two plates left at the venue; one lid cracked' : 'Optional note'
         }
         placeholderTextColor={tokens.colors.textSecondary}
         multiline
@@ -1017,31 +1175,36 @@ export function EquipmentReturnCard({
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={
-          noteMissing
-            ? 'Describe the missing or damaged items to enable logging the return'
-            : 'Log the equipment return (demo)'
+          form.submitDisabled
+            ? 'Describe the missing or damaged items to enable recording the return'
+            : 'Record the equipment return (demo)'
         }
-        disabled={noteMissing}
+        accessibilityHint={
+          form.submitDisabled
+            ? 'A discrepancy note is required before the return can be recorded'
+            : 'Saves these counts with this event on this device only'
+        }
+        disabled={form.submitDisabled}
         onPress={log}
         style={({ pressed }) => [
-          builderStyles.secondaryButton,
-          noteMissing && builderStyles.submitButtonDisabled,
-          pressed && !noteMissing && builderStyles.chipPressed
+          builderStyles.submitButton,
+          form.submitDisabled && builderStyles.submitButtonDisabled,
+          pressed && !form.submitDisabled && builderStyles.chipPressed
         ]}
       >
         <Text
           style={[
-            builderStyles.secondaryButtonText,
-            noteMissing && builderStyles.submitButtonTextDisabled
+            builderStyles.submitButtonText,
+            form.submitDisabled && builderStyles.submitButtonTextDisabled
           ]}
         >
-          Log equipment return (demo)
+          Record equipment return (demo)
         </Text>
       </Pressable>
-      {noteMissing ? (
-        <Text style={builderStyles.body}>
-          The log button stays unavailable until the discrepancy is described — the supervisor reads
-          this before signing off the closeout.
+      {form.submitDisabled ? (
+        <Text style={builderStyles.requiredNote}>
+          Add the note above to record the return — the supervisor reads it before signing off the
+          closeout.
         </Text>
       ) : null}
     </View>

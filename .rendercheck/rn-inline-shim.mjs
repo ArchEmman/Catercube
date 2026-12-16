@@ -6,7 +6,10 @@
  * saw a blank page. This shim maps the RN primitives to plain DOM with the SAME style objects
  * flattened to inline styles, so the real components render fully styled anywhere, and the DOM
  * can be rasterized to PNG without a browser. It is presentational only: no gestures, no native
- * layout, no accessibility-tree behaviour (accessibility props pass through as attributes).
+ * layout. Accessibility props are MAPPED to their DOM/ARIA equivalents (accessibilityRole → role,
+ * accessibilityLabel → aria-label, …) so static evidence carries real accessible names and roles —
+ * React 19 drops unknown camelCase props on plain DOM elements, so pass-through alone would
+ * silently lose every accessible name.
  */
 
 import React, { createContext, useContext } from 'react';
@@ -100,11 +103,70 @@ const blockTextBase = {
 /** True while rendering inside another <Text>, so nested text stays on the same line. */
 const InTextContext = createContext(false);
 
+/** RN accessibilityRole → ARIA role. `null` = no DOM equivalent (prop dropped). */
+const ROLE_MAP = {
+  header: 'heading',
+  none: 'presentation',
+  text: null
+};
+
+/**
+ * Convert React Native accessibility props to DOM attributes (react-native-web does the same in
+ * the live bundle; the static shim must too, or evidence pages lose every accessible name).
+ * RN-only props with no DOM meaning are dropped instead of leaking into the markup.
+ */
 function stripProps(rest) {
   const out = {};
   for (const [key, value] of Object.entries(rest ?? {})) {
     if (key === 'numberOfLines' || key === 'ellipsizeMode' || key === 'key') continue;
-    out[key] = value;
+    if (value === undefined || value === null) continue;
+    switch (key) {
+      case 'accessibilityRole': {
+        const role = Object.prototype.hasOwnProperty.call(ROLE_MAP, value)
+          ? ROLE_MAP[value]
+          : value;
+        if (role) out.role = role;
+        break;
+      }
+      case 'accessibilityLabel':
+        out['aria-label'] = value;
+        break;
+      case 'accessibilityHint':
+        out['aria-description'] = value;
+        break;
+      case 'accessibilityLiveRegion':
+        out['aria-live'] = value;
+        break;
+      case 'accessibilityElementsHidden':
+        if (value) out['aria-hidden'] = 'true';
+        break;
+      case 'importantForAccessibility':
+        if (value === 'no' || value === 'no-hide-descendants' || value === 'hide-descendants') {
+          out['aria-hidden'] = 'true';
+        }
+        break;
+      case 'accessibilityState': {
+        if (value === null || typeof value !== 'object') break;
+        if (value.disabled) out.disabled = true;
+        if (value.checked !== undefined && value.checked !== null) out['aria-checked'] = value.checked;
+        if (value.selected !== undefined && value.selected !== null) out['aria-selected'] = value.selected;
+        if (value.busy !== undefined && value.busy !== null) out['aria-busy'] = value.busy;
+        if (value.expanded !== undefined && value.expanded !== null) out['aria-expanded'] = value.expanded;
+        break;
+      }
+      case 'accessibilityValue': {
+        if (value === null || typeof value !== 'object') break;
+        if (value.text !== undefined && value.text !== null) out['aria-valuetext'] = value.text;
+        if (value.now !== undefined && value.now !== null) out['aria-valuenow'] = value.now;
+        if (value.min !== undefined && value.min !== null) out['aria-valuemin'] = value.min;
+        if (value.max !== undefined && value.max !== null) out['aria-valuemax'] = value.max;
+        break;
+      }
+      case 'accessible':
+        break;
+      default:
+        out[key] = value;
+    }
   }
   return out;
 }
@@ -186,6 +248,26 @@ export function StatusBar() {
   // No status bar in a DOM raster; the header inset already models the reserved space.
   return null;
 }
+
+/**
+ * Reduced-motion stand-in for evidence renders: answers "no reduced motion" immediately so the
+ * welcome screen settles into its resting state in static output. Never animates anything itself.
+ */
+export const AccessibilityInfo = {
+  isReduceMotionEnabled: () => Promise.resolve(false),
+  addEventListener: () => ({ remove() {} }),
+  removeEventListener() {}
+};
+
+/**
+ * Hardware-back stand-in: registration is a no-op in a DOM render (there is no Android back
+ * button in static evidence), and the subscription removes cleanly.
+ */
+export const BackHandler = {
+  addEventListener: () => ({ remove() {} }),
+  removeEventListener() {},
+  exitApp() {}
+};
 
 export const StyleSheet = {
   create(styles) {

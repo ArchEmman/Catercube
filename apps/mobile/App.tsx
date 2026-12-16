@@ -1,6 +1,8 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  BackHandler,
   Image,
+  Platform,
   Pressable,
   SafeAreaView,
   ScrollView,
@@ -44,6 +46,7 @@ import {
   EventTimeline,
   OpsDispatchCard,
   OrderedMenuCard,
+  PlanEventActionCard,
   PlanEventCard
 } from './src/event-builder-screens';
 import {
@@ -56,7 +59,8 @@ import {
   submitEventRequest,
   type EventBuilderDraft
 } from './src/event-builder';
-import { getDestinationsForRole } from './src/navigation';
+import { getAppDestinationsForRole } from './src/navigation';
+import { backActionFor, pushTabHistory } from './src/android-back';
 import { tokens } from './src/tokens';
 import {
   initialSessionPhase,
@@ -125,9 +129,18 @@ export interface AppProps {
   readonly initialDemoPrincipal?: Principal | null;
   /** Render seam: capture post-welcome surfaces without tapping through (evidence renders only). */
   readonly initialFirstRunSeen?: boolean;
+  /** Render seam: start on a specific tab (evidence renders only; production starts on `tabs[0]`). */
+  readonly initialTabId?: string;
+  /** Render seam: start with the planner open on Overview (evidence renders only). */
+  readonly initialBuilderOpen?: boolean;
 }
 
-export default function App({ initialDemoPrincipal, initialFirstRunSeen }: AppProps = {}) {
+export default function App({
+  initialDemoPrincipal,
+  initialFirstRunSeen,
+  initialTabId,
+  initialBuilderOpen
+}: AppProps = {}) {
   const auth = useAuthRuntime();
   /**
    * S29 polish — the demo session starts as the event host on the event workspace, so the first
@@ -151,14 +164,24 @@ export default function App({ initialDemoPrincipal, initialFirstRunSeen }: AppPr
    * S29 event-builder slice — the host plans a synthetic event locally (product-brief §3 steps
    * 2–6) through the real core rule engine (`createBookingRequest`). Local state only; no network.
    */
-  const [builderOpen, setBuilderOpen] = useState<boolean>(false);
+  const [builderOpen, setBuilderOpen] = useState<boolean>(initialBuilderOpen ?? false);
   const [builderDraft, setBuilderDraft] = useState<EventBuilderDraft>(createEmptyDraft());
   const [builderSubmitting, setBuilderSubmitting] = useState<boolean>(false);
   const [builderError, setBuilderError] = useState<string | null>(null);
   const [builderFieldErrors, setBuilderFieldErrors] = useState<
     Readonly<Record<string, string>> | null
   >(null);
-  const [activeTabId, setActiveTabId] = useState<string>('');
+  const [activeTabId, setActiveTabId] = useState<string>(initialTabId ?? '');
+  /**
+   * Android Back context (V1 usability remediation): tabs visited before the current one within
+   * the current role, and the session left behind when the persona switcher was opened — so Back
+   * walks back through role/tab flows and out of the switcher instead of exiting the app.
+   * Both are cleared whenever the persona itself changes.
+   */
+  const [tabHistory, setTabHistory] = useState<readonly string[]>([]);
+  const [switcherReturn, setSwitcherReturn] = useState<{ principal: Principal; tabId: string } | null>(
+    null
+  );
   const [guestCount, setGuestCount] = useState<number>(60);
   const [bannerMessage, setBannerMessage] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -372,21 +395,58 @@ export default function App({ initialDemoPrincipal, initialFirstRunSeen }: AppPr
 
   const destinations = useMemo(() => {
     if (!principal) return [];
-    const tabs = [...getDestinationsForRole(principal.role)];
     // Event-first navigation (S29 polish): the host's first tab is the event itself, ahead of
-    // discovery. Role separation and the 3–5 destination contract are untouched — this only
-    // reorders what the host sees first within the same role-scoped set.
-    if (principal.role === 'client') {
-      tabs.unshift({
-        id: 'overview',
-        label: 'Overview',
-        description: 'The event this session starts on: menu, quote, and safety brief at a glance.'
-      });
-    }
-    return tabs;
+    // discovery. Role separation and the 3–5 destination contract are untouched. One source of
+    // truth with the tab a persona lands on after a role switch (V1 remediation) — see
+    // `getAppDestinationsForRole` in navigation.ts.
+    return getAppDestinationsForRole(principal.role);
   }, [principal]);
 
   const currentTabId = activeTabId || destinations[0]?.id || '';
+
+  /**
+   * Android hardware Back (V1 usability remediation).
+   *
+   * The decision lives in `backActionFor` (pure, unit-tested); this effect only applies it:
+   * nested form → close (draft kept), persona switcher → return to the previous persona,
+   * tabs → pop the previous tab, root → decline so the platform default applies (the app
+   * backgrounds/exits at a true root, which is expected Android behaviour — Back must never
+   * exit from an in-app context). Registered on Android only: react-native-web warns that
+   * BackHandler is unsupported on web, and the browser has its own history.
+   */
+  useEffect(() => {
+    if (Platform.OS !== 'android') return undefined;
+    const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
+      const action = backActionFor({
+        welcomeVisible: !firstRunSeen,
+        // No modal/dialog surface exists in the V1 build; the layer is wired (and tested) so a
+        // future dialog would close first. Stated honestly: always false in this pilot.
+        dialogOpen: false,
+        builderOpen,
+        switcherOpen: auth.mode.kind === 'demo_only' && principal === null,
+        canExitSwitcher: switcherReturn !== null,
+        tabHistory
+      });
+      switch (action.kind) {
+        case 'close_dialog':
+          return true;
+        case 'close_builder':
+          closeBuilder();
+          return true;
+        case 'exit_switcher':
+          restoreSwitcher();
+          return true;
+        case 'pop_tab':
+          setTabHistory(action.history);
+          setActiveTabId(action.tabId);
+          return true;
+        case 'root':
+        default:
+          return false;
+      }
+    });
+    return () => subscription.remove();
+  }, [auth.mode.kind, firstRunSeen, principal, builderOpen, switcherReturn, tabHistory]);
 
   const scopedBookings = useMemo(() => {
     if (!principal) return [];
@@ -399,6 +459,12 @@ export default function App({ initialDemoPrincipal, initialFirstRunSeen }: AppPr
     () => DEMO_VENDORS.filter((v) => v.verificationStatus === 'VERIFIED_PILOT_PARTNER'),
     []
   );
+
+  /** The caterer catalog attached to the signed-in persona (vendor personas only), for My Kitchen. */
+  const vendorCatalog = useMemo(() => {
+    if (!principal?.vendorId) return null;
+    return DEMO_VENDORS.find((v) => v.id === principal.vendorId) ?? null;
+  }, [principal]);
 
   const sampleQuote = useMemo(
     () =>
@@ -440,8 +506,15 @@ export default function App({ initialDemoPrincipal, initialFirstRunSeen }: AppPr
       setSessionPhase({ kind: 'signed_out', notice: 'signed_out' });
       void shell.signOut();
     }
+    // In the demo build "Switch role" opens the persona switcher, not a real sign-out: remember
+    // where the user was so hardware Back from the switcher returns to this exact persona and tab
+    // instead of exiting the app (V1 usability remediation).
+    if (auth.mode.kind === 'demo_only' && principal) {
+      setSwitcherReturn({ principal, tabId: currentTabId });
+    }
     setPrincipal(null);
     setActiveTabId('');
+    setTabHistory([]);
     setBannerMessage(null);
     setErrorMessage(null);
     // Sign-in form and quote-preview input both belong to the previous session.
@@ -455,10 +528,31 @@ export default function App({ initialDemoPrincipal, initialFirstRunSeen }: AppPr
     setGuestCount(60);
   }
 
+  /**
+   * Restore the persona left behind when the switcher was opened (hardware Back). The builder
+   * was NOT reset when the switcher opened, so returning lands on the exact prior context —
+   * including a planner that was open. Tabs come back exactly as they were left; the back
+   * history starts fresh (the switcher is a context break).
+   */
+  function restoreSwitcher() {
+    const saved = switcherReturn;
+    if (!saved) return;
+    setSwitcherReturn(null);
+    setPrincipal(saved.principal);
+    setActiveTabId(saved.tabId);
+    setBannerMessage(null);
+    setErrorMessage(null);
+  }
+
   function selectPrincipal(next: Principal) {
     setPrincipal(next);
-    const tabs = getDestinationsForRole(next.role);
+    // Land on the role's PRIMARY work area — the same `tabs[0]` the tab bar renders: the host
+    // on Overview (the Plan an event action lives there), the caterer on Orders, crew and
+    // supervisor on Assigned Jobs (V1 usability remediation).
+    const tabs = getAppDestinationsForRole(next.role);
     setActiveTabId(tabs[0]?.id ?? '');
+    setTabHistory([]);
+    setSwitcherReturn(null);
     setBannerMessage(null);
     setErrorMessage(null);
     // The builder belongs to the host's session; a persona switch must not inherit a half-built
@@ -468,6 +562,40 @@ export default function App({ initialDemoPrincipal, initialFirstRunSeen }: AppPr
     setBuilderSubmitting(false);
     setBuilderError(null);
     setBuilderFieldErrors(null);
+  }
+
+  /** Tab press: record the tab we came from (so Back can return), close a planner left open on
+   *  the old tab (the draft is kept), and only then switch. Tapping the active tab is a no-op. */
+  function selectTab(tabId: string) {
+    if (tabId === currentTabId) return;
+    setTabHistory((prev) => pushTabHistory(prev, currentTabId, tabId));
+    if (builderOpen) setBuilderOpen(false);
+    setActiveTabId(tabId);
+  }
+
+  /** Open the step-by-step planner on the current surface. The draft survives close/reopen and
+   *  Back — only a successful send or a persona switch starts a fresh one. */
+  function openBuilder() {
+    setBuilderError(null);
+    setBuilderFieldErrors(null);
+    setBuilderOpen(true);
+  }
+
+  /** Close the planner without sending (the Close button and Android Back both land here). */
+  function closeBuilder() {
+    setBuilderOpen(false);
+    setBuilderError(null);
+    setBuilderFieldErrors(null);
+  }
+
+  /** One draft-patch path for every surface that renders the planner: choosing a different
+   *  caterer resets the dishes/choices that belonged to the old one (via `selectVendor`). */
+  function patchBuilderDraft(patch: Partial<EventBuilderDraft>) {
+    setBuilderDraft((prev) =>
+      patch.vendorId != null && patch.vendorId !== prev.vendorId
+        ? selectVendor(prev, patch.vendorId)
+        : { ...prev, ...patch }
+    );
   }
 
   /**
@@ -503,8 +631,13 @@ export default function App({ initialDemoPrincipal, initialFirstRunSeen }: AppPr
     setBuilderOpen(false);
     setBuilderDraft(createEmptyDraft());
     setBuilderFieldErrors(null);
+    // Make the route back obvious (V1 remediation): land on My Events where the new request is
+    // the first card with its timeline, record where we came from so Back returns there, and
+    // point at it in the banner. The disclosure wording is unchanged — only a sentence is added.
+    setTabHistory((prev) => pushTabHistory(prev, currentTabId, 'bookings'));
+    setActiveTabId('bookings');
     setBannerMessage(
-      'Request saved on this device as REQUESTED — simulated only; nobody was contacted. The caterer decides next in this preview.'
+      'Request saved on this device as REQUESTED — simulated only; nobody was contacted. The caterer decides next in this preview. Find it as the first card under My Events, with its request timeline.'
     );
   }
 
@@ -575,19 +708,21 @@ export default function App({ initialDemoPrincipal, initialFirstRunSeen }: AppPr
           explanation and honest copy carry the rest. */}
       {auth.mode.kind === 'demo_only' ? <PreviewChip /> : null}
 
+      {/* Feedback sits ABOVE the scroll area (V1 remediation): after an action the confirmation
+          or error must be visible without scrolling back to the top of the list. */}
+      {errorMessage ? (
+        <View accessibilityRole="alert" style={styles.errorBanner}>
+          <Text style={styles.errorBannerText}>{errorMessage}</Text>
+        </View>
+      ) : null}
+
+      {bannerMessage ? (
+        <View accessibilityLiveRegion="polite" style={styles.okBanner}>
+          <Text style={styles.okBannerText}>{bannerMessage}</Text>
+        </View>
+      ) : null}
+
       <ScrollView contentContainerStyle={styles.scrollContent}>
-        {errorMessage ? (
-          <View accessibilityRole="alert" style={styles.errorBanner}>
-            <Text style={styles.errorBannerText}>{errorMessage}</Text>
-          </View>
-        ) : null}
-
-        {bannerMessage ? (
-          <View accessibilityLiveRegion="polite" style={styles.okBanner}>
-            <Text style={styles.okBannerText}>{bannerMessage}</Text>
-          </View>
-        ) : null}
-
         {auth.mode.kind === 'enabled' ? (
           /*
            * Real provider mode. Exactly one of these renders, and none of them can reach the demo
@@ -678,6 +813,9 @@ export default function App({ initialDemoPrincipal, initialFirstRunSeen }: AppPr
               {groupPrincipalsForDisplay(MOBILE_PRINCIPALS).map(({ group, members }) => (
                 <View key={group.role} style={styles.identityGroup}>
                   <Text style={styles.identityGroupLabel}>{group.label}</Text>
+                  {/* Task orientation (V1 remediation): say what stepping into this persona DOES
+                      before the evaluator picks — the owner could not tell which role to use. */}
+                  <Text style={styles.identityGroupTask}>{group.task}</Text>
                   <View style={styles.identityGroupList}>
                     {members.map((p, index) => {
                       const subtitle = identitySubtitle(p, group.label);
@@ -729,57 +867,33 @@ export default function App({ initialDemoPrincipal, initialFirstRunSeen }: AppPr
                 Active as {shortName(principal.name)} · {roleLabel(principal.role)}
               </Text>
             </View>
-            {/* Event-first workspace (S29 polish): the host's first tab IS the event. */}
-            {principal.role === 'client' && currentTabId === 'overview' && firstEventOverview ? (
-              <EventOverviewCard model={firstEventOverview} />
+            {/* Event-first workspace (S29 polish): the host's first tab IS the event — now with
+                the prominent Plan an event action (V1 remediation). While the planner is open it
+                takes over this surface; Close/Back returns here with the draft kept. */}
+            {principal.role === 'client' && currentTabId === 'overview' ? (
+              builderOpen ? (
+                <PlanEventCard
+                  draft={builderDraft}
+                  vendors={verifiedVendors}
+                  onDraft={patchBuilderDraft}
+                  onSubmit={submitLocalEventRequest}
+                  onClose={closeBuilder}
+                  submitting={builderSubmitting}
+                  error={builderError}
+                  fieldErrors={builderFieldErrors}
+                />
+              ) : (
+                <>
+                  {firstEventOverview ? <EventOverviewCard model={firstEventOverview} /> : null}
+                  <PlanEventActionCard onOpen={openBuilder} />
+                </>
+              )
             ) : null}
 
-            {/* Client: Discover Verified Caterers & Quote Preview */}
+            {/* Client: browse verified caterers + estimate a quote. Planning lives on Overview
+                (V1 remediation) — this tab stays focused on browsing caterers. */}
             {principal.role === 'client' && currentTabId === 'discover' ? (
               <View style={{ gap: tokens.spacing.md }}>
-                {builderOpen ? (
-                  <PlanEventCard
-                    draft={builderDraft}
-                    vendors={verifiedVendors}
-                    onDraft={(patch) =>
-                      setBuilderDraft((prev) =>
-                        patch.vendorId != null && patch.vendorId !== prev.vendorId
-                          ? selectVendor(prev, patch.vendorId)
-                          : { ...prev, ...patch }
-                      )
-                    }
-                    onSubmit={submitLocalEventRequest}
-                    submitting={builderSubmitting}
-                    error={builderError}
-                    fieldErrors={builderFieldErrors}
-                  />
-                ) : (
-                  <View style={styles.card}>
-                    <Text style={styles.sectionTitle}>Plan a new event</Text>
-                    <Text style={styles.bodySecondary}>
-                      Pick a verified caterer, choose dishes with allergen information, set the
-                      guest count and day, review the safety brief, and send a simulated request.
-                      Nothing leaves this device.
-                    </Text>
-                    <Pressable
-                      accessibilityRole="button"
-                      accessibilityLabel="Start planning a new event"
-                      onPress={() => {
-                        setBuilderDraft(createEmptyDraft());
-                        setBuilderError(null);
-                        setBuilderFieldErrors(null);
-                        setBuilderOpen(true);
-                      }}
-                      style={({ pressed }) => [
-                        styles.primaryBtn,
-                        pressed && { backgroundColor: '#2b2b26' }
-                      ]}
-                    >
-                      <Text style={styles.primaryBtnText}>Start planning</Text>
-                    </Pressable>
-                  </View>
-                )}
-
                 <View style={styles.card}>
                   <Text style={styles.sectionTitle}>Verified Pilot Caterers</Text>
                   <Text style={styles.bodySecondary}>
@@ -797,6 +911,10 @@ export default function App({ initialDemoPrincipal, initialFirstRunSeen }: AppPr
                       </View>
                     </View>
                   ))}
+                  <Text style={styles.caption}>
+                    To plan an event, use Plan an event on the Overview tab — this tab stays
+                    focused on browsing.
+                  </Text>
                 </View>
 
                 <View style={styles.card}>
@@ -853,13 +971,36 @@ export default function App({ initialDemoPrincipal, initialFirstRunSeen }: AppPr
               currentTabId === 'incoming' ||
               currentTabId === 'jobs') && (
               <View style={{ gap: tokens.spacing.md }}>
-                {scopedBookings.length === 0 ? (
-                  <View style={styles.card}>
-                    <Text style={styles.sectionTitle}>No Assigned Events</Text>
-                    <Text style={styles.bodySecondary}>
-                      Least-privilege authorization hides bookings not owned by or assigned to you.
-                    </Text>
-                  </View>
+                {builderOpen ? (
+                  /* The planner opened from My Events' empty state renders here (V1 remediation);
+                     Close/Back returns to the same tab with the draft kept. */
+                  <PlanEventCard
+                    draft={builderDraft}
+                    vendors={verifiedVendors}
+                    onDraft={patchBuilderDraft}
+                    onSubmit={submitLocalEventRequest}
+                    onClose={closeBuilder}
+                    submitting={builderSubmitting}
+                    error={builderError}
+                    fieldErrors={builderFieldErrors}
+                  />
+                ) : scopedBookings.length === 0 ? (
+                  principal.role === 'client' ? (
+                    /* Host empty state carries the same Plan an event action as Overview, so the
+                       next step is obvious from either host surface (V1 remediation). */
+                    <PlanEventActionCard
+                      heading="No events yet"
+                      body="Plan an event and this tab will show its request and timeline here. Least-privilege authorization still hides events not owned by you."
+                      onOpen={openBuilder}
+                    />
+                  ) : (
+                    <View style={styles.card}>
+                      <Text style={styles.sectionTitle}>No Assigned Events</Text>
+                      <Text style={styles.bodySecondary}>
+                        Least-privilege authorization hides bookings not owned by or assigned to you.
+                      </Text>
+                    </View>
+                  )
                 ) : (
                   scopedBookings.map((b) => (
                     <View key={b.id} style={styles.card}>
@@ -929,12 +1070,17 @@ export default function App({ initialDemoPrincipal, initialFirstRunSeen }: AppPr
                         />
                       ) : null}
 
-                      {/* Vendor Mobile Controls */}
+                      {/* Vendor Mobile Controls. The core refuses acceptance before the allergy
+                          brief is acknowledged, so the accept control only appears once the
+                          prerequisite is met — a button that always errored was a dead control
+                          (V1 remediation). One clear next step at a time. */}
                       {principal.role === 'vendor' && b.status === 'REQUESTED' ? (
                         <View style={styles.actionStack}>
                           {!b.safetyBrief.vendorAcknowledgedAt ? (
                             <Pressable
                               accessibilityRole="button"
+                              accessibilityLabel="Acknowledge Allergy Brief"
+                              accessibilityHint="Required before the order can be accepted"
                               onPress={() =>
                                 applyMutation(
                                   b.id,
@@ -945,7 +1091,7 @@ export default function App({ initialDemoPrincipal, initialFirstRunSeen }: AppPr
                                       new Date().toISOString(),
                                       'Vendor acknowledged allergen brief on mobile.'
                                     ),
-                                  'Allergy brief acknowledged.'
+                                  'Allergy brief acknowledged — you can now accept the order.'
                                 )
                               }
                               style={styles.primaryBtn}
@@ -954,27 +1100,30 @@ export default function App({ initialDemoPrincipal, initialFirstRunSeen }: AppPr
                                 1. Acknowledge Allergy Brief
                               </Text>
                             </Pressable>
-                          ) : null}
-                          <Pressable
-                            accessibilityRole="button"
-                            onPress={() =>
-                              applyMutation(
-                                b.id,
-                                (rec) =>
-                                  transitionBookingStatus(
-                                    rec,
-                                    'VENDOR_ACCEPTED' satisfies BookingStatus,
-                                    principal,
-                                    new Date().toISOString(),
-                                    'Accepted via vendor mobile flow.'
-                                  ),
-                                'Order marked VENDOR_ACCEPTED.'
-                              )
-                            }
-                            style={styles.primaryBtn}
-                          >
-                            <Text style={styles.primaryBtnText}>Accept Catering Order</Text>
-                          </Pressable>
+                          ) : (
+                            <Pressable
+                              accessibilityRole="button"
+                              accessibilityLabel="Accept Catering Order"
+                              accessibilityHint="Available now that the allergy brief is acknowledged"
+                              onPress={() =>
+                                applyMutation(
+                                  b.id,
+                                  (rec) =>
+                                    transitionBookingStatus(
+                                      rec,
+                                      'VENDOR_ACCEPTED' satisfies BookingStatus,
+                                      principal,
+                                      new Date().toISOString(),
+                                      'Accepted via vendor mobile flow.'
+                                    ),
+                                  'Order marked VENDOR_ACCEPTED.'
+                                )
+                              }
+                              style={styles.primaryBtn}
+                            >
+                              <Text style={styles.primaryBtnText}>Accept Catering Order</Text>
+                            </Pressable>
+                          )}
                         </View>
                       ) : null}
 
@@ -1154,11 +1303,152 @@ export default function App({ initialDemoPrincipal, initialFirstRunSeen }: AppPr
               </View>
             )}
 
-            {/* Secondary Role Tabs (Catalog / Payouts / Equipment / Support) */}
+            {/* My Kitchen (V1 remediation): the tab promised "menu items, allergen declarations,
+                and verification status" but only ever showed the privacy box — show the actual
+                declared catalog for the attached caterer (fixture data, nothing invented). */}
+            {principal.role === 'vendor' && currentTabId === 'catalog' ? (
+              <View style={styles.card}>
+                <Text style={styles.sectionTitle}>
+                  {destinations.find((d) => d.id === 'catalog')?.label}
+                </Text>
+                <Text style={styles.bodyPrimary}>
+                  {destinations.find((d) => d.id === 'catalog')?.description}
+                </Text>
+                {vendorCatalog ? (
+                  <View style={styles.nestedCard}>
+                    <Text style={styles.cardHeading}>{vendorCatalog.displayName}</Text>
+                    <Text style={styles.bodySecondary}>
+                      {vendorCatalog.cuisines.join(' · ')} · {vendorCatalog.minGuests}–
+                      {vendorCatalog.maxGuests} guests
+                    </Text>
+                    <View style={[styles.pillSafe, { alignSelf: 'flex-start', marginTop: 6 }]}>
+                      <Text style={styles.pillSafeText}>{vendorCatalog.verificationStatus}</Text>
+                    </View>
+                    {vendorCatalog.menuItems.map((item) => (
+                      <View key={item.id} style={{ gap: 2, marginTop: 8 }}>
+                        <Text style={styles.bodyPrimary}>
+                          {item.name} · {formatInrFromPaise(item.perGuestPaise)}/plate
+                        </Text>
+                        <Text style={styles.bodySecondary}>
+                          {item.dietaryType === 'non_veg'
+                            ? 'Non-vegetarian'
+                            : item.dietaryType === 'jain_adaptable'
+                              ? 'Vegetarian · Jain-adaptable'
+                              : 'Vegetarian'}
+                          {item.declaredAllergens.length > 0
+                            ? ` · contains: ${item.declaredAllergens.join(', ')}`
+                            : ' · no declared allergens'}
+                        </Text>
+                        {item.customizationOptions.length > 0 ? (
+                          <Text style={styles.caption}>
+                            Options: {item.customizationOptions.join(', ')}
+                          </Text>
+                        ) : null}
+                      </View>
+                    ))}
+                  </View>
+                ) : (
+                  <Text style={styles.bodySecondary}>
+                    No caterer catalog is attached to this persona in the pilot fixtures.
+                  </Text>
+                )}
+                <View style={styles.nestedCard}>
+                  <Text style={styles.cardHeading}>Pilot Privacy &amp; Integration Status</Text>
+                  <Text style={styles.bodySecondary}>
+                    • Masked calling, SMS/WhatsApp OTP, and live payment capture are disabled until
+                    India provider contracts (`D-007`) and commercial terms (`D-006`) are approved.
+                  </Text>
+                  <Text style={styles.bodySecondary}>
+                    • Stage checklists and equipment counts are active; call recording, event video,
+                    and continuous client-visible GPS remain off (`R-003`).
+                  </Text>
+                </View>
+              </View>
+            ) : null}
+
+            {/* Equipment tab (V1 remediation): the owner looked here to record returns and found
+                only the privacy box. Show each assigned event's equipment state, say exactly
+                WHERE the return is recorded, and jump straight to that surface. */}
+            {(principal.role === 'field_worker' || principal.role === 'supervisor') &&
+            currentTabId === 'equipment' ? (
+              <View style={styles.card}>
+                <Text style={styles.sectionTitle}>
+                  {destinations.find((d) => d.id === 'equipment')?.label}
+                </Text>
+                <Text style={styles.bodyPrimary}>
+                  {destinations.find((d) => d.id === 'equipment')?.description}
+                </Text>
+                {scopedBookings.length === 0 ? (
+                  <Text style={styles.bodySecondary}>
+                    No events are assigned to you, so there is no equipment to reconcile.
+                  </Text>
+                ) : (
+                  scopedBookings.map((b) => {
+                    const raw = bookings.find((x) => x.id === b.id);
+                    if (!raw) return null;
+                    const sentLine = `${raw.equipment.chafingDishesSent} chafing dishes · ${raw.equipment.platesSent} plates · ${raw.equipment.servingUtensilsSent} serving utensil sets dispatched`;
+                    return (
+                      <View key={b.id} style={styles.nestedCard}>
+                        <Text style={styles.cardHeading}>
+                          {b.guestCount} Guests ·{' '}
+                          {(b.venueSummary.split(',')[0] ?? '').split(' (')[0] ?? ''}
+                        </Text>
+                        <Text style={styles.bodySecondary}>{sentLine}</Text>
+                        {raw.status === 'SERVING_STARTED' ? (
+                          <>
+                            <Text style={styles.bodySecondary}>
+                              Record the return on this event in Assigned Jobs — the Record
+                              equipment return form is open there while serving is in progress.
+                            </Text>
+                            <Pressable
+                              accessibilityRole="button"
+                              accessibilityLabel="Open Assigned Jobs to record the equipment return"
+                              onPress={() => selectTab('jobs')}
+                              style={({ pressed }) => [
+                                styles.secondaryBtn,
+                                pressed && { backgroundColor: tokens.colors.subtle }
+                              ]}
+                            >
+                              <Text style={styles.secondaryBtnText}>Open Assigned Jobs</Text>
+                            </Pressable>
+                          </>
+                        ) : raw.status === 'EQUIPMENT_RETURNED' ? (
+                          <Text style={styles.bodySecondary}>
+                            {equipmentReconciliationModel(raw).hasDiscrepancy
+                              ? `Return recorded: ${equipmentReconciliationModel(raw).missingTotal} missing · ${equipmentReconciliationModel(raw).damagedTotal} damaged — the supervisor reviews it in Assigned Jobs.`
+                              : 'Return recorded: all items accounted for.'}
+                          </Text>
+                        ) : raw.status === 'CLOSED' ? (
+                          <Text style={styles.bodySecondary}>
+                            Return recorded and signed off — this event is complete.
+                          </Text>
+                        ) : (
+                          <Text style={styles.bodySecondary}>
+                            The equipment return is recorded from Assigned Jobs once serving has
+                            started.
+                          </Text>
+                        )}
+                      </View>
+                    );
+                  })
+                )}
+                <View style={styles.nestedCard}>
+                  <Text style={styles.cardHeading}>Pilot Privacy &amp; Integration Status</Text>
+                  <Text style={styles.bodySecondary}>
+                    • Masked calling, SMS/WhatsApp OTP, and live payment capture are disabled until
+                    India provider contracts (`D-007`) and commercial terms (`D-006`) are approved.
+                  </Text>
+                  <Text style={styles.bodySecondary}>
+                    • Stage checklists and equipment counts are active; call recording, event video,
+                    and continuous client-visible GPS remain off (`R-003`).
+                  </Text>
+                </View>
+              </View>
+            ) : null}
+
+            {/* Remaining secondary tabs (Support / Payouts / Incident & SOP): honest status only. */}
             {(currentTabId === 'support' ||
-              currentTabId === 'catalog' ||
               currentTabId === 'settlement' ||
-              currentTabId === 'equipment' ||
               currentTabId === 'escalation') && (
               <View style={styles.card}>
                 <Text style={styles.sectionTitle}>
@@ -1195,7 +1485,8 @@ export default function App({ initialDemoPrincipal, initialFirstRunSeen }: AppPr
                 key={tab.id}
                 accessibilityRole="tab"
                 accessibilityState={{ selected: active }}
-                onPress={() => setActiveTabId(tab.id)}
+                accessibilityLabel={tab.label}
+                onPress={() => selectTab(tab.id)}
                 style={[styles.tabItem, active ? styles.tabItemActive : null]}
               >
                 <Text style={[styles.tabLabel, active ? styles.tabLabelActive : null]}>
@@ -1341,6 +1632,13 @@ const styles = StyleSheet.create({
     textTransform: 'uppercase',
     color: tokens.colors.textSecondary
   },
+  identityGroupTask: {
+    // What the persona does, in one line — the missing orientation the owner asked for.
+    fontSize: 13,
+    lineHeight: 18,
+    color: tokens.colors.textSecondary,
+    marginBottom: 4
+  },
   identityGroupList: {
     borderWidth: 1,
     borderColor: tokens.colors.border,
@@ -1459,7 +1757,10 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: tokens.colors.danger,
     padding: 12,
-    borderRadius: tokens.radius.md
+    borderRadius: tokens.radius.md,
+    // Outside the ScrollView now: keep the scroll area's gutters so the banner aligns with it.
+    marginHorizontal: tokens.spacing.md,
+    marginTop: tokens.spacing.xs
   },
   errorBannerText: {
     color: tokens.colors.danger,
@@ -1471,7 +1772,9 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: tokens.colors.safe,
     padding: 12,
-    borderRadius: tokens.radius.md
+    borderRadius: tokens.radius.md,
+    marginHorizontal: tokens.spacing.md,
+    marginTop: tokens.spacing.xs
   },
   okBannerText: {
     color: tokens.colors.safe,

@@ -1,6 +1,80 @@
 # CaterCube progress log
 
-## Current snapshot — session date 2026-12-04 (Session 30 round 14 — toggleCustomization comment matches implementation; record/review dates distinguished from GitHub run timestamps with the chronology conflict UNRESOLVED; V2-B paused awaiting owner 50%-gate confirmation; no build)
+## Current snapshot — session date 2026-12-14 (Session 31 round 15 — V1 usability remediation from the owner's Android report: Plan an event on Overview, task-oriented role switching, grouped equipment-return controls, Android Back as in-app navigation; gates green; NO build; V1 owner acceptance still PENDING)
+
+- **Directive round 15:** fix the V1 discoverability/navigation blockers the owner reported with
+  their Android screenshots (11 files treated as evidence, not a complete bug list): no obvious
+  way to start an event, unclear which persona to use, no findable equipment-return/damage entry,
+  a damaged-count control wrapping away from its label, and hardware Back exiting the app.
+  Preserve the synthetic/local-only boundary, safety wording and core authorization; keep V2-B
+  paused; no EAS/APK build until the fixes are reviewed and explicitly authorized; verify narrow
+  width/larger text as far as the sandbox allows and state evidence kinds honestly.
+- **Planner placement:** the host Overview always carries the prominent **Plan an event** action
+  (`PlanEventActionCard`), and My Events' empty state carries the same action; the planner
+  (`PlanEventCard`) renders on Overview and on My Events while open, with a **Close planner**
+  control in its header (visible from step 1 — the old placement only appeared after a caterer
+  was chosen). Caterers stays browsing-only with an orientation hint pointing at Overview. After
+  a send the app lands on My Events (tab history records the origin surface so Back returns),
+  and the banner — disclosure wording byte-preserved — points at the first card and its request
+  timeline.
+- **Task-oriented switching:** every persona group states its task (`identities.ts` `task` /
+  `personaTask`, rendered under the group label in the switcher); post-switch landing routes
+  through the new `getAppDestinationsForRole(role)` — the same `tabs[0]` the tab bar renders
+  (host → Overview, caterer → Orders, crew/supervisor → Assigned Jobs) — via
+  `selectPrincipal` and the destinations memo; the shared bookings are never cleared by a
+  switch (pinned by test), so the same synthetic event stays available across roles; admin
+  remains excluded from the mobile switcher.
+- **Equipment return redesign:** per-item groups (`Sent N` header) with Returned/Damaged as
+  atomic control clusters — label directly above, `minWidth: 148`, no `flexWrap` inside the
+  cluster, wrapping only between groups; pure model `stepEquipmentCount` / `equipmentCountGroups`
+  / `equipmentReturnFormState` supply bounds, disabled-state reasons (announced as
+  accessibilityHints only while disabled), value text ("99 of 100 sent"), totals and the
+  discrepancy-note gate; visible warn copy ("What happened? (required…)", "Damaged is counted
+  out of the returned total…", "Describe the missing or damaged items to enable recording the
+  return"); action renamed to **Record equipment return (demo)** (old "Log equipment return"
+  copy removed, asserted).
+- **Android hardware Back:** new pure module `src/android-back.ts` — `backActionFor(ctx)` walks
+  welcome (decline) → dialog → switcher → planner → tab history → root (decline, so the platform
+  default applies; never swallowed, `BackHandler.exitApp` absent), plus `pushTabHistory` (no-op
+  on the active tab / empty origin). `App.tsx` registers the handler Android-only (react-native-web
+  warns on web; browsers have history), disposes the subscription, and maps every action to
+  state: Close keeps the draft; "Switch role" saves `{principal, tabId}` so Back from the
+  switcher restores the exact prior persona and tab; a direct persona pick still resets via
+  `selectPrincipal`. Root-screen behavior is pinned by tests as an expected platform default.
+- **First-time-user review extras (beyond the named issues):** the vendor accept control only
+  appears once the allergy brief is acknowledged (it previously always errored — a dead
+  control); action banners moved above the scroll area (visible without scrolling back); My
+  Kitchen shows the declared vendor catalog instead of only the privacy box; the Equipment tab
+  shows per-event sent/return state with a jump to Assigned Jobs where recording actually
+  happens; secondary tabs no longer promise content they do not show (descriptions corrected).
+- **Harness fixes found along the way:** `rn-inline-shim.mjs` now maps RN accessibility props to
+  real ARIA (React 19 drops camelCase props on DOM elements — the static a11y checks were
+  silently failing); `rasterize.mjs` respects `min-width` and only wraps rows with
+  `flex-wrap: wrap` (the old unconditional wrap invented a cluster split React Native would not
+  draw); shim gained `AccessibilityInfo`/`BackHandler` exports (the render crash from round 4's
+  V1 import); a new render page captures the planner open on Overview via the
+  `initialBuilderOpen` seam.
+- **Gates re-run (exact):** `npm audit --audit-level=high` **0 vulnerabilities**; `npm run
+  typecheck` **0 errors**; `npm test` **906/0** (core 92 + admin 403 + mobile **411** — 24 new
+  behavior/wiring tests: android-back decision matrix + App wiring, equipment model + screen
+  structure, app-destinations landing, persona tasks, disclosure preservation); `npm run build`
+  ok; render suite all green (firstjourney 9 pages, event-builder 6, bookings 6, signin 14,
+  contrast all pass, mode-check ok); **smoke-live 86/86** (baseline 81 + 5 new checks).
+  Before/after evidence at `.rendercheck/out/before|after/*.png` (320 px @2x; before regenerated
+  from a pristine `c3928c3` worktree with the same fixed pipeline — the original capture was lost
+  in a workspace cleanup, stated plainly). Render evidence = structure/copy/colour at phone
+  width only: **no emulator or device exists in this sandbox**, so Android Back keypresses,
+  TalkBack, larger-text zoom and gestures remain owner/device checks — never claimed as passed.
+- **APK reconciliation (resolved, recorded in `PILOT_RELEASE_PLAN.md` §5d):** the APK on the
+  owner's device is the V1 build `c240dde7…` (source `d13be84`, sha256 `41b6e267…850a9`); the
+  screenshots match sources ≤ `d13be84`; this checkout (`c3928c3` + remediation) is a strict
+  superset — the installed APK lacks V2-A and this remediation. Rebuild = versionCode 3, only
+  after explicit owner authorization. **No build requested; V2-B still paused; V1 owner
+  acceptance still pending** (these discoverability fixes are exactly what the acceptance waits
+  on). Left-edge floating widget: no `position:'absolute'`/`zIndex`/`elevation` anywhere in app
+  source (guard-tested) → judged OS-level overlay, pending a device screenshot to confirm.
+
+## Snapshot — session date 2026-12-04 (Session 30 round 14 — toggleCustomization comment matches implementation; record/review dates distinguished from GitHub run timestamps with the chronology conflict UNRESOLVED; V2-B paused awaiting owner 50%-gate confirmation; no build)
 
 - **Directive round 14:** keep V2-B paused; correct the `toggleCustomization` comment so it matches
   the implementation and preserves the core as the authoritative validator; distinguish the

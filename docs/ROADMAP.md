@@ -1,6 +1,10 @@
 # CaterCube roadmap
 
-**Overall state:** Gate 1 foundation complete. Gate 2/3/4 sandbox vertical slices implemented across `@catercube/core`, `@catercube/admin`, and `@catercube/mobile`, and **the primary client journey is now reachable end-to-end** (Session 3): a client can create an allergy-aware booking request that a vendor acknowledges and accepts, an admin dispatches, the field crew executes with safety gates, and an assigned supervisor closes out. Market/provider/policy decisions in Gate 0 remain open before production integrations or store release.
+**Overall state (V1 usability):** the owner's V1 acceptance blockers (discoverability of event
+planning, persona orientation, equipment-return placement, narrow-width control wrapping,
+Android Back exiting the app) are **remediated in code with green gates and before/after render
+evidence (`D-030`, 2026-12-14)** — owner review of that remediation is the open step before any
+versionCode-3 rebuild; V2-B stays paused until V1 acceptance. Gate 1 foundation complete. Gate 2/3/4 sandbox vertical slices implemented across `@catercube/core`, `@catercube/admin`, and `@catercube/mobile`, and **the primary client journey is now reachable end-to-end** (Session 3): a client can create an allergy-aware booking request that a vendor acknowledges and accepts, an admin dispatches, the field crew executes with safety gates, and an assigned supervisor closes out. Market/provider/policy decisions in Gate 0 remain open before production integrations or store release.
 
 ## Gate 0 — Owner decisions and validation (OPEN FOR POLICY/MARKET LOCK)
 - [x] Select launch country: India (owner-selected). [x] **Nationwide India launch intent, English first, public access confirmed (`D-020`).** [ ] **Still open:** serviceable-area/coverage matrix, city rollout sequence, additional languages, legal entity, and currency/tax treatment verification. **Nationwide intent is not a coverage or readiness claim.**

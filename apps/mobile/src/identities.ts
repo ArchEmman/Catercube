@@ -11,6 +11,12 @@ import { DEMO_VENDORS, type Principal, type Role } from '@catercube/core';
 export interface IdentityGroup {
   role: Role;
   label: string;
+  /**
+   * What stepping into this persona DOES in the pilot (V1 usability remediation): one line the
+   * switcher shows under the group heading so each demo persona is explained before it is picked.
+   * Derived from the actions these roles actually have in this build — no invented capabilities.
+   */
+  task: string;
 }
 
 /**
@@ -20,11 +26,32 @@ export interface IdentityGroup {
  * the Host identity should be reachable without scrolling past internal operations identities.
  */
 export const IDENTITY_GROUPS: readonly IdentityGroup[] = [
-  { role: 'client', label: 'Event host' },
-  { role: 'vendor', label: 'Partner caterer' },
-  { role: 'field_worker', label: 'Field crew' },
-  { role: 'supervisor', label: 'Field supervisor' }
+  {
+    role: 'client',
+    label: 'Event host',
+    task: 'Plans events and reviews the menu, quote, and safety brief.'
+  },
+  {
+    role: 'vendor',
+    label: 'Partner caterer',
+    task: 'Reviews incoming requests, acknowledges the allergy brief, and accepts orders.'
+  },
+  {
+    role: 'field_worker',
+    label: 'Field crew',
+    task: 'Records pickup, arrival, serving, and the equipment return counts.'
+  },
+  {
+    role: 'supervisor',
+    label: 'Field supervisor',
+    task: 'Reviews equipment discrepancies and signs off the event closeout.'
+  }
 ];
+
+/** The task line for a role's personas, or null for a role the mobile switcher never offers. */
+export function personaTask(role: Role): string | null {
+  return IDENTITY_GROUPS.find((group) => group.role === role)?.task ?? null;
+}
 
 /**
  * Fixture names are written as "Full Name (Descriptor)". Splitting lets the chooser show the person

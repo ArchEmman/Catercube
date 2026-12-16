@@ -107,6 +107,15 @@ write(
   React.createElement(App, { initialFirstRunSeen: true })
 );
 
+// 2b. The planner open on Overview (V1 remediation, render seam): the prominent Plan an event
+//     action in its open state — Close planner returns to the event card with the draft kept.
+write(
+  'firstjourney-planner-open.html',
+  'CaterCube pilot · event planner open on Overview',
+  'Real App render with the planner open on the Overview tab (render seam): the step flow sits where Plan an event was tapped, and Close planner returns to the event card + action — closing or Android Back keeps the draft.',
+  React.createElement(App, { initialFirstRunSeen: true, initialBuilderOpen: true })
+);
+
 // 3. The host Overview-tab card on its own, with the persistent marker.
 const overview = eventOverviewModel(createInitialDemoBookings()[0]);
 write(
@@ -175,9 +184,11 @@ PNG copies sit beside each page if you ever need a single image.</p>
 <a class="card" href="firstjourney-launch.html"><b>1 · Fresh launch — welcome step</b>
 <span>The full-screen welcome right after the splash: what is simulated, what is off, one "Explore the preview" action. The honest stand-in for sign-in (this pilot build has no real accounts).</span></a>
 <a class="card" href="firstjourney-workspace.html"><b>2 · Event workspace (after the welcome)</b>
-<span>Brand header (Android status-bar inset) → "Preview · Demo data" chip → persona bar → the synthetic event: menu + allergens, quote ₹1,10,330 + rate notice, allergy brief, equipment → host tabs with Overview first.</span></a>
+<span>Brand header (Android status-bar inset) → "Preview · Demo data" chip → persona bar → the synthetic event: menu + allergens, quote ₹1,10,330 + rate notice, allergy brief, equipment → host tabs with Overview first, plus the prominent Plan an event action.</span></a>
+<a class="card" href="firstjourney-planner-open.html"><b>2b · Event planner open on Overview</b>
+<span>Plan an event opened on the Overview tab: the full step flow with a Close planner control — closing (or Android Back) returns to the event card and keeps the draft.</span></a>
 <a class="card" href="firstjourney-persona-switcher.html"><b>3 · Persona switcher (after "Switch role")</b>
-<span>The event stays on screen; demo personas collapse into a compact secondary "Explore the pilot as" list. No fixture IDs anywhere.</span></a>
+<span>The event stays on screen; demo personas collapse into a compact secondary "Explore the pilot as" list, each group stating what that persona does. No fixture IDs anywhere.</span></a>
 <a class="card" href="firstjourney-vendor-view.html"><b>4 · Partner caterer view</b>
 <span>Role-scoped Orders tab: same event, human status labels, least-privilege projection (exact client venue hidden from the vendor), vendor action buttons.</span></a>
 <a class="card" href="firstjourney-supervisor-view.html"><b>5 · Field supervisor view</b>

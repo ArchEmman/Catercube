@@ -259,3 +259,39 @@ describe('first journey: App wiring guards (render-free source checks)', () => {
     assert.doesNotMatch(code, /<Text style=\{styles\.pillDarkText\}>\{b\.status\}<\/Text>/);
   });
 });
+
+describe('task-oriented persona switching (V1 usability remediation)', () => {
+  const appSource = readFileSync(fileURLToPath(new URL('../App.tsx', import.meta.url)), 'utf8');
+  const code = appSource
+    .replace(/\/\*[\s\S]*?\*\//g, '')
+    .split('\n')
+    .filter((line) => !line.trim().startsWith('//'))
+    .join('\n');
+
+  it('the persona chooser explains what each persona does before the evaluator picks', () => {
+    // The owner could not tell which role to use: every group now states its task line.
+    assert.match(code, /<Text style=\{styles\.identityGroupTask\}>\{group\.task\}<\/Text>/);
+    assert.match(code, /identityGroupTask:/, 'the task line needs a visible style');
+  });
+
+  it('each persona row is an explicit switch with a complete accessible name', () => {
+    assert.match(
+      code,
+      /accessibilityLabel=\{`Switch to the \$\{group\.label\} demo persona: \$\{shortName\(p\.name\)\}`\}/
+    );
+    assert.match(code, /accessibilityHint="Switches the demo session to this persona"/);
+  });
+
+  it('switching routes through the shared destinations helper (landing = tab bar tabs[0])', () => {
+    // selectPrincipal → getAppDestinationsForRole: the same list the tab bar renders, so the
+    // post-switch landing can never drift from the visible tabs (pinned in signin-hygiene too).
+    assert.match(code, /const tabs = getAppDestinationsForRole\(next\.role\)/);
+    assert.match(code, /onPress=\{\(\) => selectPrincipal\(p\)\}/);
+  });
+
+  it('the entry surface keeps its orientation copy (same event, sandbox-only)', () => {
+    assert.match(code, /Explore the pilot as/);
+    assert.match(code, /starts as the event host/);
+    assert.match(code, /Sandbox only — no live sign-in/);
+  });
+});
