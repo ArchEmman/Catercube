@@ -56,7 +56,10 @@ excluded from this sequence).
   review extras: vendor acceptance is gated behind the allergy-brief acknowledgement (the
   previously always-error button), action feedback sits above the scroll area, My Kitchen shows
   the declared catalog, and the Equipment tab shows per-event return status with a jump to where
-  recording happens. Evidence: behavior tests + render-free wiring guards, smoke 86/86, contrast
+  recording happens. Evidence: behavior tests + render-free wiring guards, smoke 88/88, contrast
   pass, before/after PNGs at 320 px (raster structure/copy evidence — not a device, TalkBack, or
-  gesture pass; no emulator exists in this sandbox). No new APK build — rebuild (versionCode 3)
-  only after the owner reviews this remediation and authorizes it.
+  gesture pass; no emulator exists in this sandbox). **A versionCode-3 remediation build is
+  AUTHORIZED BUT NOT YET BUILT** (`android.versionCode` bumped to 3 in this PR; package version
+  stays 0.2.0 — the milestone is not encoded in the package version). No build ID, source SHA,
+  or checksum exists until that build runs — none is claimed here. The merge and the single
+  build trigger belong to the `arena/93c462e8-catercube` branch.

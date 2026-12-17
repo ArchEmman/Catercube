@@ -348,7 +348,7 @@ The owner's Android screenshots (11 files) were matched against the repository h
 | Conclusion | The installed APK **lacks V2-A and the usability remediation**. Nothing on the device can be cited as evidence for the remediation's behavior. |
 | Owner device findings (installed APK) | Observed by the owner on the installed V1 APK: **event creation was hard to discover; the role/task flow was unclear; the equipment return/damage controls were confusing and wrapped; Android hardware Back exited unexpectedly in-app.** Offline use of the demo journey is **owner-reported, not independently verified** (no device/emulator in this sandbox). |
 | Remediation status | The fixes (`47ea69c`, `D-030`) are **not in the installed APK and not yet verified on-device**. Static renders and logic tests do **not** verify physical-device Back, TalkBack, text scaling, gestures, or a rebuilt APK — those are owner/device checks on the next authorized install. |
-| Next build | A rebuild would be versionCode **3** (bump `android.versionCode` first, per §7) and requires the owner to review this remediation and **explicitly authorize** the single build — not requested, not queued, by this session. |
+| Next build | **A versionCode-3 remediation build is AUTHORIZED BUT NOT YET BUILT.** `android.versionCode` is bumped to **3** in PR #2 (package version stays `0.2.0` — the milestone is not encoded in the package version, per §7). No build ID, source SHA, or checksum exists yet and none is claimed. The PR merge and the single build trigger belong to the `arena/93c462e8-catercube` branch (the EAS workflow only fires on that branch's pushes); this PR branch does not trigger builds. |
 
 Left-edge floating widget: the app source contains no `position:'absolute'`, `zIndex` or
 `elevation` anywhere (guard-tested absent in `signin-hygiene.test.ts`), so the floating controls
@@ -366,6 +366,14 @@ evidence only; a clean device screenshot at the same screen would confirm it if 
 - **Requirements:** Android 8.0+ (per Expo SDK 58 default `minSdkVersion`), ~50 MB free space.
 
 ## 7. Pending items (honest list)
+
+- **versionCode-3 remediation build (PR #2): AUTHORIZED, NOT YET BUILT.** The owner authorized
+  the single remediation build; `android.versionCode` is bumped to 3 (package version stays
+  `0.2.0`) in PR #2. No build has run — there is no build ID, source SHA, or checksum to record
+  yet, and none may be invented. The PR merge and the one build trigger belong to the
+  `arena/93c462e8-catercube` branch; this branch never triggers EAS. After the build finishes,
+  record the real run ID, build ID, source SHA and APK SHA-256 in the §5 table above, exactly as
+  V0/V1 were recorded.
 
 - **Round-4 gate (owner instruction, standing):** the redesigned first screen ships only after the
   owner SEES the renders (`.rendercheck/out/firstjourney-*.html`) and approves visually — then at
