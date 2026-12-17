@@ -1061,3 +1061,52 @@ redacted from customer views (`authz.ts`) — it is not a payout instruction.
   weights were introduced. **V2-B is explicitly paused** until the UX remediation PR is reviewed
   and integrated **and** the V1 usability fixes are verified on-device; the agent must not edit
   app files concurrently with the UX branch, and must not trigger a V2 or remediation APK build.
+
+### D-030 — V1 usability remediation: Plan an event on Overview, task-oriented persona switching, grouped equipment controls, Android Back as in-app navigation (2026-12-14, owner Android report + acceptance criteria)
+- **Context:** the owner walked the installed V1 APK (build `c240dde7…`, source `d13be84`) and
+  reported discoverability/navigation blockers with 11 screenshots: no obvious way to start an
+  event; unclear which demo persona to use; no findable place to record equipment returns/damage;
+  a damaged-count control wrapping away from its label; hardware Back exiting the app. Per the
+  directive the screenshots were treated as evidence, not a complete bug list — a first-time-user
+  review added the extra defects below.
+- **Decisions:**
+  1. **Planner placement.** The host Overview always carries a prominent **Plan an event**
+     action; My Events' empty state carries the same action; the planner renders on Overview and
+     My Events while open with a header **Close planner** control visible from step 1. Caterers
+     stays a browsing tab with an orientation hint. After a send: land on My Events, record the
+     origin surface in tab history (Back returns), and extend the banner to point at the first
+     card and its request timeline — the disclosure sentence stays byte-preserved.
+  2. **Task-oriented switching.** Every persona group states one task line (`identities.ts`
+     `task`/`personaTask`, rendered in the switcher); after switching, the app lands on the
+     persona's primary work area via `getAppDestinationsForRole(role)` — the same list the tab
+     bar renders (one source of truth: host → Overview, caterer → Orders, crew/supervisor →
+     Assigned Jobs). The shared synthetic event survives every switch (bookings are never
+     cleared by switching — pinned by test). Admin stays out of the mobile persona switcher.
+  3. **Equipment return redesign.** Per-item groups with Returned/Damaged as atomic control
+     clusters (label directly above its cluster; `minWidth: 148`; no wrap inside a cluster;
+     wrapping only between groups) so labels can never separate from their +/- controls at
+     narrow width. All bounds, disabled-state reasons, value text, totals and the
+     discrepancy-note gate come from the pure model (`stepEquipmentCount`,
+     `equipmentCountGroups`, `equipmentReturnFormState`); the requirement is visible warn copy,
+     not an implied greyed button; the action reads **Record equipment return (demo)**.
+  4. **Android hardware Back** is a pure decision core (`src/android-back.ts`:
+     `backActionFor`, `pushTabHistory`): welcome → dialog → switcher → planner → tab history →
+     root. Root returns `decline` so the platform default applies at a true root screen (never
+     swallowed; no programmatic exit anywhere). Closing the planner or exiting the switcher is
+     non-destructive: drafts are kept; "Switch role" saves `{principal, tabId}` so Back restores
+     the exact prior persona and tab; a direct persona pick still resets deliberately.
+  5. **First-time-review extras:** vendor acceptance appears only after the allergy-brief
+     acknowledgement (the previous button always errored — dead control); action banners sit
+     above the scroll area; My Kitchen renders the declared catalog; the Equipment tab renders
+     per-event return state with a jump to Assigned Jobs; secondary-tab descriptions match what
+     they show.
+- **Boundaries kept:** synthetic/local-only disclosures, safety wording and core authorization
+  untouched (authorization tests unchanged and green); no EAS build and no APK requested; V2-B
+  remains paused; V1 owner acceptance remains pending and is exactly what this remediation
+  targets.
+- **Evidence (kinds stated honestly):** pure behavior tests + render-free source guards (24 new
+  tests; mobile 411), smoke-live 86/86, all render scripts + contrast green, before/after PNGs
+  at 320 px (structure/copy/colour raster evidence regenerated from a pristine `c3928c3`
+  worktree for the "before" side). No emulator/device exists in this sandbox: Android Back
+  keypresses, TalkBack, larger-text zoom and gesture behavior remain owner/device checks and
+  are NOT claimed as passed.

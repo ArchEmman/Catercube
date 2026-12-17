@@ -1,5 +1,46 @@
 # CaterCube session handoff
 
+**Update (Session 31, 2026-12-14 — V1 USABILITY REMEDIATION IMPLEMENTED; gates green; NO build;
+V1 owner acceptance still PENDING):** driven by the owner's Android report (11 screenshots,
+treated as evidence not a complete bug list). **What changed:** Plan an event now sits on the host
+Overview (and My Events' empty state) with the planner's Close control visible from step 1;
+Caterers is browsing-only with an orientation hint; after a send the app lands on My Events with
+the banner pointing at the first card + timeline, and tab history makes Back return to the origin
+surface. Persona groups state their task; switching lands on the role's primary work area through
+the new `getAppDestinationsForRole` (same list as the tab bar); the shared event survives every
+switch; admin stays out. Equipment return is grouped per item with atomic Returned/Damaged
+clusters (labels never split from their +/- at 320 px), pure-model bounds/disabled reasons/
+value text/note gate, and the explicit **Record equipment return (demo)** action. Android Back is
+a pure decision core (`src/android-back.ts`: welcome→dialog→switcher→planner→tab history→root
+decline) wired Android-only in `App.tsx`, non-destructive (draft kept), with the switcher saving
+`{principal, tabId}` for exact restore. First-time review extras: vendor accept gated behind the
+allergy ack (was a dead always-error button), banners above the scroll area, My Kitchen shows the
+declared catalog, Equipment tab shows per-event status + a jump to Assigned Jobs. Harness fixes:
+shim maps RN a11y props to real ARIA (React 19 was dropping them — static a11y checks were
+silently failing), rasterizer respects `min-width`/`flex-wrap` only, shim gained
+`AccessibilityInfo`/`BackHandler`. **Evidence:** typecheck 0; **906/0 tests** (core 92 + admin
+403 + mobile 411, +24 new); smoke **86/86**; all render scripts + contrast + mode-check green;
+before/after PNGs at 320 px in `.rendercheck/out/{before,after}/` (before regenerated from a
+pristine `c3928c3` worktree after a workspace cleanup lost the originals — stated plainly).
+**Evidence kinds:** raster structure/copy/colour only — no emulator/device exists here, so
+Android Back keypresses, TalkBack, text zoom and gestures are NOT claimed as passed; they remain
+owner/device checks. **APK reconciliation (§5d):** installed APK = V1 `c240dde7…`/source
+`d13be84`/sha256 `41b6e267…`; checkout is a strict superset (lacks V2-A + this remediation);
+rebuild = versionCode 3, only after explicit owner authorization — **not requested**. Left-edge
+widget judged OS-level (no absolute/zIndex/elevation in app source, guard-tested). **State:**
+V2-B still paused; no EAS build; docs pushed for review; D-030 recorded; skill ledger
+`docs/SKILL_LEDGER_V1_USABILITY_REMEDIATION.md`. Next: owner reviews renders + behavior notes →
+authorizes (or rejects) the versionCode-3 rebuild → device pass (Back/TalkBack/larger text) →
+then V1 acceptance.
+
+**Owner device findings (recorded 2026-12-14 — OBSERVED ON THE INSTALLED V1 APK, build
+`c240dde7…` / source `d13be84`):** event creation was hard to discover; the role/task flow was
+unclear; the equipment return/damage controls were confusing and wrapped; Android hardware Back
+exited unexpectedly from in-app screens. **Offline use of the demo journey is owner-reported,
+not independently verified** (no device/emulator in this sandbox). **The fixes in `47ea69c` are
+NOT in the installed APK and are NOT yet verified on-device** — static renders and logic tests
+do not verify physical-device Back, TalkBack, text scaling, gestures, or a rebuilt APK.
+
 **Updated:** 2026-12-12 (UTC — Implementation Session 28 (+ follow-ups) — **THE PILOT APK EXISTS: EAS build `26b6ecf7-b944-4de6-83bb-4f1baa28cc45` FINISHED** (version 0.1.0, versionCode 1, source SHA `24003f9…`, APK sha256 `a28de650…897a57840e`); the CI path (push-triggered, reviewer-gated `eas-pilot` environment) worked end-to-end after fixing the real root cause — `@catercube/core` was never compiled on the EAS builder (npm install does not build workspaces) → fixed by `prepare: "tsc"` (`042cbf9`); distribution gate: build ✅ Gitleaks ✅ checksum ✅ — **physical-device smoke test PENDING before any distribution**; APK + download URL never uploaded/printed (public repo); pilot profile built & verified (`D-025`). Route history: dispatch workflow 404-verified not dispatchable without main → parked; owner then AUTHORIZED a push-triggered, branch-restricted Actions path on this branch (no terminal available): preflight (exact-key-set integrity checks) + **real Gitleaks v8.21.2 (checksum-verified, --redact) PASSED** (run `48675577736`: one finding = the documented planted fake-JWT control in pilot-release-profile.test.ts:153, emitted as a warning, no undocumented findings; native allowlists proven not to apply in 8.21.2 — classification moved into the workflow), and the owner-gated `eas-pilot-build` job waits on the repository VARIABLE `EAS_PILOT_ENABLED=true` **and** the reviewer-gated environment `eas-pilot` (owner browser: create env + required reviewer, add `EXPO_TOKEN` as an environment secret, approve the gate). Build job: `eas init` on the runner (never committed), `eas build --profile pilot-android --non-interactive --wait --json` (stops on any charge/upgrade prompt), record fetched by EXPLICIT build ID (never latest), APK + its URL never uploaded/printed (repo is public) — APK stays in Expo's authenticated build area; Vercel previews auto-create per push (preview-target verified, SSO-protected, main untouched); distribution gate: build + checksum + device smoke still pending; includes the S27 handoff catch-up missed at S27 commit time)
 
 **Update (S29 round 4, 2026-12-12):** the owner device-tested APK `26b6ecf7…` and rejected the

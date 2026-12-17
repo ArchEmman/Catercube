@@ -11,6 +11,7 @@ import {
   defaultDemoPrincipal,
   eventOverviewModel,
   humanStatus,
+  nextStepGuidance,
   FIRST_RUN_ACK,
   FIRST_RUN_BODY,
   FIRST_RUN_HEADLINE,
@@ -257,5 +258,154 @@ describe('first journey: App wiring guards (render-free source checks)', () => {
   it('the status pill uses product language, not the raw enum', () => {
     assert.match(code, /\{humanStatus\(b\.status\)\}/);
     assert.doesNotMatch(code, /<Text style=\{styles\.pillDarkText\}>\{b\.status\}<\/Text>/);
+  });
+});
+
+describe('task-oriented persona switching (V1 usability remediation)', () => {
+  const appSource = readFileSync(fileURLToPath(new URL('../App.tsx', import.meta.url)), 'utf8');
+  const code = appSource
+    .replace(/\/\*[\s\S]*?\*\//g, '')
+    .split('\n')
+    .filter((line) => !line.trim().startsWith('//'))
+    .join('\n');
+
+  it('the persona chooser explains what each persona does before the evaluator picks', () => {
+    // The owner could not tell which role to use: every group now states its task line.
+    assert.match(code, /<Text style=\{styles\.identityGroupTask\}>\{group\.task\}<\/Text>/);
+    assert.match(code, /identityGroupTask:/, 'the task line needs a visible style');
+  });
+
+  it('each persona row is an explicit switch with a complete accessible name', () => {
+    assert.match(
+      code,
+      /accessibilityLabel=\{`Switch to the \$\{group\.label\} demo persona: \$\{shortName\(p\.name\)\}`\}/
+    );
+    assert.match(code, /accessibilityHint="Switches the demo session to this persona"/);
+  });
+
+  it('switching routes through the shared destinations helper (landing = tab bar tabs[0])', () => {
+    // selectPrincipal → getAppDestinationsForRole: the same list the tab bar renders, so the
+    // post-switch landing can never drift from the visible tabs (pinned in signin-hygiene too).
+    assert.match(code, /const tabs = getAppDestinationsForRole\(next\.role\)/);
+    assert.match(code, /onPress=\{\(\) => selectPrincipal\(p\)\}/);
+  });
+
+  it('the entry surface keeps its orientation copy (same event, sandbox-only)', () => {
+    assert.match(code, /Explore the pilot as/);
+    assert.match(code, /starts as the event host/);
+    assert.match(code, /Sandbox only — no live sign-in/);
+  });
+});
+
+describe('state-specific what-happens-next guidance (independent-audit friction findings)', () => {
+  const APP = readFileSync(fileURLToPath(new URL('../App.tsx', import.meta.url)), 'utf8');
+  const SCREENS = readFileSync(
+    fileURLToPath(new URL('./first-journey-screens.tsx', import.meta.url)),
+    'utf8'
+  );
+
+  it('after caterer acceptance the host is told to record the simulated dispatch before the crew can proceed', () => {
+    const line = nextStepGuidance('VENDOR_ACCEPTED', 'client');
+    assert.ok(line, 'the accepted state must guide the host');
+    assert.match(line!, /record the simulated CaterCube dispatch/);
+    assert.match(line!, /crew cannot start until that dispatch is recorded/);
+    // The reminder must reach the host on the Overview card too (where a switch lands them):
+    // the model derives it from the booking's own status, whatever that status is.
+    const fixture = createInitialDemoBookings()[0];
+    assert.ok(fixture, 'the demo journey starts with a fixture booking');
+    const model = eventOverviewModel(fixture);
+    assert.equal(model.nextStep, nextStepGuidance(fixture.status, 'client'));
+    assert.match(SCREENS, /model\.nextStep \?/);
+    assert.match(SCREENS, /style=\{overviewStyles\.nextStep\}>\{model\.nextStep\}<\/Text>/);
+    // And on every host booking card.
+    assert.match(APP, /nextStepGuidance\(b\.status, principal\.role\)/);
+  });
+
+  it('crew field/return tasks are distinguished from the supervisor review/closeout', () => {
+    for (const status of [
+      'OPERATIONS_ASSIGNED',
+      'PICKUP_COMPLETED',
+      'ARRIVED_AT_VENUE',
+      'SERVING_STARTED',
+      'EQUIPMENT_RETURNED'
+    ] as const) {
+      const crew = nextStepGuidance(status, 'field_worker');
+      const sup = nextStepGuidance(status, 'supervisor');
+      assert.ok(crew, `crew needs guidance at ${status}`);
+      assert.ok(sup, `supervisor needs guidance at ${status}`);
+      assert.notEqual(crew, sup, `crew and supervisor must not share the same line at ${status}`);
+    }
+    // Crew owns field stages + the return; its terminal line hands off to the supervisor.
+    assert.match(nextStepGuidance('OPERATIONS_ASSIGNED', 'field_worker')!, /record pickup and utensil load/);
+    assert.match(nextStepGuidance('SERVING_STARTED', 'field_worker')!, /record the equipment return/);
+    const done = nextStepGuidance('EQUIPMENT_RETURNED', 'field_worker')!;
+    assert.match(done, /field tasks are done/);
+    assert.match(done, /supervisor/);
+    // Supervisor owns review + closeout, and is told whose move it is at every stage.
+    for (const status of ['OPERATIONS_ASSIGNED', 'SERVING_STARTED', 'EQUIPMENT_RETURNED'] as const) {
+      assert.match(nextStepGuidance(status, 'supervisor')!, /Who acts next/);
+    }
+    assert.match(nextStepGuidance('EQUIPMENT_RETURNED', 'supervisor')!, /sign off the closeout/);
+    assert.match(nextStepGuidance('SERVING_STARTED', 'supervisor')!, /crew records the equipment return/);
+  });
+
+  it('the vendor chain names the host as the next mover after acceptance', () => {
+    assert.match(
+      nextStepGuidance('VENDOR_ACCEPTED', 'vendor')!,
+      /host records the simulated CaterCube dispatch/
+    );
+  });
+
+  it('terminal states carry no pending-action guidance', () => {
+    for (const status of ['DRAFT', 'VENDOR_REJECTED', 'CLOSED', 'CANCELLED'] as const) {
+      for (const role of ['client', 'vendor', 'field_worker', 'supervisor'] as const) {
+        assert.equal(nextStepGuidance(status, role), null, `${status}/${role} must be silent`);
+      }
+    }
+  });
+
+  it('every guidance line stays inside the demo/safety boundary', () => {
+    for (const status of ALL_STATUSES) {
+      for (const role of ['client', 'vendor', 'field_worker', 'supervisor'] as const) {
+        const line = nextStepGuidance(status, role);
+        if (!line) continue;
+        assert.ok(line.length > 20, `${status}/${role} needs a real sentence`);
+        assert.doesNotMatch(line, /demo_client|DEMO-BK|demo_vendor/, 'no fixture IDs');
+        assert.doesNotMatch(line, /guarantee|refund|paid|payment/i, 'no payment/safety promises');
+      }
+    }
+  });
+
+  it('the logged-out entry preview suppresses the next-step line', () => {
+    // The entry card has no timeline or stage controls; the line would promise a surface
+    // that is not on screen until a persona is signed in.
+    assert.match(APP, /firstEventOverview\.nextStep == null/);
+    assert.match(APP, /\{ \.\.\.firstEventOverview, nextStep: null \}/);
+  });
+
+  it('field-stage actions carry deliberate accessible names and hints', () => {
+    const expect: ReadonlyArray<readonly [string, string]> = [
+      ['Record pickup and utensil load', 'venue arrival is the next stage'],
+      ['Record venue arrival', 'confirm the safety brief next'],
+      ['Confirm safety brief read', 'allergen separation brief was read before serving'],
+      ['Start guest serving', 'equipment return comes next']
+    ];
+    for (const [label, hintFragment] of expect) {
+      assert.ok(APP.includes(`accessibilityLabel="${label}"`), `missing label: ${label}`);
+      const hint = new RegExp(
+        `accessibilityLabel="${label}"[\\s\\S]{0,200}?accessibilityHint="([^"]*)"`
+      ).exec(APP);
+      assert.ok(hint, `missing hint after label: ${label}`);
+      assert.match(hint![1]!, new RegExp(hintFragment), `hint for ${label} must explain the next step`);
+    }
+    // Every stage button keeps its role.
+    for (const visible of [
+      'Record Pickup &amp; Utensil Load',
+      'Record Venue Arrival',
+      'Confirm Safety Brief Read',
+      'Start Guest Serving'
+    ]) {
+      assert.ok(APP.includes(visible), `visible text changed: ${visible}`);
+    }
   });
 });

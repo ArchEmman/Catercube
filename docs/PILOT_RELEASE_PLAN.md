@@ -335,6 +335,26 @@ nothing in chat; no tokens):
    — `android.image: "latest"` added to `pilot-android` only (production profile untouched;
    suite re-run green).
 
+### 5d. Installed-APK source reconciliation (recorded 2026-12-14; no build performed)
+
+The owner's Android screenshots (11 files) were matched against the repository history to answer
+"which source is actually installed?":
+
+| Fact | Value |
+| --- | --- |
+| Installed APK | = **V1 record above**: EAS build `c240dde7-751e-44e5-8db7-7a1450db2578`, versionName `0.2.0`, versionCode `2`, source SHA `d13be84a8e51f3a87356fc1a7cddb30134e30304`, APK sha256 `41b6e267282d1ac570c9184921821a0c87347139a95e871bdd8d05ab120850a9` |
+| Screenshot content | The welcome gate, plan wizard and equipment-return screens visible in the uploads match source states at or before `d13be84` (introduced by `075a41c` welcome gate, `5bbf5dc` plan wizard, `26da312` equipment return — all ancestors of `d13be84`) |
+| This checkout | `c3928c3` + the V1 usability remediation (D-030) — a **strict superset** of `d13be84` (the intervening commits are `123b057`, `c6743bf` (V2-A), `9299e5d`, `c3928c3`) |
+| Conclusion | The installed APK **lacks V2-A and the usability remediation**. Nothing on the device can be cited as evidence for the remediation's behavior. |
+| Owner device findings (installed APK) | Observed by the owner on the installed V1 APK: **event creation was hard to discover; the role/task flow was unclear; the equipment return/damage controls were confusing and wrapped; Android hardware Back exited unexpectedly in-app.** Offline use of the demo journey is **owner-reported, not independently verified** (no device/emulator in this sandbox). |
+| Remediation status | The fixes (`47ea69c`, `D-030`) are **not in the installed APK and not yet verified on-device**. Static renders and logic tests do **not** verify physical-device Back, TalkBack, text scaling, gestures, or a rebuilt APK — those are owner/device checks on the next authorized install. |
+| Next build | **A versionCode-3 remediation build is AUTHORIZED BUT NOT YET BUILT.** `android.versionCode` is bumped to **3** in PR #2 (package version stays `0.2.0` — the milestone is not encoded in the package version, per §7). No build ID, source SHA, or checksum exists yet and none is claimed. The PR merge and the single build trigger belong to the `arena/93c462e8-catercube` branch (the EAS workflow only fires on that branch's pushes); this PR branch does not trigger builds. |
+
+Left-edge floating widget: the app source contains no `position:'absolute'`, `zIndex` or
+`elevation` anywhere (guard-tested absent in `signin-hygiene.test.ts`), so the floating controls
+in the owner's screenshots are judged to be **OS/Chrome system overlays, not app UI** — source
+evidence only; a clean device screenshot at the same screen would confirm it if it ever recurs.
+
 ## 6. Install / update instructions (testers — mirrored in the tester guide)
 
 - **Install:** open the build link on the Android phone → download the APK → accept the
@@ -346,6 +366,14 @@ nothing in chat; no tokens):
 - **Requirements:** Android 8.0+ (per Expo SDK 58 default `minSdkVersion`), ~50 MB free space.
 
 ## 7. Pending items (honest list)
+
+- **versionCode-3 remediation build (PR #2): AUTHORIZED, NOT YET BUILT.** The owner authorized
+  the single remediation build; `android.versionCode` is bumped to 3 (package version stays
+  `0.2.0`) in PR #2. No build has run — there is no build ID, source SHA, or checksum to record
+  yet, and none may be invented. The PR merge and the one build trigger belong to the
+  `arena/93c462e8-catercube` branch; this branch never triggers EAS. After the build finishes,
+  record the real run ID, build ID, source SHA and APK SHA-256 in the §5 table above, exactly as
+  V0/V1 were recorded.
 
 - **Round-4 gate (owner instruction, standing):** the redesigned first screen ships only after the
   owner SEES the renders (`.rendercheck/out/firstjourney-*.html`) and approves visually — then at

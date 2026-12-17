@@ -541,6 +541,102 @@ export function demoReturnDefaults(booking: BookingRecord): Record<EquipmentItem
   };
 }
 
+// ---------------------------------------------------------------------------
+// Equipment return FORM model (V1 usability remediation): the per-item count
+// groups, their bounds, and their disabled-state explanations as pure functions,
+// so the control behaviour is unit-testable without a renderer and the screen
+// can never disagree with the tests.
+// ---------------------------------------------------------------------------
+
+/** One item's counts as the form holds them. */
+export interface EquipmentItemCounts {
+  /** The equipment key — ties the form row back to the booking's equipment fields. */
+  readonly key: EquipmentItemKey;
+  readonly label: string;
+  readonly sent: number;
+  readonly returned: number;
+  readonly damaged: number;
+}
+
+/** One count group ("Returned" or "Damaged") for one item, with bound explanations. */
+export interface EquipmentCountGroupModel {
+  readonly label: string;
+  readonly value: number;
+  readonly decrementDisabled: boolean;
+  readonly incrementDisabled: boolean;
+  /** Why the minus control cannot move, while it is disabled (null while enabled). */
+  readonly decrementDisabledReason: string | null;
+  /** Why the plus control cannot move, while it is disabled (null while enabled). */
+  readonly incrementDisabledReason: string | null;
+  /** The count announced to a screen reader: value against its bound ("99 of 100 sent"). */
+  readonly valueAccessibilityText: string;
+}
+
+/** Clamp one stepper press into `[min, max]` (defense in depth — the UI also disables at bounds). */
+export function stepEquipmentCount(value: number, delta: number, min: number, max: number): number {
+  return Math.min(max, Math.max(min, value + delta));
+}
+
+/**
+ * The two count groups for one item.
+ *
+ * Bounds: Returned ∈ [0, sent]; Damaged ⊆ Returned (an item must come back before it can be
+ * recorded damaged). Each disabled control carries the REASON it is disabled, which the screen
+ * renders as its accessibility hint — a disabled stepper that just does nothing is exactly the
+ * confusion this remediation removes.
+ */
+export function equipmentCountGroups(item: EquipmentItemCounts): {
+  readonly returned: EquipmentCountGroupModel;
+  readonly damaged: EquipmentCountGroupModel;
+} {
+  const atZero = 'Already zero — nothing left to remove';
+  return {
+    returned: {
+      label: 'Returned',
+      value: item.returned,
+      decrementDisabled: item.returned <= 0,
+      incrementDisabled: item.returned >= item.sent,
+      decrementDisabledReason: item.returned <= 0 ? atZero : null,
+      incrementDisabledReason:
+        item.returned >= item.sent ? `All ${item.sent} sent items are already marked returned` : null,
+      valueAccessibilityText: `${item.returned} of ${item.sent} sent`
+    },
+    damaged: {
+      label: 'Damaged',
+      value: item.damaged,
+      decrementDisabled: item.damaged <= 0,
+      incrementDisabled: item.damaged >= item.returned,
+      decrementDisabledReason: item.damaged <= 0 ? atZero : null,
+      incrementDisabledReason:
+        item.damaged >= item.returned
+          ? `Cannot exceed the ${item.returned} returned`
+          : null,
+      valueAccessibilityText: `${item.damaged} of ${item.returned} returned`
+    }
+  };
+}
+
+/** Totals + the note gate for the whole form (one discrepancy note covers the event). */
+export interface EquipmentReturnFormState {
+  readonly missingTotal: number;
+  readonly damagedTotal: number;
+  readonly hasDiscrepancy: boolean;
+  /** A discrepancy with a blank note: the record action stays disabled until it is described. */
+  readonly noteMissing: boolean;
+  readonly submitDisabled: boolean;
+}
+
+export function equipmentReturnFormState(
+  items: readonly EquipmentItemCounts[],
+  note: string
+): EquipmentReturnFormState {
+  const missingTotal = items.reduce((sum, item) => sum + Math.max(0, item.sent - item.returned), 0);
+  const damagedTotal = items.reduce((sum, item) => sum + item.damaged, 0);
+  const hasDiscrepancy = missingTotal > 0 || damagedTotal > 0;
+  const noteMissing = hasDiscrepancy && note.trim().length === 0;
+  return { missingTotal, damagedTotal, hasDiscrepancy, noteMissing, submitDisabled: noteMissing };
+}
+
 export interface DemoEquipmentReturnInput {
   returned: Record<EquipmentItemKey, number>;
   damaged: Record<EquipmentItemKey, number>;

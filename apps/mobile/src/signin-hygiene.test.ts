@@ -50,10 +50,16 @@ describe('sign-out / switch-role hygiene', () => {
     assert.ok(select);
     const body = select![1]!;
     // Reusing the previous role's tab id would show a destination the new role should not have.
-    assert.ok(body.includes('getDestinationsForRole(next.role)'));
+    // V1 remediation: the APP destinations (host → Overview, caterer → Orders, crew/supervisor →
+    // Assigned Jobs) are the same list the tab bar renders — one source of truth.
+    assert.ok(body.includes('getAppDestinationsForRole(next.role)'));
     assert.ok(body.includes("setActiveTabId(tabs[0]?.id ?? '')"));
     assert.ok(body.includes('setBannerMessage(null)'));
     assert.ok(body.includes('setErrorMessage(null)'));
+    // A persona switch is a context break for Back: no tab history and no pending switcher return
+    // may survive into the new persona.
+    assert.ok(body.includes('setTabHistory([])'));
+    assert.ok(body.includes('setSwitcherReturn(null)'));
   });
 
   it('only mobile roles are offered; the admin identity stays out of the mobile app', () => {

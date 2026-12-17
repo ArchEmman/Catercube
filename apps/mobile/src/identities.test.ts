@@ -5,6 +5,7 @@ import {
   IDENTITY_GROUPS,
   groupPrincipalsForDisplay,
   identitySubtitle,
+  personaTask,
   shortName,
   splitPrincipalName
 } from './identities.ts';
@@ -132,5 +133,39 @@ describe('identity chooser display helpers', () => {
       members.map((p) => `Sign in as ${p.name}, ${group.label}. Test identity ${p.id}`)
     );
     assert.equal(new Set(labels).size, labels.length, 'accessible names must be unique');
+  });
+});
+
+describe('persona task orientation (V1 usability remediation)', () => {
+  it('every mobile persona group explains what stepping into it does', () => {
+    for (const group of IDENTITY_GROUPS) {
+      assert.ok(
+        group.task.trim().length > 15,
+        `${group.role} needs a real task description, got "${group.task}"`
+      );
+      // The task must describe work this build actually offers — the switcher copies it verbatim.
+      assert.match(group.task, /(plans|reviews|records|accepts|acknowledges|signs off)/i);
+    }
+  });
+
+  it('personaTask resolves for every mobile role and refuses admin', () => {
+    for (const role of ['client', 'vendor', 'field_worker', 'supervisor'] as const) {
+      const task = personaTask(role);
+      assert.ok(task && task.length > 15, `${role} must have a task line`);
+    }
+    // Admin is a web-console role: the mobile switcher never explains it because it never shows it.
+    assert.equal(personaTask('admin'), null);
+  });
+
+  it('no task promises features this pilot keeps off (payments, messaging, live tracking)', () => {
+    for (const group of IDENTITY_GROUPS) {
+      for (const forbidden of [/payment/i, /refund/i, /message/i, /chat/i, /GPS/i, /tracking/i]) {
+        assert.doesNotMatch(
+          group.task,
+          forbidden,
+          `${group.role} task must not promise "${forbidden.source}"`
+        );
+      }
+    }
   });
 });

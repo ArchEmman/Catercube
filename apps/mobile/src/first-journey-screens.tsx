@@ -190,6 +190,13 @@ export function EventOverviewCard({ model }: { model: EventOverviewModel }): Rea
         </View>
       </View>
 
+      {/* State-specific "what happens next / who acts next" (V1 audit friction): after
+          acceptance this is the host's reminder to record the simulated dispatch before the
+          crew can proceed; later states name the crew's move vs the supervisor's closeout. */}
+      {model.nextStep ? (
+        <Text style={overviewStyles.nextStep}>{model.nextStep}</Text>
+      ) : null}
+
       <View style={overviewStyles.section}>
         <Text style={overviewStyles.sectionTitle}>Menu for this event</Text>
         {model.menuHighlights.map((item) => (
@@ -268,6 +275,18 @@ const overviewStyles = StyleSheet.create({
     color: tokens.colors.textSecondary,
     fontSize: 13,
     marginTop: 2
+  },
+  nextStep: {
+    // Guidance box: quiet but boxed so it reads as "the next move", not event facts.
+    backgroundColor: tokens.colors.subtle,
+    borderColor: tokens.colors.border,
+    borderRadius: tokens.radius.md,
+    borderWidth: 1,
+    color: tokens.colors.textSecondary,
+    fontSize: 13,
+    lineHeight: 19,
+    marginTop: tokens.spacing.sm,
+    padding: 10
   },
   statusRow: {
     flexDirection: 'row',

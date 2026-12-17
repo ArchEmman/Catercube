@@ -239,8 +239,12 @@ function layoutNode(node, container, inherited) {
     }
     const totalGap = gap * Math.max(0, childNodes.length - 1);
     const flexWidth = Math.max(0, (contentWidth - fixedWidth - totalGap) / Math.max(1, flexChildren.length));
-    // Row layout with wrapping (RN flexWrap: wrap on these rows): a child that no longer fits
-    // moves to the next line, exactly as React Native would draw it.
+    // RN-faithful row rules (V1 evidence fix):
+    //  - `min-width` is a hard floor (RN minWidth is never shrunk past);
+    //  - rows only wrap when the style says flex-wrap:wrap — RN's default flexShrink is 0, so a
+    //    non-wrapping row overflows rather than silently reflowing (the old unconditional wrap
+    //    invented a broken cluster layout that React Native would not draw).
+    const canWrap = style['flex-wrap'] === 'wrap';
     let x = contentX;
     let lineY = cursorY;
     let lineMaxH = 0;
@@ -248,10 +252,13 @@ function layoutNode(node, container, inherited) {
     for (const child of childNodes) {
       const cs = parseStyle(child.attributes?.style);
       let w = cs.flex === '1' || cs.flexGrow === '1' ? flexWidth : measured.get(child);
-      w = Math.min(w, contentWidth);
+      const minW = px(cs['min-width']) || 0;
+      if (minW > 0) w = Math.max(w, minW);
+      if (cs['flex-shrink'] !== '1' || minW > 0) w = Math.min(Math.max(w, minW), Math.max(w, contentWidth));
+      else w = Math.min(w, contentWidth);
       const childMarginLeft = px(cs['margin-left']);
       let wrapped = false;
-      if (x - contentX + childMarginLeft + w > contentWidth + 1 && x > contentX) {
+      if (canWrap && x - contentX + childMarginLeft + w > contentWidth + 1 && x > contentX) {
         wrapped = true;
         x = contentX;
         lineY += lineMaxH + gap;

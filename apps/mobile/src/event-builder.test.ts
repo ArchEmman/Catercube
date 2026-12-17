@@ -24,10 +24,13 @@ import {
   demoDispatchEquipment,
   demoDispatchPlan,
   demoReturnDefaults,
+  equipmentCountGroups,
   equipmentReconciliationLines,
   equipmentReconciliationModel,
+  equipmentReturnFormState,
   eventDateIsoFromDraft,
   logEquipmentReturn,
+  stepEquipmentCount,
   toggleCustomization,
   toggleMenuItem,
   eventTimelineModel,
@@ -919,18 +922,63 @@ describe('event builder stays local-only (no network)', () => {
     }
   });
 
-  it('wires the builder into the client Discover tab and the timeline into client booking cards', () => {
+  it('wires the planner to the host surfaces (Overview + My Events) and keeps Caterers for browsing', () => {
     const appSource = readFileSync(fileURLToPath(new URL('../App.tsx', import.meta.url)), 'utf8');
-    // Discover entry: a fresh builder card with a working "Start planning" action.
-    assert.match(appSource, /currentTabId === 'discover'/);
-    assert.match(appSource, /Plan a new event/);
-    assert.match(appSource, /Start planning/);
-    assert.match(appSource, /<PlanEventCard/, 'the discover tab must render the builder card');
+    // The prominent Plan an event action: on Overview (always) and on My Events when empty.
+    assert.match(
+      appSource,
+      /<PlanEventActionCard onOpen=\{openBuilder\} \/>/,
+      'Overview must carry the Plan an event action'
+    );
+    assert.match(appSource, /heading="No events yet"/, 'My Events needs a host empty state');
+    assert.match(
+      appSource,
+      /onOpen=\{openBuilder\}/,
+      'the My Events empty state opens the same planner'
+    );
+    // The planner itself renders on Overview and on My Events — nowhere else (two call sites).
+    const planCardCount = (appSource.match(/<PlanEventCard/g) ?? []).length;
+    assert.equal(planCardCount, 2, 'the planner renders on Overview and My Events only');
     assert.match(appSource, /setBuilderOpen\(true\)/, 'the entry action must open the builder');
+    assert.match(
+      appSource,
+      /onClose=\{closeBuilder\}/,
+      'every planner surface offers a visible Close (not only Android Back)'
+    );
+    // Caterers stays a browsing tab: no planner entry, with an orientation hint instead.
+    assert.doesNotMatch(appSource, /Start planning/, 'the planner entry left the Caterers tab');
+    assert.match(
+      appSource,
+      /To plan an event, use Plan an event on the Overview tab/,
+      'Caterers must say where planning moved to'
+    );
+    // After sending, the route back is obvious: land on My Events (history records where we
+    // came from, so Back returns) and the banner points at the first card and its timeline.
+    assert.match(appSource, /setActiveTabId\('bookings'\)/, 'submit lands on My Events');
+    assert.match(
+      appSource,
+      /pushTabHistory\(prev, currentTabId, 'bookings'\)/,
+      'Back from My Events returns to the surface the request was planned from'
+    );
+    assert.match(
+      appSource,
+      /Find it as the first card under My Events, with its request timeline/,
+      'the banner must point at the new event and its timeline'
+    );
     // Timeline: client-facing only, fed by each booking's real status.
     assert.match(appSource, /principal\.role === 'client' \? <EventTimeline status=\{b\.status\} \/>/);
     // Submitting prepends the engine's booking — the Overview/My Events lists show it next render.
     assert.match(appSource, /setBookings\(\(prev\) => \[created, \.\.\.prev\]\)/);
+  });
+
+  it('keeps the disclosure wording intact while the banner gains navigation help', () => {
+    const appSource = readFileSync(fileURLToPath(new URL('../App.tsx', import.meta.url)), 'utf8');
+    // The simulation disclosure sentence is byte-preserved; only a route hint is appended.
+    assert.match(
+      appSource,
+      /Request saved on this device as REQUESTED — simulated only; nobody was contacted\. The caterer decides next in this preview\. Find it as the first card under My Events/,
+      'the local-only disclosure must not be reworded'
+    );
   });
 
   it('keeps the simulated framing in every user-facing submit message', () => {
@@ -944,5 +992,181 @@ describe('event builder stays local-only (no network)', () => {
     assert.match(screensSource, /stored on this device/, 'screens must state local-only storage');
     assert.match(screensSource, /estimate, not a bill/, 'quote must be framed as an estimate');
     assert.match(screensSource, /caterer decides next/, 'screens must not claim confirmation');
+  });
+});
+
+describe('equipment return form controls (V1 usability remediation)', () => {
+  const screensSource = readFileSync(
+    fileURLToPath(new URL('./event-builder-screens.tsx', import.meta.url)),
+    'utf8'
+  );
+
+  describe('stepEquipmentCount: clamps every press into the legal range', () => {
+    it('stays within [min, max] on both directions', () => {
+      assert.equal(stepEquipmentCount(5, -1, 0, 10), 4);
+      assert.equal(stepEquipmentCount(0, -1, 0, 10), 0, 'never below zero');
+      assert.equal(stepEquipmentCount(10, 1, 0, 10), 10, 'never above the bound');
+      assert.equal(stepEquipmentCount(8, 1, 0, 8), 8, 'returned clamps at sent');
+    });
+  });
+
+  describe('equipmentCountGroups: bounds, disabled states, and their explanations', () => {
+    const item = { key: 'plates' as const, label: 'Plates', sent: 100, returned: 99, damaged: 3 };
+
+    it('Returned is bounded by [0, sent] and explains every disabled control', () => {
+      const group = equipmentCountGroups(item).returned;
+      assert.equal(group.label, 'Returned');
+      assert.equal(group.value, 99);
+      assert.equal(group.decrementDisabled, false);
+      assert.equal(group.incrementDisabled, false, '99 of 100 can still increment');
+      assert.equal(group.decrementDisabledReason, null);
+      assert.equal(group.incrementDisabledReason, null);
+      assert.equal(group.valueAccessibilityText, '99 of 100 sent');
+    });
+
+    it('a zero Returned count disables minus with a reason, a full count disables plus with one', () => {
+      const empty = equipmentCountGroups({ ...item, returned: 0 }).returned;
+      assert.equal(empty.decrementDisabled, true);
+      assert.match(empty.decrementDisabledReason ?? '', /Already zero/);
+      const full = equipmentCountGroups({ ...item, returned: 100 }).returned;
+      assert.equal(full.incrementDisabled, true);
+      assert.match(full.incrementDisabledReason ?? '', /All 100 sent items/);
+      assert.equal(full.valueAccessibilityText, '100 of 100 sent');
+    });
+
+    it('Damaged is bounded by the returned count and says so when it cannot move', () => {
+      const group = equipmentCountGroups(item).damaged;
+      assert.equal(group.label, 'Damaged');
+      assert.equal(group.incrementDisabled, false, '3 of 99 returned can increment');
+      assert.equal(group.valueAccessibilityText, '3 of 99 returned');
+      const capped = equipmentCountGroups({ ...item, returned: 3, damaged: 3 }).damaged;
+      assert.equal(capped.incrementDisabled, true);
+      assert.match(capped.incrementDisabledReason ?? '', /Cannot exceed the 3 returned/);
+      const none = equipmentCountGroups({ ...item, returned: 99, damaged: 0 }).damaged;
+      assert.equal(none.decrementDisabled, true);
+      assert.match(none.decrementDisabledReason ?? '', /Already zero/);
+    });
+  });
+
+  describe('equipmentReturnFormState: totals and the mandatory note gate', () => {
+    it('a balanced form has no discrepancy and never blocks the record action', () => {
+      const state = equipmentReturnFormState(
+        [
+          { key: 'plates', label: 'Plates', sent: 100, returned: 100, damaged: 0 },
+          { key: 'chafingDishes', label: 'Chafing dishes', sent: 8, returned: 8, damaged: 0 }
+        ],
+        ''
+      );
+      assert.equal(state.hasDiscrepancy, false);
+      assert.equal(state.noteMissing, false);
+      assert.equal(state.submitDisabled, false);
+      assert.equal(state.missingTotal, 0);
+      assert.equal(state.damagedTotal, 0);
+    });
+
+    it('missing or damaged counts demand a blank-note block; a described discrepancy unblocks', () => {
+      const items = [
+        { key: 'plates' as const, label: 'Plates', sent: 100, returned: 99, damaged: 1 }
+      ];
+      const blocked = equipmentReturnFormState(items, '   ');
+      assert.equal(blocked.hasDiscrepancy, true);
+      assert.equal(blocked.missingTotal, 1);
+      assert.equal(blocked.damagedTotal, 1);
+      assert.equal(blocked.noteMissing, true);
+      assert.equal(blocked.submitDisabled, true);
+      const unblocked = equipmentReturnFormState(items, 'Plate left at the venue.');
+      assert.equal(unblocked.noteMissing, false);
+      assert.equal(unblocked.submitDisabled, false);
+      // Damaged alone (nothing missing) still demands the note.
+      const damagedOnly = equipmentReturnFormState(
+        [{ key: 'chafingDishes', label: 'Chafing dishes', sent: 8, returned: 8, damaged: 1 }],
+        ''
+      );
+      assert.equal(damagedOnly.hasDiscrepancy, true);
+      assert.equal(damagedOnly.submitDisabled, true);
+    });
+  });
+
+  describe('the screen groups Returned and Damaged so controls never wrap from their labels', () => {
+    it('each count group is one container holding its label and its control cluster', () => {
+      // Structure: itemGroup → itemHeader, then countWrap (row of groups) → countGroup
+      // (label + countControls). The cluster style must not wrap; the group row may.
+      assert.match(screensSource, /style=\{builderStyles\.countGroup\}/);
+      assert.match(screensSource, /style=\{builderStyles\.countControls\}/);
+      const controls = /countControls: \{[^}]*\}/.exec(screensSource);
+      assert.ok(controls, 'the control cluster style must exist');
+      assert.doesNotMatch(
+        controls![0]!,
+        /flexWrap/,
+        'the − value + cluster must never wrap internally — that is what split the controls from their label'
+      );
+      const wrap = /countWrap: \{[^}]*\}/.exec(screensSource);
+      assert.ok(wrap);
+      assert.match(wrap![0]!, /flexWrap: 'wrap'/, 'groups may wrap between each other');
+      const group = /countGroup: \{[^}]*\}/.exec(screensSource);
+      assert.ok(group);
+      assert.match(group![0]!, /minWidth/, 'a group keeps its controls together at any width');
+    });
+
+    it('the group label renders as visible text directly above the cluster', () => {
+      assert.match(screensSource, /<Text style=\{builderStyles\.countGroupLabel\}>\{group\.label\}<\/Text>/);
+      // The old layout hid the labels ("returned"/"damaged" as hidden text) and let them drift
+      // away from their controls — those hidden label nodes must be gone.
+      assert.doesNotMatch(
+        screensSource,
+        /accessibilityElementsHidden\s+importantForAccessibility="no"\s*>\s*returned/,
+        'the Returned label must be visible and readable, not hidden'
+      );
+      assert.doesNotMatch(
+        screensSource,
+        /accessibilityElementsHidden\s+importantForAccessibility="no"\s*>\s*damaged/,
+        'the Damaged label must be visible and readable, not hidden'
+      );
+    });
+
+    it('every control carries an accessible name, and counts announce against their bound', () => {
+      assert.match(screensSource, /accessibilityLabel=\{`One fewer \$\{item\.label\.toLowerCase\(\)\} \$\{group\.label\.toLowerCase\(\)\}`\}/);
+      assert.match(screensSource, /accessibilityLabel=\{`One more \$\{item\.label\.toLowerCase\(\)\} \$\{group\.label\.toLowerCase\(\)\}`\}/);
+      assert.match(screensSource, /accessibilityValue=\{\{ text: group\.valueAccessibilityText \}\}/);
+      assert.match(screensSource, /accessibilityLabel=\{`\$\{item\.label\} \$\{group\.label\.toLowerCase\(\)\} count`\}/);
+    });
+
+    it('disabled controls explain WHY they cannot move (hint while disabled, none while live)', () => {
+      assert.match(
+        screensSource,
+        /\.\.\.\(group\.decrementDisabledReason\s*\?\s*\{\s*accessibilityHint: group\.decrementDisabledReason\s*\}\s*:\s*\{\}\)/
+      );
+      assert.match(
+        screensSource,
+        /\.\.\.\(group\.incrementDisabledReason\s*\?\s*\{\s*accessibilityHint: group\.incrementDisabledReason\s*\}\s*:\s*\{\}\)/
+      );
+      assert.match(screensSource, /disabled=\{group\.decrementDisabled\}/);
+      assert.match(screensSource, /disabled=\{group\.incrementDisabled\}/);
+    });
+
+    it('the discrepancy requirement and the Record equipment return action are unmistakable', () => {
+      // The action says exactly what it does.
+      assert.match(screensSource, /Record equipment return \(demo\)/);
+      // The requirement is visible, warn-styled copy — not implied by a greyed button alone.
+      assert.match(screensSource, /noticeWarn/);
+      assert.match(screensSource, /What happened\? \(required\)/);
+      assert.match(screensSource, /Add the note above to record the return/);
+      assert.match(screensSource, /Damaged is counted out of the returned total/);
+      // Disabled state is announced with a reason, and the button label states the requirement.
+      assert.match(
+        screensSource,
+        /Describe the missing or damaged items to enable recording the return/
+      );
+      assert.match(screensSource, /A discrepancy note is required before the return can be recorded/);
+      // The old ambiguous copy is gone.
+      assert.doesNotMatch(screensSource, /Log equipment return/);
+    });
+
+    it('the form states are driven by the pure model, not re-derived in JSX', () => {
+      assert.match(screensSource, /equipmentReturnFormState\(items, note\)/);
+      assert.match(screensSource, /equipmentCountGroups\(item\)/);
+      assert.match(screensSource, /stepEquipmentCount\(prev\[key\], delta, 0, sent\[key\]\)/);
+      assert.match(screensSource, /stepEquipmentCount\(prev\[key\], delta, 0, returned\[key\]\)/);
+    });
   });
 });
