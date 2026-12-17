@@ -1055,3 +1055,9 @@ redacted from customer views (`authz.ts`) — it is not a payout instruction.
   artifacts or logs, stop on charge prompts). This directive constitutes the owner's approval for
   the single planned V1 build; the retry rule (ask first) is unchanged.
 - **Sequencing:** do not start V2 until V1 is delivered.
+- **Addendum (this session — planning-gate confirmation):** the owner **confirmed the qualitative
+  V2 50% gate** (deliverable→MVP-line mapping + V2-A…E acceptance criteria in
+  `docs/VERSION_PLAN.md`) and confirmed that **V1 counts as its cumulative base**. No numeric
+  weights were introduced. **V2-B is explicitly paused** until the UX remediation PR is reviewed
+  and integrated **and** the V1 usability fixes are verified on-device; the agent must not edit
+  app files concurrently with the UX branch, and must not trigger a V2 or remediation APK build.

@@ -1,6 +1,30 @@
 # CaterCube progress log
 
-## Current snapshot — session date 2026-12-04 (Session 30 round 14 — toggleCustomization comment matches implementation; record/review dates distinguished from GitHub run timestamps with the chronology conflict UNRESOLVED; V2-B paused awaiting owner 50%-gate confirmation; no build)
+## Current snapshot — session date 2026-12-04 (Session 30 round 15 — 50% planning gate CONFIRMED by the owner (V1 = cumulative base); V2-B paused on UX-handoff + on-device checks; app files untouched this round; no build)
+
+- **Directive round 15:** the owner confirmed the qualitative V2 50% planning gate and that V1
+  counts as its cumulative base. Keep V2-B paused until the UX remediation PR is reviewed and
+  integrated AND the V1 usability fixes are checked on-device; do not edit the same app files
+  concurrently with the UX branch; do not trigger a V2 or remediation APK build; preserve the V2-A
+  work; report the exact SHA after the UX handoff is integrated.
+- **Recorded:** the confirmation is in `docs/VERSION_PLAN.md` (V2 row + V2-B start conditions) and
+  as a D-029 addendum in `docs/DECISIONS.md`. No numeric weights introduced (labels stay
+  owner-defined).
+- **UX handoff status (verified this round):** the remote has **no UX remediation branch or PR
+  yet** (`git branch -r` → only `main` and this branch; PR list → only the standing docs PR #1
+  from `arena/e4382f25-catercube`, untouched per its standing rule). Nothing to integrate yet, so
+  the pre-integration SHA stands: **`c3928c3`**. When the UX branch/PR lands: review it, integrate
+  it on this branch, and report the post-integration SHA (V2-B still stays paused until the
+  on-device V1 usability checks are also done).
+- **Concurrent-edit discipline honored:** **zero app-file edits this round** — docs-only commit —
+  so no conflict is possible with the incoming UX branch regardless of which files it touches.
+  V2-A work preserved untouched (`c6743bf`, carried through `9299e5d` and `c3928c3`).
+- **Build state:** no V2 EAS build and no remediation build requested; the docs push's
+  auto-triggered gated run is cancelled unapproved. V1 device checks (install-over-V0, real-device
+  journey, usability-fix verification) remain **untested until performed**. D-012 OPEN;
+  `productionAuthReady=false`.
+
+## Snapshot — session date 2026-12-04 (Session 30 round 14 — toggleCustomization comment matches implementation; record/review dates distinguished from GitHub run timestamps with the chronology conflict UNRESOLVED; V2-B paused awaiting owner 50%-gate confirmation; no build)
 
 - **Directive round 14:** keep V2-B paused; correct the `toggleCustomization` comment so it matches
   the implementation and preserves the core as the authoritative validator; distinguish the

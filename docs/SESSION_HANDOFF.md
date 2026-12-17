@@ -1022,8 +1022,12 @@ milestone label "V1 — 25%" lives in the release notes, per the round-10 correc
   the chronology conflict is left UNRESOLVED — prose dates are not proof of when anything ran; the
   run ID/build ID/SHA/APK digest are the verifiable facts (full note in `docs/VERSION_PLAN.md`).
   The `toggleCustomization` comment now matches its implementation (selection-only guard; the core
-  engine is the authoritative validator). **V2-B stays paused until the owner confirms the
-  qualitative 50% gate.**
+  engine is the authoritative validator). **Planning gate now CONFIRMED (owner):** the qualitative 50% gate is accepted and V1 counts as
+  its cumulative base (D-029 addendum). **V2-B stays paused** until (a) the UX remediation PR is
+  reviewed and integrated and (b) the V1 usability fixes are verified on-device; the agent must not
+  edit app files concurrently with the UX branch and must not trigger a V2 or remediation APK
+  build. As of this round the remote has NO UX remediation branch/PR yet; pre-integration SHA
+  `c3928c3`; when the handoff lands, integrate and report the post-integration SHA.
   **V2-A implemented:** menu-customization selection through the REAL core seam (builder option
   chips → `menuSelections[].customizations` → `booking.selectedCustomizations` → caterer
   `OrderedMenuCard`); engine-only validation proven by test. Gates: typecheck 0; monorepo 905/0
