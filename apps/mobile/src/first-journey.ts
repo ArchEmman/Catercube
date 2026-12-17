@@ -4,6 +4,7 @@ import {
   type BookingRecord,
   type BookingStatus,
   type Principal,
+  type Role,
   type VendorCatalogRecord
 } from '@catercube/core';
 
@@ -64,6 +65,72 @@ export function humanStatus(status: BookingStatus): string {
   return HUMAN_STATUS[status] ?? status;
 }
 
+/**
+ * State-specific "what happens next / who acts next" guidance (V1 audit friction findings).
+ *
+ * Two gaps this closes, in the owner's words:
+ *  1. After caterer acceptance the HOST must know they have to return and record the simulated
+ *     CaterCube dispatch — the crew cannot proceed until that dispatch exists;
+ *  2. The CREW's field/return tasks must be distinguishable from the SUPERVISOR's discrepancy
+ *     review and closeout, so each persona sees whose move it is.
+ *
+ * Pure and derived only from (status, role); returns null for terminal states where nothing is
+ * pending. Demo framing stays intact — "simulated" is stated wherever an action is described.
+ */
+export function nextStepGuidance(status: BookingStatus, role: Role): string | null {
+  if (role === 'client') {
+    switch (status) {
+      case 'REQUESTED':
+        return 'What happens next: the caterer reviews and accepts — simulated on this device.';
+      case 'VENDOR_ACCEPTED':
+        return 'What happens next: the caterer has accepted — you record the simulated CaterCube dispatch next. The crew cannot start until that dispatch is recorded.';
+      case 'OPERATIONS_ASSIGNED':
+      case 'PICKUP_COMPLETED':
+      case 'ARRIVED_AT_VENUE':
+      case 'SERVING_STARTED':
+        return 'What happens next: the crew records each field stage — watch this timeline.';
+      case 'EQUIPMENT_RETURNED':
+        return 'What happens next: the supervisor reviews the return (any missing or damaged items) and signs off the closeout.';
+      default:
+        return null;
+    }
+  }
+  if (role === 'field_worker') {
+    switch (status) {
+      case 'OPERATIONS_ASSIGNED':
+        return 'Your next task: record pickup and utensil load, then venue arrival, then confirm the safety brief before serving starts.';
+      case 'PICKUP_COMPLETED':
+        return 'Your next task: record venue arrival, then confirm the safety brief.';
+      case 'ARRIVED_AT_VENUE':
+        return 'Your next task: confirm the safety brief, then start guest serving.';
+      case 'SERVING_STARTED':
+        return 'Your next task: record the equipment return — returned and damaged counts per item — when serving ends.';
+      case 'EQUIPMENT_RETURNED':
+        return 'Your field tasks are done. Who acts next: the supervisor reviews any discrepancy and signs off the closeout.';
+      default:
+        return null;
+    }
+  }
+  if (role === 'supervisor') {
+    switch (status) {
+      case 'OPERATIONS_ASSIGNED':
+      case 'PICKUP_COMPLETED':
+      case 'ARRIVED_AT_VENUE':
+        return 'Field stages are the crew\'s task (you can record them too if needed). Who acts next for the closeout: you, after serving — review the equipment return and sign off.';
+      case 'SERVING_STARTED':
+        return 'Who acts next: the crew records the equipment return; then you review the discrepancy and sign off the closeout.';
+      case 'EQUIPMENT_RETURNED':
+        return 'Who acts next: you — review the missing and damaged counts with the crew note, then sign off the closeout.';
+      default:
+        return null;
+    }
+  }
+  if (role === 'vendor' && status === 'VENDOR_ACCEPTED') {
+    return 'Who acts next: the host records the simulated CaterCube dispatch; then the crew takes over the field stages.';
+  }
+  return null;
+}
+
 export interface MenuHighlight {
   /** Item ID — for keys/state only, never rendered as product content. */
   readonly key: string;
@@ -88,6 +155,8 @@ export interface EventOverviewModel {
   readonly vendorAckLabel: string;
   readonly fieldReadLabel: string;
   readonly equipmentLine: string;
+  /** State-specific "what happens next / who acts next" line, or null when nothing is pending. */
+  readonly nextStep: string | null;
 }
 
 /**
@@ -172,6 +241,7 @@ export function eventOverviewModel(
     fieldReadLabel: booking.safetyBrief.fieldTeamReadConfirmedAt
       ? 'Field team read the brief'
       : 'Field team has not read the brief yet',
-    equipmentLine: `${booking.equipment.chafingDishesSent} chafing dishes · ${booking.equipment.platesSent} plates · ${booking.equipment.servingUtensilsSent} serving utensils dispatched`
+    equipmentLine: `${booking.equipment.chafingDishesSent} chafing dishes · ${booking.equipment.platesSent} plates · ${booking.equipment.servingUtensilsSent} serving utensils dispatched`,
+    nextStep: nextStepGuidance(booking.status, 'client')
   };
 }

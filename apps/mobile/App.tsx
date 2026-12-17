@@ -37,7 +37,8 @@ import {
 import {
   defaultDemoPrincipal,
   eventOverviewModel,
-  humanStatus
+  humanStatus,
+  nextStepGuidance
 } from './src/first-journey';
 import { EventOverviewCard, PreviewChip, WelcomeScreen } from './src/first-journey-screens';
 import {
@@ -799,7 +800,17 @@ export default function App({
            * and the compact sandbox line in the switcher.
            */
           <>
-            {firstEventOverview ? <EventOverviewCard model={firstEventOverview} /> : null}
+            {firstEventOverview ? (
+              <EventOverviewCard
+                model={
+                  // Entry preview: suppress the next-step line — the timeline and stage
+                  // controls it refers to only exist once a persona is signed in.
+                  firstEventOverview.nextStep == null
+                    ? firstEventOverview
+                    : { ...firstEventOverview, nextStep: null }
+                }
+              />
+            ) : null}
 
             <View style={styles.card}>
               <Text style={styles.sectionTitle}>Explore the pilot as</Text>
@@ -1033,6 +1044,16 @@ export default function App({
                         </Text>
                       </View>
 
+                      {/* State-specific "what happens next / who acts next" (V1 audit friction):
+                          after acceptance the host is told to record the simulated dispatch
+                          before the crew can proceed; crew and supervisor each see whose move
+                          it is — crew field/return tasks vs supervisor review/closeout. */}
+                      {nextStepGuidance(b.status, principal.role) ? (
+                        <Text style={styles.nextStepHint}>
+                          {nextStepGuidance(b.status, principal.role)}
+                        </Text>
+                      ) : null}
+
                       {/* V2-A: the caterer's customized order — dishes + host choices resolved
                           from the least-privilege projection against the declared vendor catalog. */}
                       {principal.role === 'vendor' && b.status !== 'CANCELLED' && b.status !== 'VENDOR_REJECTED' ? (
@@ -1133,6 +1154,8 @@ export default function App({
                           {b.status === 'OPERATIONS_ASSIGNED' ? (
                             <Pressable
                               accessibilityRole="button"
+                              accessibilityLabel="Record pickup and utensil load"
+                              accessibilityHint="Marks the food and plates picked up; venue arrival is the next stage"
                               onPress={() =>
                                 applyMutation(
                                   b.id,
@@ -1158,6 +1181,8 @@ export default function App({
                           {b.status === 'PICKUP_COMPLETED' ? (
                             <Pressable
                               accessibilityRole="button"
+                              accessibilityLabel="Record venue arrival"
+                              accessibilityHint="Marks arrival at the venue; confirm the safety brief next"
                               onPress={() =>
                                 applyMutation(
                                   b.id,
@@ -1184,6 +1209,8 @@ export default function App({
                           !b.safetyBrief.fieldTeamReadConfirmedAt ? (
                             <Pressable
                               accessibilityRole="button"
+                              accessibilityLabel="Confirm safety brief read"
+                              accessibilityHint="Confirms the allergen separation brief was read before serving"
                               onPress={() =>
                                 applyMutation(
                                   b.id,
@@ -1208,6 +1235,8 @@ export default function App({
                           {b.status === 'ARRIVED_AT_VENUE' ? (
                             <Pressable
                               accessibilityRole="button"
+                              accessibilityLabel="Start guest serving"
+                              accessibilityHint="Begins serving after the safety check; the equipment return comes next"
                               onPress={() =>
                                 applyMutation(
                                   b.id,
@@ -1775,6 +1804,18 @@ const styles = StyleSheet.create({
     borderRadius: tokens.radius.md,
     marginHorizontal: tokens.spacing.md,
     marginTop: tokens.spacing.xs
+  },
+  nextStepHint: {
+    // "What happens next / who acts next" (V1 audit): a boxed, quiet line so the next mover
+    // is unmistakable without shouting over the event facts.
+    backgroundColor: tokens.colors.subtle,
+    borderColor: tokens.colors.border,
+    borderRadius: tokens.radius.md,
+    borderWidth: 1,
+    color: tokens.colors.textSecondary,
+    fontSize: 13,
+    lineHeight: 19,
+    padding: 10
   },
   okBannerText: {
     color: tokens.colors.safe,
