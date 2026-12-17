@@ -1,6 +1,49 @@
 # CaterCube progress log
 
-## Current snapshot — session date 2026-12-04 (Session 30 round 15 — 50% planning gate CONFIRMED by the owner (V1 = cumulative base); V2-B paused on UX-handoff + on-device checks; app files untouched this round; no build)
+## Current snapshot — session date 2026-12-04 (Session 30 round 16 — PR #2 inspected READ-ONLY (DIRTY diagnosis recorded); V2-B acceptance/regression checklist PREPARED, not implemented; zero app-source edits; no build)
+
+- **Directive round 16:** keep V2-B paused and make no app-source edits; inspect PR #2
+  (`arena/4457c257-catercube`, HEAD `0e998d1`, base = this branch) read-only and report why GitHub
+  marks it DIRTY, with the conflicting files and behavior needing careful preservation; no rebase/
+  resolve/cherry-pick/merge/build; in parallel prepare — but do not implement — the V2-B
+  acceptance and regression checklist; wait for the independent UX audit before implementation.
+- **DIRTY diagnosis (verified with `git merge-tree` at the actual merge base, read-only):**
+  GitHub reports `mergeable: CONFLICTING`, `mergeStateStatus: DIRTY` because **three documentation
+  files changed on BOTH sides since the merge base `c3928c3`**: `docs/DECISIONS.md`,
+  `docs/PROGRESS.md`, `docs/SESSION_HANDOFF.md` — and only those three (the branch's fourth
+  round-15 file, `docs/VERSION_PLAN.md`, was not touched by the PR, so it does not conflict; all
+  app-source and harness files merge cleanly because **the PR was cut from `c3928c3`, i.e., WITH
+  the V2-A work included** — confirmed: the PR's tree contains the V2-A customization suite,
+  `OrderedMenuCard`, `toggleCustomization`/`toggleMenuItem`). Each conflict is the same shape:
+  our round-15 additions (the 50%-gate confirmation + V2-B gating records) at the head of the
+  same region where the PR adds its remediation records (D-030 in DECISIONS; the remediation
+  snapshot in PROGRESS; the Session-31 update in SESSION_HANDOFF) — **add/add-adjacent, both
+  additive, no deletions of the other side's content**. Resolution at integration time is
+  record-merging (keep both), not code merging. The PR itself carries a real feature change to
+  shared surfaces (see the behavior list in the round-16 report to the owner): planner moved to
+  Overview/My-Events with Close-from-step-1, Caterers browsing-only, task-oriented persona
+  switching + `getAppDestinationsForRole`, grouped equipment-return controls via the pure model
+  (`stepEquipmentCount`/`equipmentCountGroups`/`equipmentReturnFormState`), Android-Back decision
+  core (`android-back.ts`), renamed "Record equipment return (demo)", banners above the scroll
+  area, vendor accept gated behind the allergy ack, a11y-prop shim fix. **Behavior needing careful
+  preservation on integration:** the V2-A customization pass-through and engine-rejection tests +
+  UI chips; `OrderedMenuCard`; the ops-dispatch simulation (fixture ops-lead actor, simulation
+  note); the equipment-reconciliation engine invariants (demo note gate); reduced-motion tracker
+  semantics; the disclosure sentence (byte-preserved per D-030); synthetic/local framing copy;
+  core authorization (no core file in the PR — verified).
+- **V2-B checklist PREPARED (not implemented):** `docs/V2B_ACCEPTANCE_CHECKLIST.md` — scope and
+  core seams (decline = `booking:vendor_decide`, cancel = `booking:cancel`, existing
+  `ALLOWED_TRANSITIONS`, timeline terminal collapse reuse), 10 explicit acceptance criteria
+  (authorized + negative authz paths, allergy invariant, state-machine guards, audit/timeline,
+  simulated framing, copy, a11y), and the full V1-journey regression list (model + core suites,
+  the smoke walk at its post-remediation labels, evidence refresh). **Implementation starts only
+  after the independent UX audit AND the owner's on-device verification.**
+- **Discipline:** zero app-source edits this round (docs-only commit); PR #2 untouched (no
+  rebase/resolve/cherry-pick/merge); no V2 or remediation build; the docs push's auto-triggered
+  gated run is cancelled unapproved. V1 device checks remain **untested until performed**; D-012
+  OPEN; `productionAuthReady=false`.
+
+## Snapshot — session date 2026-12-04 (Session 30 round 15 — 50% planning gate CONFIRMED by the owner (V1 = cumulative base); V2-B paused on UX-handoff + on-device checks; app files untouched this round; no build)
 
 - **Directive round 15:** the owner confirmed the qualitative V2 50% planning gate and that V1
   counts as its cumulative base. Keep V2-B paused until the UX remediation PR is reviewed and
