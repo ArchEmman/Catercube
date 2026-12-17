@@ -41,4 +41,4 @@ not source text alone. No build, no merge, no V2-B.
   checkmarks, special request, custom entries, caterer view, before-ack visibility).
 - Tests: **934/0** (core 102, admin 403, mobile 429). Typecheck 0. Audit 0.
 - Not run / not claimed: any EAS or APK build (forbidden this round), device checks (see
-  PROGRESS round 18 for the outstanding device-only list).
+  PROGRESS round 19 for the outstanding device-only list).

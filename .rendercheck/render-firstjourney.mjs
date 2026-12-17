@@ -205,6 +205,10 @@ PNG copies sit beside each page if you ever need a single image.</p>
 <span>Assigned Jobs: "80 Guests · Hall B", safety-brief acknowledgements, pickup/safety-read actions.</span></a>
 <a class="card" href="firstjourney-overview-tab.html"><b>6 · Host Overview tab card</b>
 <span>The event workspace card + the quiet preview chip, as the tab renders inside the app frame.</span></a>
+<a class="card" href="firstjourney-vendor-requests.html"><b>7 · Caterer view of special requests + user-reported entries</b>
+<span>V1 findings round 2: the REAL App as the vendor persona for a request built through the real core chain — safety brief carrying user-reported allergy/dietary entries BEFORE the acknowledgement control, ordered dishes, and the per-dish special request with confirm-or-decline wording; exact client venue still hidden.</span></a>
+<a class="card" href="firstjourney-host-requests.html"><b>8 · Host view of their own pending special request</b>
+<span>The same request as the host sees it on My Events: the brief with user-reported entries and the dish special request marked not agreed until the caterer confirms — the card the post-send route hint points to.</span></a>
 </body></html>`;
 writeFileSync(new URL('./out/index.html', import.meta.url), INDEX_HTML);
 console.log('rendered .rendercheck/out/index.html');
