@@ -1,5 +1,24 @@
 # CaterCube session handoff
 
+**Update (Session 31 round 18, 2026-12-14 — FOUR NEW V1 FINDINGS IMPLEMENTED on a follow-up PR
+against current 93c; gates green; NO build; V2-B untouched):** branch `arena/4457c257-catercube`
+fast-forwarded onto 93c `3fdf88e` (merged PR #2 + versionCode-3 build records preserved), then
+the owner's findings 1–4 landed: per-dish **special requests** (distinct core field, length-only
+validation, confirm-or-decline on the caterer card, stale-request cleanup on dish/caterer change);
+**user-reported allergy/dietary entries** on the safety brief (never canonicalized, never
+satisfy the structured-allergen rule, not safety-engine inputs, visible before acknowledgement
+with the no-guarantee caption; visibility decided after reviewing `projectBookingForPrincipal`);
+**checkmark-free selected state** (ivory fill + 2px strong border + weight step; roles/checked
+state preserved; timeline ✓ kept); **reveal-on-send validation** (Send enabled except while
+sending; error summary + inline errors + focus/scroll to first invalid field + clear-on-correct;
+venue 6–240 hint beside the field; terms now fail in the core when unchecked — the submit used
+to hardcode the terms version). Decisions **D-031**; ledger
+`docs/SKILL_LEDGER_V1_FINDINGS_ROUND2.md`. **Gates:** typecheck 0; tests **934/0** (core 102,
+admin 403, mobile 429); smoke **108/108**; audit 0; renders+contrast+mode-check green; 14
+PNGs at 320+390 in `.rendercheck/out/round2/` (reviewed as images). **Next:** owner reviews the
+follow-up PR; device-only checks (8) still untested; any further APK needs new explicit owner
+authorization; V2-B stays paused. Prior-round outcomes re-verified as regressions (all green).
+
 **Update (Session 31, 2026-12-14 — V1 USABILITY REMEDIATION IMPLEMENTED; gates green; NO build;
 V1 owner acceptance still PENDING):** driven by the owner's Android report (11 screenshots,
 treated as evidence not a complete bug list). **What changed:** Plan an event now sits on the host

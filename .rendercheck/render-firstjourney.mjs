@@ -46,6 +46,16 @@ const { EventOverviewCard, PreviewChip } = await import(
 );
 const { eventOverviewModel } = await import('../apps/mobile/src/first-journey.ts');
 const { createInitialDemoBookings, DEMO_PRINCIPALS } = await import('@catercube/core');
+const {
+  createEmptyDraft,
+  selectVendor,
+  setSpecialRequest,
+  addCustomAllergyEntry,
+  addCustomDietaryEntry,
+  builderSafetyReview,
+  submitEventRequest
+} = await import('../apps/mobile/src/event-builder.ts');
+const { DEMO_VENDORS } = await import('@catercube/core');
 
 const out = new URL('./out/', import.meta.url);
 mkdirSync(out, { recursive: true });
@@ -198,3 +208,58 @@ PNG copies sit beside each page if you ever need a single image.</p>
 </body></html>`;
 writeFileSync(new URL('./out/index.html', import.meta.url), INDEX_HTML);
 console.log('rendered .rendercheck/out/index.html');
+
+// — V1 findings round 2: the caterer's view of a request carrying per-dish special requests and
+// user-reported allergy/dietary entries — built through the REAL core chain, then rendered in the
+// REAL App as the vendor persona (brief visible BEFORE the acknowledgement button).
+const vendorRequestBooking = (() => {
+  const vendor = DEMO_VENDORS[0];
+  const client = DEMO_PRINCIPALS.find((p) => p.role === 'client');
+  let draft = selectVendor(createEmptyDraft(), vendor.id);
+  draft = {
+    ...draft,
+    selectedItemIds: [vendor.menuItems[0].id],
+    venueSummary: 'Community hall, 3rd cross, Indiranagar (synthetic)',
+    hasAllergies: true,
+    allergens: ['Peanuts'],
+    dietaryPreferences: ['Pure Vegetarian'],
+    acceptedTerms: true
+  };
+  draft = setSpecialRequest(draft, vendor.menuItems[0].id, 'no garnish');
+  draft = addCustomAllergyEntry(draft, 'kiwi — guest-reported');
+  draft = addCustomDietaryEntry(draft, 'low-sodium');
+  const review = builderSafetyReview(draft, DEMO_VENDORS);
+  draft = { ...draft, acknowledgedFlagIds: review.acknowledgementFlagIds };
+  const result = submitEventRequest(
+    draft,
+    client,
+    [],
+    DEMO_VENDORS,
+    '2026-12-04T06:30:00.000Z'
+  );
+  if (!result.ok) throw new Error(`vendor-request fixture failed: ${result.error ?? ''}`);
+  return result.booking;
+})();
+const vendorRequestPrincipal = DEMO_PRINCIPALS.find((p) => p.role === 'vendor');
+write(
+  'firstjourney-host-requests.html',
+  'Real App render · host view of their own special request',
+  'The host\u2019s own booking card for the same request: the safety brief with the user-reported entries, and the dish special request shown as pending \u2014 not agreed until the caterer confirms. This is the card the route-hint banner points to after send.',
+  React.createElement(App, {
+    initialFirstRunSeen: true,
+    initialDemoPrincipal: DEMO_PRINCIPALS.find((p) => p.role === 'client'),
+    initialTabId: 'bookings',
+    initialBookings: [vendorRequestBooking]
+  })
+);
+write(
+  'firstjourney-vendor-requests.html',
+  'Real App render · caterer view of special requests and user-reported entries',
+  'The same request card the caterer sees, rendered from the REAL App as the vendor persona: the safety brief carries the user-reported allergy and dietary entries (clearly labelled, with the no-guarantee / no-automatic-check note) BEFORE the acknowledgement control, the ordered-menu card lists the declared choices, and the per-dish special request appears with the confirm-or-decline wording. Least privilege is unchanged: the exact client venue stays hidden from the vendor.',
+  React.createElement(App, {
+    initialFirstRunSeen: true,
+    initialDemoPrincipal: vendorRequestPrincipal,
+    initialTabId: 'incoming',
+    initialBookings: [vendorRequestBooking]
+  })
+);

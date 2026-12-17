@@ -1,6 +1,60 @@
 # CaterCube progress log
 
-## Current snapshot - session date 2026-12-04 (Session 30 round 17 - owner-authorized versionCode-3 remediation build DELIVERED: PR #2 integrated after all four pre-merge gates, single run, build FINISHED; V2-B still paused; device checks untested)
+## Current snapshot - session date 2026-12-14 (Session 31 round 18 - owner's four V1 usability findings IMPLEMENTED on a follow-up PR against current 93c; gates green; NO build; V2-B untouched)
+
+- **Scope:** findings 1-4 from the owner (dish special requests, user-reported allergy/dietary
+  entries, checkmark-free selected state, reveal-on-send form validation), on branch
+  `arena/4457c257-catercube` fast-forwarded onto current 93c (`3fdf88e`, which carries the
+  merged PR #2 + the versionCode-3 build records). Follow-up PR opened for owner review;
+  NOT merged; NO EAS/APK (any further APK needs a new explicit owner authorization); V2-B not
+  started; D-012 open; `productionAuthReady=false` untouched.
+- **Design (D-031, full rationale in `docs/DECISIONS.md`):** per-dish `specialRequests` ride a
+  distinct core field (length-checked only, never a customization, never pricing; confirm-or-
+  decline wording on the caterer card, "not agreed until they confirm" on the host card);
+  `customReportedAllergies`/`customReportedDietary` ride the safety brief as user-reported text
+  (never canonicalized, never satisfy the structured-allergen rule, not inputs to the safety
+  engine, visible before acknowledgement with the no-guarantee/no-automatic-check caption);
+  selected state = ivory fill + 2px strong border + weight step (✓ removed from chips and
+  caterer/dish cards; timeline ✓ preserved); Send stays enabled except while sending and a
+  failed attempt reveals a section-prefixed error summary, inline errors, focus on the first
+  invalid text field, scroll to its section, and per-field clear-on-correct. Real gap found and
+  fixed en route: the mobile submit hardcoded the terms version (the checkbox had been enforced
+  only by the disabled button) — it now fails validation visibly when unchecked, regression
+  tested. Applicability ledger: `docs/SKILL_LEDGER_V1_FINDINGS_ROUND2.md`.
+- **Least-privilege review (before deciding visibility):** `projectBookingForPrincipal` passes
+  `selectedSpecialRequests` through like `selectedCustomizations` (all authorized readers;
+  assigned field roles only after assignment — deny-by-default pinned by test); user-reported
+  entries ride the existing brief (same readers as today); vendor venue redaction unchanged and
+  re-pinned. Admin console display of the new fields: not added (mobile pilot scope; noted as
+  optional follow-up).
+- **Gates (exact):** typecheck **0 errors**; tests **934/0** (core **102** = 92+10 new,
+  admin **403**, mobile **429** = 418+11 new); smoke-live **108/108** (was 88; +20 checks:
+  reveal-on-send + venue/terms errors + focus-to-venue + clear-on-correct, checkmark absence +
+  preserved checked state, special-request typing, custom entry add/user-reported marking,
+  caterer view confirm-or-decline wording, user-reported entries visible BEFORE vendor ack);
+  `npm audit` **0 vulnerabilities**; all render scripts + contrast + mode-check exit 0.
+- **Render evidence (reviewed as images, not text):** `.rendercheck/out/round2/` — 14 PNGs at
+  **320 (narrow) and 390 (normal)**: eventbuilder start/draft/errors/custom, workspace,
+  vendor fixture view, vendor-requests, host-requests. New render pages build the record
+  through the REAL core chain (special request + both custom-entry channels) and render the
+  REAL App as vendor and host; new App render seam `initialBookings` (evidence only). Static
+  harness caveat: TextInput renders no DOM node in evidence pages (pre-existing) — typed
+  values are proven by the live smoke instead. Visual review ranked: no blocking findings;
+  one polish note recorded in the ledger.
+- **Owner's prior-round outcomes PRESERVED as regression checks (all re-verified green):**
+  Plan an event on Overview + close-from-step-1, caterers browsing-only, post-send route hint,
+  persona task lines + landing, admin excluded, per-item equipment clusters + note gate +
+  'Record equipment return (demo)', Android Back priority order, first-time extras (ack gate,
+  banners, My Kitchen, Equipment tab), guidance lines ('record the simulated CaterCube
+  dispatch', 'Who acts next', stage a11y labels), entry-preview suppression, all locked copy
+  pins (smoke + tests), disclosure wording byte-preserved.
+- **Still open:** V1 device-only checks remain UNTESTED (8): Back keypress per context,
+  TalkBack (now including the new chips/summary/labels), text scaling, gestures, offline walk
+  (owner-reported only), rebuilt APK (versionCode 3 exists = build `898a6b48`; any FURTHER
+  APK needs new explicit authorization — none requested), floating-widget confirmation, and an
+  unbriefed first-run walkthrough (no participant available — NO user validation claimed).
+
+## Previous snapshot - session date 2026-12-04 (Session 30 round 17 - owner-authorized versionCode-3 remediation build DELIVERED: PR #2 integrated after all four pre-merge gates, single run, build FINISHED; V2-B still paused; device checks untested)
 
 - **Directive round 17:** the owner authorized ONE versionCode-3 V1 usability-remediation build.
   Wait for the UX session's versionCode-3 update on PR #2; verify exact head, versionCode 3, clean

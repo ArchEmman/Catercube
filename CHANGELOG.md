@@ -4,6 +4,35 @@ All notable changes to the CaterCube deliverables. Package versions are conventi
 versions and stay distinct from the project's milestone percentages (D-029: milestone labels appear
 in the release-note headings).
 
+## Unreleased — V1 usability findings round 2 (follow-up PR, NOT yet in any APK)
+
+Follow-up to the versionCode-3 remediation build (which remains the latest built artifact —
+`898a6b48`, source `da5df7a`): four owner-reported usability findings implemented for review;
+**not built, not released** — any further APK needs a new explicit owner authorization.
+
+- **Dish special requests:** each selected dish carries an optional, clearly labelled free-text
+  request (e.g. "no garnish") through the booking on its own field — separate from the
+  caterer's declared customization options, validated for length only, never affecting price.
+  The caterer's card shows it as a request to confirm or decline; the host's card shows it as
+  not agreed until confirmed. Deselecting a dish or changing caterers clears stale requests.
+- **User-reported allergy & dietary entries:** the recognized allergen/dietary lists stay as
+  the structured channels; hosts can add their own entries alongside, shown as user-reported
+  (unverified, never an allergen-free guarantee, no automatic menu-safety check) on the safety
+  brief every authorized reader sees before acknowledgement. They never enter the canonical
+  allergen lexicon or the safety engine's inputs.
+- **Selected state without checkmarks:** decorative ✓ removed from selectable chips and
+  caterer/dish cards; selection now reads through fill + border + typography together (and
+  stays announced via the accessibility checked/selected state). Timeline progress ✓ kept.
+- **No silently stuck Send:** the send button is disabled only while sending; an attempt runs
+  the real validation and reveals a visible error summary, inline field errors, focus and
+  scroll to the first invalid field, and errors clear as they are fixed. The venue
+  requirement (6–240 characters, with an engine-valid example) sits beside the field; terms,
+  menu, safety acknowledgements and venue are all covered. The unchecked-terms path now fails
+  validation in the core instead of relying on a disabled button.
+- Evidence: tests **934/0**, smoke **108/108**, typecheck 0, audit 0, renders at 320 + 390
+  (`.rendercheck/out/round2/`), applicability ledger
+  `docs/SKILL_LEDGER_V1_FINDINGS_ROUND2.md`. Device-only checks remain outstanding.
+
 ## 0.2.0 — V1 — 25%
 
 The first delivery version of the reset plan (`docs/VERSION_PLAN.md`, D-029): the complete local

@@ -42,10 +42,28 @@ export interface BookingRequestInput {
   venueSummary: string;
   /** Required: the client states in their own words where the event is. */
   city?: string;
-  menuSelections: ReadonlyArray<{ menuItemId: string; customizations?: readonly string[] }>;
+  menuSelections: ReadonlyArray<{
+    menuItemId: string;
+    customizations?: readonly string[];
+    /**
+     * Optional per-dish FREE-TEXT request in the client's own words (e., "no garnish").
+     * Validated for length only — deliberately NOT checked against the dish's declared
+     * `customizationOptions`, because it is a REQUEST for the caterer to confirm, not an agreed
+     * customization. Stored separately from `customizations` so the two can never be confused.
+     */
+    specialRequest?: string;
+  }>;
   hasAllergies: boolean;
   allergens: readonly string[];
   dietaryPreferences: readonly string[];
+  /**
+   * User-reported allergy entries in the client's own words. Never canonicalized, never merged
+   * into `allergens`, and never able to satisfy the structured-allergen requirement — the
+   * recognized lexicon stays the only channel the rule engine treats as a declaration.
+   */
+  customReportedAllergies?: readonly string[];
+  /** User-reported dietary entries in the client's own words — separate from `dietaryPreferences`. */
+  customReportedDietary?: readonly string[];
   freeTextNotes: string;
   acceptedTermsVersion: string;
   safetyAcknowledgement?: {
@@ -94,6 +112,49 @@ const MIN_LEAD_TIME_GRACE_MS = 0;
 export const MIN_ADVANCE_BOOKING_HOURS = 48;
 const MAX_GUESTS_HARD_LIMIT = 5000;
 
+/**
+ * Limits for the V1-findings free-text channels. Shared with the mobile UI (single source) so the
+ * hint copy the user sees can never drift from what the engine accepts.
+ */
+export const SPECIAL_REQUEST_MAX_LENGTH = 200;
+export const CUSTOM_ENTRY_MAX_LENGTH = 120;
+export const CUSTOM_ENTRY_MAX_COUNT = 8;
+
+/**
+ * Normalizes user-reported free-text entries (custom allergies / dietary needs): trim, drop
+ * blanks, de-duplicate case-insensitively (first spelling wins), then enforce the per-entry and
+ * count limits. Returns the cleaned list plus a field error when a limit is exceeded — these
+ * entries are NEVER canonicalized against the allergen lexicon or the dietary preference list;
+ * that distinction is the point of the channel.
+ */
+export function normalizeCustomReportedEntries(
+  entries: readonly string[] | undefined
+): { clean: string[]; error?: string } {
+  const clean: string[] = [];
+  const seen = new Set<string>();
+  for (const raw of entries ?? []) {
+    const value = raw.trim();
+    if (!value) continue;
+    const dedupeKey = value.toLowerCase();
+    if (seen.has(dedupeKey)) continue;
+    if (value.length > CUSTOM_ENTRY_MAX_LENGTH) {
+      return {
+        clean: [],
+        error: `Keep each entry under ${CUSTOM_ENTRY_MAX_LENGTH} characters: "${value.slice(0, 40)}…".`
+      };
+    }
+    seen.add(dedupeKey);
+    clean.push(value);
+  }
+  if (clean.length > CUSTOM_ENTRY_MAX_COUNT) {
+    return {
+      clean: [],
+      error: `Up to ${CUSTOM_ENTRY_MAX_COUNT} custom entries — remove ${clean.length - CUSTOM_ENTRY_MAX_COUNT} before sending.`
+    };
+  }
+  return { clean };
+}
+
 export function normalizeAllergenInput(allergens: readonly string[]): {
   accepted: string[];
   rejected: string[];
@@ -112,11 +173,17 @@ function resolveSelectedItems(
   vendor: VendorCatalogRecord,
   selections: BookingRequestInput['menuSelections']
 ):
-  | { ok: true; items: VendorMenuItem[]; customizations: Record<string, readonly string[]> }
+  | {
+      ok: true;
+      items: VendorMenuItem[];
+      customizations: Record<string, readonly string[]>;
+      specialRequests: Record<string, string>;
+    }
   | { ok: false; fieldErrors: Record<string, string> } {
   const fieldErrors: Record<string, string> = {};
   const items: VendorMenuItem[] = [];
   const customizations: Record<string, readonly string[]> = {};
+  const specialRequests: Record<string, string> = {};
   const seen = new Set<string>();
 
   if (selections.length === 0) {
@@ -149,12 +216,25 @@ function resolveSelectedItems(
     if (requested.length > 0) {
       customizations[item.id] = [...requested];
     }
+
+    // Special requests: length-checked free text, deliberately NOT validated against the
+    // declared options — it stays a request the caterer confirms, stored apart from
+    // `customizations` so an agreed choice and a pending request can never be confused.
+    const special = (selection.specialRequest ?? '').trim();
+    if (special.length > SPECIAL_REQUEST_MAX_LENGTH) {
+      fieldErrors[`specialRequests.${item.id}`] =
+        `Special request for ${item.name} must be under ${SPECIAL_REQUEST_MAX_LENGTH} characters.`;
+      continue;
+    }
+    if (special) {
+      specialRequests[item.id] = special;
+    }
   }
 
   if (Object.keys(fieldErrors).length > 0) {
     return { ok: false, fieldErrors };
   }
-  return { ok: true, items, customizations };
+  return { ok: true, items, customizations, specialRequests };
 }
 
 /**
@@ -292,6 +372,29 @@ export function createBookingRequest(
     fieldErrors['dietaryPreferences'] = `Unsupported dietary preference: ${unknownPreference}.`;
   }
 
+  // --- User-reported custom entries (V1 findings round 2). Validated on their own terms
+  // (trim, de-dupe, length/count limits) and NEVER merged into the canonical channels above:
+  // they cannot satisfy the structured-allergen requirement and are never run through
+  // `normalizeAllergenInput`, so the engine keeps treating only the lexicon as declarations.
+  const customAllergiesResult = normalizeCustomReportedEntries(input.customReportedAllergies);
+  if (customAllergiesResult.error) {
+    fieldErrors['customReportedAllergies'] = customAllergiesResult.error;
+  }
+  const customAllergies = customAllergiesResult.clean;
+  if (
+    !input.hasAllergies &&
+    customAllergies.length > 0 &&
+    fieldErrors['customReportedAllergies'] === undefined
+  ) {
+    fieldErrors['customReportedAllergies'] =
+      'Custom allergy entries are present but "has allergies" is off. Mark the allergy or remove the entries.';
+  }
+  const customDietaryResult = normalizeCustomReportedEntries(input.customReportedDietary);
+  if (customDietaryResult.error) {
+    fieldErrors['customReportedDietary'] = customDietaryResult.error;
+  }
+  const customDietary = customDietaryResult.clean;
+
   const items = resolvedMenu.ok ? resolvedMenu.items : [];
   const evaluation: DietarySafetyEvaluation = evaluateDietarySafety({
     vendorPureVegOnly: vendor.pureVegOnly,
@@ -346,6 +449,8 @@ export function createBookingRequest(
     allergens,
     dietaryPreferences: [...input.dietaryPreferences],
     freeTextNotes: freeText,
+    ...(customAllergies.length > 0 ? { customReportedAllergies: customAllergies } : {}),
+    ...(customDietary.length > 0 ? { customReportedDietary: customDietary } : {}),
     isAmbiguousOrConflictFlagged: evaluation.flags.some((f) => f.requiresClientAcknowledgement)
   };
 
@@ -364,6 +469,16 @@ export function createBookingRequest(
         }
       : undefined;
 
+  const customNote =
+    customAllergies.length > 0 || customDietary.length > 0
+      ? ` User-reported (unverified): ${customAllergies.length} custom allergy / ${customDietary.length} custom dietary entries.`
+      : '';
+  const specialRequestNote =
+    Object.keys(resolvedMenu.ok ? resolvedMenu.specialRequests : {}).length > 0
+      ? ` ${
+          Object.keys(resolvedMenu.ok ? resolvedMenu.specialRequests : {}).length
+        } dish special request(s) await caterer confirmation (not agreed).`
+      : '';
   const auditEvents: AuditEvent[] = [
     {
       id: `evt_1_${nowIso}`,
@@ -379,7 +494,7 @@ export function createBookingRequest(
         input.hasAllergies
           ? `Allergy brief declared: ${allergens.join(', ')}.`
           : 'No medical allergy declared.'
-      } Terms ${BOOKING_TERMS_VERSION} accepted.`
+      }${customNote}${specialRequestNote} Terms ${BOOKING_TERMS_VERSION} accepted.`
     }
   ];
   if (safetyConflictAcknowledgement) {
@@ -409,6 +524,9 @@ export function createBookingRequest(
     selectedMenuItemIds: items.map((item) => item.id),
     ...(Object.keys(resolvedMenu.ok ? resolvedMenu.customizations : {}).length > 0
       ? { selectedCustomizations: resolvedMenu.ok ? resolvedMenu.customizations : {} }
+      : {}),
+    ...(Object.keys(resolvedMenu.ok ? resolvedMenu.specialRequests : {}).length > 0
+      ? { selectedSpecialRequests: resolvedMenu.ok ? resolvedMenu.specialRequests : {} }
       : {}),
     safetyBrief,
     termsAcceptance,

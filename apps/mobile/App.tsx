@@ -48,7 +48,8 @@ import {
   OpsDispatchCard,
   OrderedMenuCard,
   PlanEventActionCard,
-  PlanEventCard
+  PlanEventCard,
+  SpecialRequestsCard
 } from './src/event-builder-screens';
 import {
   createEmptyDraft,
@@ -134,13 +135,20 @@ export interface AppProps {
   readonly initialTabId?: string;
   /** Render seam: start with the planner open on Overview (evidence renders only). */
   readonly initialBuilderOpen?: boolean;
+  /**
+   * Render seam: start from a specific bookings list (evidence renders only) — used to render
+   * real App cards for records built through the actual core chain (e.g. a request carrying
+   * special requests and user-reported entries). Production always starts from the demo fixtures.
+   */
+  readonly initialBookings?: readonly BookingRecord[];
 }
 
 export default function App({
   initialDemoPrincipal,
   initialFirstRunSeen,
   initialTabId,
-  initialBuilderOpen
+  initialBuilderOpen,
+  initialBookings
 }: AppProps = {}) {
   const auth = useAuthRuntime();
   /**
@@ -159,7 +167,7 @@ export default function App({
    */
   const [firstRunSeen, setFirstRunSeen] = useState<boolean>(initialFirstRunSeen ?? false);
   const [bookings, setBookings] = useState<readonly BookingRecord[]>(() =>
-    createInitialDemoBookings()
+    initialBookings ?? createInitialDemoBookings()
   );
   /**
    * S29 event-builder slice — the host plans a synthetic event locally (product-brief §3 steps
@@ -172,6 +180,10 @@ export default function App({
   const [builderFieldErrors, setBuilderFieldErrors] = useState<
     Readonly<Record<string, string>> | null
   >(null);
+  /** Increments on each failed send so the planner can focus/scroll to the first invalid field. */
+  const [builderValidationNonce, setBuilderValidationNonce] = useState<number>(0);
+  /** The content ScrollView — the planner scrolls sections into view after a failed send. */
+  const scrollRef = useRef<React.ElementRef<typeof ScrollView> | null>(null);
   const [activeTabId, setActiveTabId] = useState<string>(initialTabId ?? '');
   /**
    * Android Back context (V1 usability remediation): tabs visited before the current one within
@@ -592,6 +604,9 @@ export default function App({
   /** One draft-patch path for every surface that renders the planner: choosing a different
    *  caterer resets the dishes/choices that belonged to the old one (via `selectVendor`). */
   function patchBuilderDraft(patch: Partial<EventBuilderDraft>) {
+    // Any edit clears the previous attempt's top-level error (per-field errors are cleared
+    // precisely, field by field, inside PlanEventCard's handleDraft).
+    setBuilderError(null);
     setBuilderDraft((prev) =>
       patch.vendorId != null && patch.vendorId !== prev.vendorId
         ? selectVendor(prev, patch.vendorId)
@@ -624,6 +639,7 @@ export default function App({
     if (!result.ok || !result.booking) {
       setBuilderError(result.error ?? 'The request did not pass validation.');
       setBuilderFieldErrors(result.fieldErrors ?? null);
+      setBuilderValidationNonce((n) => n + 1);
       setBannerMessage(null);
       return;
     }
@@ -723,7 +739,7 @@ export default function App({
         </View>
       ) : null}
 
-      <ScrollView contentContainerStyle={styles.scrollContent}>
+      <ScrollView ref={scrollRef} contentContainerStyle={styles.scrollContent}>
         {auth.mode.kind === 'enabled' ? (
           /*
            * Real provider mode. Exactly one of these renders, and none of them can reach the demo
@@ -892,6 +908,9 @@ export default function App({
                   submitting={builderSubmitting}
                   error={builderError}
                   fieldErrors={builderFieldErrors}
+                  validationNonce={builderValidationNonce}
+                  onFieldErrorsChange={setBuilderFieldErrors}
+                  scrollRef={scrollRef}
                 />
               ) : (
                 <>
@@ -994,6 +1013,9 @@ export default function App({
                     submitting={builderSubmitting}
                     error={builderError}
                     fieldErrors={builderFieldErrors}
+                    validationNonce={builderValidationNonce}
+                    onFieldErrorsChange={setBuilderFieldErrors}
+                    scrollRef={scrollRef}
                   />
                 ) : scopedBookings.length === 0 ? (
                   principal.role === 'client' ? (
@@ -1036,6 +1058,29 @@ export default function App({
                         <Text style={styles.bodyPrimary}>
                           Allergens: {b.safetyBrief.allergens.join(', ') || 'None'}
                         </Text>
+                        {/* User-reported entries ride the brief itself (V1 findings round 2), so
+                            every reader sees them BEFORE any acknowledgement — clearly marked
+                            as host text, never as recognized allergens or a safety guarantee. */}
+                        {b.safetyBrief.customReportedAllergies?.length ? (
+                          <Text style={styles.bodyPrimary}>
+                            User-reported allergies:{' '}
+                            {b.safetyBrief.customReportedAllergies.join(', ')}
+                          </Text>
+                        ) : null}
+                        {b.safetyBrief.customReportedDietary?.length ? (
+                          <Text style={styles.bodyPrimary}>
+                            User-reported dietary needs:{' '}
+                            {b.safetyBrief.customReportedDietary.join(', ')}
+                          </Text>
+                        ) : null}
+                        {b.safetyBrief.customReportedAllergies?.length ||
+                        b.safetyBrief.customReportedDietary?.length ? (
+                          <Text style={styles.caption}>
+                            Reported by the host in their own words — not verified, not an
+                            allergen-free guarantee, and no automatic menu-safety check runs on
+                            them; the caterer reviews each entry.
+                          </Text>
+                        ) : null}
                         <Text style={styles.bodySecondary}>{b.safetyBrief.freeTextNotes}</Text>
                         <Text style={styles.caption}>
                           Vendor Ack: {b.safetyBrief.vendorAcknowledgedAt ? 'Confirmed' : 'Pending'}{' '}
@@ -1061,16 +1106,44 @@ export default function App({
                           const catalog = DEMO_VENDORS.find((v) => v.id === b.vendorId);
                           if (!catalog) return null;
                           return (
-                            <OrderedMenuCard
-                              orderedItemIds={b.selectedMenuItemIds}
-                              {...(b.selectedCustomizations !== undefined
-                                ? { selectedCustomizations: b.selectedCustomizations }
-                                : {})}
-                              vendor={catalog}
-                            />
+                            <>
+                              <OrderedMenuCard
+                                orderedItemIds={b.selectedMenuItemIds}
+                                {...(b.selectedCustomizations !== undefined
+                                  ? { selectedCustomizations: b.selectedCustomizations }
+                                  : {})}
+                                vendor={catalog}
+                              />
+                              {b.selectedSpecialRequests ? (
+                                <SpecialRequestsCard
+                                  requests={b.selectedSpecialRequests}
+                                  vendor={catalog}
+                                  audience="vendor"
+                                />
+                              ) : null}
+                            </>
                           );
                         })()
                       ) : null}
+
+                      {/* The host sees their own pending dish requests on their booking card —
+                          with the same "not agreed until confirmed" wording (V1 findings). */}
+                      {principal.role === 'client' &&
+                      b.status !== 'CANCELLED' &&
+                      b.status !== 'VENDOR_REJECTED' &&
+                      b.selectedSpecialRequests
+                        ? (() => {
+                            const catalog = DEMO_VENDORS.find((v) => v.id === b.vendorId);
+                            if (!catalog) return null;
+                            return (
+                              <SpecialRequestsCard
+                                requests={b.selectedSpecialRequests}
+                                vendor={catalog}
+                                audience="client"
+                              />
+                            );
+                          })()
+                        : null}
 
                       {/* Simulated CaterCube operations dispatch (S30 journey completion):
                           core authz stays ops-only and the switcher never offers internal-ops

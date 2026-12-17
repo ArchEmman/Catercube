@@ -234,6 +234,14 @@ export function TextInput() {
   return null;
 }
 
+/**
+ * Static evidence renders never run refs or effects, so handle lookup is a no-op here; the
+ * live bundle uses react-native-web's real findNodeHandle.
+ */
+export function findNodeHandle() {
+  return null;
+}
+
 export function ActivityIndicator() {
   // Not rendered by the evidence pages; exported so importing modules resolve.
   return null;
@@ -290,7 +298,8 @@ export default {
   TextInput,
   ActivityIndicator,
   StatusBar,
-  StyleSheet
+  StyleSheet,
+  findNodeHandle
 };
 
 /**

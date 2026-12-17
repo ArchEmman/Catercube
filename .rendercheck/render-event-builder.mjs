@@ -40,8 +40,11 @@ const { PlanEventCard, EventTimeline, OpsDispatchCard, EquipmentReturnCard, Equi
 const {
   createEmptyDraft,
   selectVendor,
+  addCustomAllergyEntry,
+  addCustomDietaryEntry,
   builderQuote,
   logEquipmentReturn,
+  setSpecialRequest,
   simulateOpsDispatch,
   submitEventRequest,
   toggleCustomization
@@ -121,7 +124,7 @@ const filledDraft = (() => {
 write(
   'eventbuilder-draft.html',
   'Event builder · filled draft',
-  'A mid-flight plan against the first verified caterer: dishes with per-plate prices and declared allergens from the caterer menu, guest and day steppers inside the vendor range, the allergen lexicon (free text alone is not enough), the safety review, and the recomputed estimate with the pilot-sandbox rate notice. The send action stays disabled until every step is complete; sending stores the request locally as REQUESTED and contacts nobody.',
+  'A mid-flight plan against the first verified caterer: dishes with per-plate prices and declared allergens from the caterer menu, guest and day steppers inside the vendor range, the allergen lexicon (free text alone is not enough), the safety review, and the recomputed estimate with the pilot-sandbox rate notice. The send action stays enabled at every step: pressing it runs the real validation and reveals what is missing (see the errors page); a passing send stores the request locally as REQUESTED and contacts nobody.',
   React.createElement(PlanEventCard, {
     draft: filledDraft,
     vendors: DEMO_VENDORS,
@@ -298,3 +301,61 @@ write(
   )
 );
 console.log('customization evidence: record carries', Object.keys(accepted.booking.selectedCustomizations ?? {}).length, 'customized dish(es)');
+
+// 7 · V1 findings round 2 — a failed send attempt: the visible error summary, the venue
+// requirement beside the field, and inline errors. Send is enabled; the attempt reveals.
+const errorDraft = (() => {
+  const vendor = DEMO_VENDORS[0];
+  let draft = selectVendor(createEmptyDraft(), vendor.id);
+  draft = {
+    ...draft,
+    selectedItemIds: [vendor.menuItems[0].id],
+    // venue empty and terms unchecked on purpose — the two errors this page shows.
+    venueSummary: '',
+    acceptedTerms: false
+  };
+  return draft;
+})();
+write(
+  'eventbuilder-errors.html',
+  'Event builder · failed send reveals errors',
+  'Pressing Send with an incomplete plan RUNS the real core validation: every problem appears at once in a visible, announced error summary above the button (venue and terms here), inline beside each field, and the form focuses and scrolls to the first invalid field — the venue input. The venue requirement (6 to 240 characters, with an example the engine accepts) sits beside the field before any attempt. Nothing is silently disabled: the button only waits while a send is actually in progress.',
+  React.createElement(PlanEventCard, {
+    draft: errorDraft,
+    vendors: DEMO_VENDORS,
+    onDraft: noopPatch,
+    onSubmit: noop,
+    onClose: noop,
+    submitting: false,
+    fieldErrors: {
+      venueSummary: 'Describe the venue so the crew can plan pickup and setup.',
+      acceptedTermsVersion:
+        'Accept the current booking terms to submit a request. Terms may have changed since the page loaded.'
+    },
+    validationNonce: 1,
+    onFieldErrorsChange: noop
+  })
+);
+
+// 8 · V1 findings round 2 — per-dish special request + user-reported allergy/dietary entries.
+const customDraft = (() => {
+  let draft = { ...filledDraft };
+  const firstDish = DEMO_VENDORS[0].menuItems[0];
+  draft = setSpecialRequest(draft, firstDish.id, 'no garnish');
+  draft = addCustomAllergyEntry(draft, 'kiwi — guest-reported');
+  draft = addCustomDietaryEntry(draft, 'low-sodium');
+  return draft;
+})();
+write(
+  'eventbuilder-custom.html',
+  'Event builder · special requests and user-reported entries',
+  'Three distinct channels, never mixed: the caterer\u2019s declared option chips (agreed choices), a per-dish SPECIAL REQUEST in the host\u2019s own words (a request the caterer must confirm \u2014 it says so under the field and never touches price or declared options), and USER-REPORTED allergy/dietary entries added alongside the recognized lists (dashed chips marked \u201cyour entry\u201d, with the honest note: not verified, not an allergen-free guarantee, no automatic menu-safety check). The recognized allergen lexicon stays the only channel the safety engine treats as a declaration.',
+  React.createElement(PlanEventCard, {
+    draft: customDraft,
+    vendors: DEMO_VENDORS,
+    onDraft: noopPatch,
+    onSubmit: noop,
+    onClose: noop,
+    submitting: false
+  })
+);

@@ -17,10 +17,14 @@ import {
 import type { EventBuilderDraft } from './event-builder.ts';
 import {
   BOOKING_TERMS_VERSION,
+  VENUE_REQUIREMENT_HINT,
+  addCustomAllergyEntry,
+  addCustomDietaryEntry,
   builderQuote,
   builderReady,
   builderSafetyReview,
   createEmptyDraft,
+  customEntryAddFailure,
   demoDispatchEquipment,
   demoDispatchPlan,
   demoReturnDefaults,
@@ -28,10 +32,16 @@ import {
   equipmentReconciliationLines,
   equipmentReconciliationModel,
   equipmentReturnFormState,
+  errorSummaryEntries,
   eventDateIsoFromDraft,
+  firstInvalidFieldKey,
   logEquipmentReturn,
+  removeCustomAllergyEntry,
+  removeCustomDietaryEntry,
+  setSpecialRequest,
   stepEquipmentCount,
   toggleCustomization,
+  toggleHasAllergies,
   toggleMenuItem,
   eventTimelineModel,
   nextDemoBookingId,
@@ -696,20 +706,7 @@ describe('menu customization selection (V2-A)', () => {
  * paths (guest count, date floor, off-menu dishes/customizations, safety acknowledgements) are
  * asserted explicitly on the result instead.
  */
-function validDraftOf(draft: {
-  vendorId: string | null;
-  selectedItemIds: readonly string[];
-  venueSummary: string;
-  acceptedTerms: boolean;
-  hasAllergies: boolean;
-  allergens: readonly string[];
-  dietaryPreferences: readonly string[];
-  freeTextNotes: string;
-  acknowledgedFlagIds: readonly string[];
-  selectedCustomizations: Readonly<Record<string, readonly string[]>>;
-  guestCount: number;
-  daysAhead: number;
-}) {
+function validDraftOf(draft: EventBuilderDraft): EventBuilderDraft {
   return {
     ...draft,
     venueSummary: draft.venueSummary || 'Community hall, 3rd cross, Indiranagar (synthetic)',
@@ -1168,5 +1165,186 @@ describe('equipment return form controls (V1 usability remediation)', () => {
       assert.match(screensSource, /stepEquipmentCount\(prev\[key\], delta, 0, sent\[key\]\)/);
       assert.match(screensSource, /stepEquipmentCount\(prev\[key\], delta, 0, returned\[key\]\)/);
     });
+  });
+});
+
+describe('V1 findings round 2: custom requests, user-reported entries, submit reveal helpers', () => {
+  it('setSpecialRequest stores trimmed text only for selected dishes, blank clears it', () => {
+    const { draft, item } = passingDraft();
+    const withRequest = setSpecialRequest(draft, item.id, '  no garnish  ');
+    assert.deepEqual(withRequest.specialRequests, { [item.id]: 'no garnish' });
+    const cleared = setSpecialRequest(withRequest, item.id, '   ');
+    assert.deepEqual(cleared.specialRequests, {});
+    // An unselected dish can never carry a request.
+    const unselected = setSpecialRequest(draft, 'not_a_selected_dish', 'no garnish');
+    assert.deepEqual(unselected.specialRequests, {});
+  });
+
+  it('deselecting a dish drops its special request; switching caterers drops them all but keeps guest entries', () => {
+    const { draft, item } = passingDraft();
+    const withRequest = setSpecialRequest(draft, item.id, 'no garnish');
+    const withEntries = addCustomAllergyEntry(withRequest, 'kiwi');
+    // Dish deselected → its request (and customizations) are gone.
+    const deselected = toggleMenuItem(withEntries, item.id);
+    assert.deepEqual(deselected.specialRequests, {});
+    // Caterer changed → old-caterer requests are gone…
+    const otherVendor = DEMO_VENDORS[1]?.id;
+    assert.ok(otherVendor, 'at least two demo vendors');
+    const switched = selectVendor(setSpecialRequest(withEntries, item.id, 'no garnish'), otherVendor);
+    assert.deepEqual(switched.specialRequests, {});
+    assert.deepEqual(switched.selectedItemIds, []);
+    // …but guest-level user-reported entries persist: they belong to the guests, not the menu.
+    assert.deepEqual(switched.customReportedAllergies, ['kiwi']);
+  });
+
+  it('custom allergy entries trim, de-dupe case-insensitively, and explain every refused add', () => {
+    const draft = createEmptyDraft();
+    const added = addCustomAllergyEntry(draft, '  No chili  ');
+    assert.deepEqual(added.customReportedAllergies, ['No chili']);
+    // Case-insensitive duplicate → unchanged, and the failure reason names it.
+    assert.equal(addCustomAllergyEntry(added, 'no CHILI'), added);
+    assert.equal(customEntryAddFailure(added.customReportedAllergies, 'no CHILI'), 'duplicate');
+    assert.equal(customEntryAddFailure(added.customReportedAllergies, '   '), 'blank');
+    assert.equal(customEntryAddFailure(added.customReportedAllergies, 'x'.repeat(121)), 'tooLong');
+    const eight = { ...draft, customReportedAllergies: Array.from({ length: 8 }, (_, i) => `e${i}`) };
+    assert.equal(customEntryAddFailure(eight.customReportedAllergies, 'one more'), 'atLimit');
+    assert.equal(customEntryAddFailure([], 'fresh entry'), null);
+    // Removal is case-insensitive too.
+    const removed = removeCustomAllergyEntry(added, 'NO CHILI');
+    assert.deepEqual(removed.customReportedAllergies, []);
+  });
+
+  it('dietary entries follow the same add/remove rules on their own channel', () => {
+    const draft = createEmptyDraft();
+    const added = addCustomDietaryEntry(draft, ' low-sodium ');
+    assert.deepEqual(added.customReportedDietary, ['low-sodium']);
+    const removed = removeCustomDietaryEntry(added, 'LOW-SODIUM');
+    assert.deepEqual(removed.customReportedDietary, []);
+    // The channels never bleed into each other.
+    assert.deepEqual(added.customReportedAllergies, []);
+  });
+
+  it('turning the allergy gate off clears BOTH allergy channels; guest dietary entries stay', () => {
+    let draft = toggleHasAllergies(createEmptyDraft());
+    draft = addCustomAllergyEntry(draft, 'kiwi');
+    draft = { ...draft, allergens: ['Peanuts'] };
+    draft = addCustomDietaryEntry(draft, 'low-sodium');
+    const off = toggleHasAllergies(draft);
+    assert.equal(off.hasAllergies, false);
+    assert.deepEqual(off.allergens, []);
+    assert.deepEqual(off.customReportedAllergies, []);
+    assert.deepEqual(off.customReportedDietary, ['low-sodium'], 'dietary entries are not allergy-gated');
+  });
+
+  it('submit carries special requests and user-reported entries onto the booking', () => {
+    const { draft, item } = passingDraft();
+    const prepared = {
+      ...validDraft(),
+      hasAllergies: true,
+      allergens: ['Peanuts'],
+      customReportedAllergies: ['kiwi'],
+      customReportedDietary: ['low-sodium'],
+      specialRequests: { [item.id]: 'no garnish' }
+    };
+    const result = submitEventRequest(prepared, principal, baseBookings, DEMO_VENDORS, nowIso);
+    assert.equal(result.ok, true);
+    const booking = result.ok ? result.booking! : undefined;
+    assert.ok(booking);
+    assert.deepEqual(booking.selectedSpecialRequests, { [item.id]: 'no garnish' });
+    assert.deepEqual(booking.safetyBrief.customReportedAllergies, ['kiwi']);
+    assert.deepEqual(booking.safetyBrief.customReportedDietary, ['low-sodium']);
+    assert.deepEqual(booking.safetyBrief.allergens, ['Peanuts'], 'canonical channel untouched');
+    assert.match(booking.auditLog[0]?.note ?? '', /User-reported/);
+  });
+
+  it('the venue hint beside the field matches the engine bounds and its own example', () => {
+    // The hint must state exactly the engine's window…
+    assert.match(VENUE_REQUIREMENT_HINT, /6 to 240 characters/);
+    // …and its example must satisfy that window.
+    const example = /e\.g\. "([^"]+)"/.exec(VENUE_REQUIREMENT_HINT)?.[1];
+    assert.ok(example, 'hint carries an example');
+    assert.ok(example.length >= 6 && example.length <= 240, 'example fits the engine bounds');
+    // The engine itself still enforces those bounds (regression).
+    const short = submitEventRequest(
+      { ...validDraft(), venueSummary: 'hall' },
+      principal,
+      baseBookings,
+      DEMO_VENDORS,
+      nowIso
+    );
+    assert.equal(short.ok, false);
+    assert.ok(short.fieldErrors?.venueSummary);
+  });
+
+  it('firstInvalidFieldKey walks the designed order, menu keys first', () => {
+    assert.equal(firstInvalidFieldKey(null), null);
+    assert.equal(firstInvalidFieldKey({}), null);
+    // Venue comes before terms regardless of object-key order.
+    assert.equal(
+      firstInvalidFieldKey({ acceptedTermsVersion: 'x', venueSummary: 'y' }),
+      'venueSummary'
+    );
+    // Per-dish keys rank with the menu section — before everything else.
+    assert.equal(
+      firstInvalidFieldKey({ venueSummary: 'y', 'customizations.item_a': 'z' }),
+      'customizations.item_a'
+    );
+    assert.equal(
+      firstInvalidFieldKey({ venueSummary: 'y', menuSelections: 'pick a dish' }),
+      'menuSelections'
+    );
+    // Safety acknowledgements rank after the form fields, before terms.
+    assert.equal(
+      firstInvalidFieldKey({ acceptedTermsVersion: 'x', safetyAcknowledgement: 'ack' }),
+      'safetyAcknowledgement'
+    );
+  });
+
+  it('errorSummaryEntries covers venue, menu, terms and safety with product-language sections', () => {
+    const summary = errorSummaryEntries({
+      venueSummary: 'Describe the venue so the crew can plan pickup and setup.',
+      menuSelections: 'Select at least one dish from the caterer menu.',
+      acceptedTermsVersion: 'Accept the current booking terms to submit a request.',
+      safetyAcknowledgement: 'At least one safety conflict needs your acknowledgement.',
+      'customizations.item_a': 'Unsupported customization for Dish: option.'
+    });
+    assert.equal(summary.length, 5);
+    const sections = summary.map((entry) => entry.section);
+    assert.deepEqual(sections, ['Dishes', 'Dishes', 'Venue', 'Safety review', 'Pilot terms']);
+    assert.ok(summary.every((entry) => entry.message.length > 0));
+    assert.deepEqual(errorSummaryEntries(null), []);
+    assert.deepEqual(errorSummaryEntries({}), []);
+  });
+
+  it('an unchecked terms box fails validation visibly instead of sending silently', () => {
+    // Regression for the reveal-on-send design: with Send always enabled, the terms checkbox
+    // must reach the core as "not accepted" and come back as a field error — never a silent send.
+    const { draft, vendor } = passingDraft();
+    const result = submitEventRequest(
+      {
+        ...draft,
+        venueSummary: 'Community hall, 3rd cross, Indiranagar (synthetic)',
+        acceptedTerms: false
+      },
+      principal,
+      baseBookings,
+      DEMO_VENDORS,
+      nowIso
+    );
+    assert.equal(result.ok, false);
+    assert.ok(result.fieldErrors?.acceptedTermsVersion, 'terms error must be revealed');
+    assert.equal(vendor.id, DEMO_VENDORS[0]?.id);
+    // And the summary surfaces it under the terms section.
+    const summary = errorSummaryEntries(result.fieldErrors ?? {});
+    assert.ok(summary.some((entry) => entry.section === 'Pilot terms'));
+  });
+
+  it('builderReady stays a progress hint — the Send button no longer gates on it', () => {
+    // The function itself is unchanged and still pinned…
+    const { draft } = passingDraft();
+    assert.equal(builderReady(draft), false);
+    // …but its role is now advisory: every incomplete draft can still ATTEMPT a send, which is
+    // what reveals errors. The always-enabled button + reveal behaviour is asserted in smoke.
+    assert.equal(builderReady(validDraft()), true);
   });
 });

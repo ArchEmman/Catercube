@@ -197,6 +197,9 @@ export function projectBookingForPrincipal(
     ...(booking.selectedCustomizations !== undefined
       ? { selectedCustomizations: booking.selectedCustomizations }
       : {}),
+    ...(booking.selectedSpecialRequests !== undefined
+      ? { selectedSpecialRequests: booking.selectedSpecialRequests }
+      : {}),
     ...(booking.requestedAt !== undefined ? { requestedAt: booking.requestedAt } : {}),
     safetyBrief: booking.safetyBrief,
     ...(booking.termsAcceptance !== undefined

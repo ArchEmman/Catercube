@@ -1,7 +1,10 @@
 import {
   BOOKING_TERMS_TEXT,
   BOOKING_TERMS_VERSION,
+  CUSTOM_ENTRY_MAX_COUNT,
+  CUSTOM_ENTRY_MAX_LENGTH,
   KNOWN_ALLERGEN_LABELS,
+  SPECIAL_REQUEST_MAX_LENGTH,
   assignOperationsTeam,
   calculateQuoteSnapshot,
   transitionBookingStatus,
@@ -40,6 +43,7 @@ export const DIETARY_PREFERENCE_OPTIONS: readonly string[] = [
 ];
 
 export { BOOKING_TERMS_TEXT, BOOKING_TERMS_VERSION, KNOWN_ALLERGEN_LABELS };
+export { CUSTOM_ENTRY_MAX_COUNT, CUSTOM_ENTRY_MAX_LENGTH, SPECIAL_REQUEST_MAX_LENGTH };
 
 export interface EventBuilderDraft {
   vendorId: string | null;
@@ -50,6 +54,13 @@ export interface EventBuilderDraft {
    * is the sole validator (`menuSelections[].customizations` must be on-menu).
    */
   selectedCustomizations: Readonly<Record<string, readonly string[]>>;
+  /**
+   * Per-dish FREE-TEXT special requests (V1 findings round 2), e.g. "no garnish". Separate from
+   * `selectedCustomizations`: these are requests the caterer must confirm, validated by the core
+   * for length only (never against the declared options). Deselecting a dish or switching
+   * caterers drops them so no stale request can ride along.
+   */
+  specialRequests: Readonly<Record<string, string>>;
   guestCount: number;
   /** Days ahead of "now" for the event; the core enforces its own 48-hour floor on submit. */
   daysAhead: number;
@@ -57,6 +68,14 @@ export interface EventBuilderDraft {
   hasAllergies: boolean;
   allergens: readonly string[];
   dietaryPreferences: readonly string[];
+  /**
+   * User-reported allergy entries in the host's own words (V1 findings round 2). Kept apart from
+   * `allergens` — the core never canonicalizes these, and they never satisfy the structured
+   * allergen requirement. Persist on the safety brief as user-reported, unverified detail.
+   */
+  customReportedAllergies: readonly string[];
+  /** User-reported dietary entries in the host's own words — separate from `dietaryPreferences`. */
+  customReportedDietary: readonly string[];
   freeTextNotes: string;
   acceptedTerms: boolean;
   acknowledgedFlagIds: readonly string[];
@@ -67,12 +86,15 @@ export function createEmptyDraft(): EventBuilderDraft {
     vendorId: null,
     selectedItemIds: [],
     selectedCustomizations: {},
+    specialRequests: {},
     guestCount: 80,
     daysAhead: 7,
     venueSummary: '',
     hasAllergies: false,
     allergens: [],
     dietaryPreferences: [],
+    customReportedAllergies: [],
+    customReportedDietary: [],
     freeTextNotes: '',
     acceptedTerms: false,
     acknowledgedFlagIds: []
@@ -87,6 +109,8 @@ export function selectVendor(draft: EventBuilderDraft, vendorId: string): EventB
     vendorId,
     selectedItemIds: [],
     selectedCustomizations: {},
+    // Dish-level requests belong to the old caterer's menu — never carry them to a new one.
+    specialRequests: {},
     acknowledgedFlagIds: []
   };
 }
@@ -94,15 +118,125 @@ export function selectVendor(draft: EventBuilderDraft, vendorId: string): EventB
 /** Toggle one dish selection; deselecting a dish drops its customization choices too. */
 export function toggleMenuItem(draft: EventBuilderDraft, itemId: string): EventBuilderDraft {
   if (draft.selectedItemIds.includes(itemId)) {
-    const { [itemId]: _dropped, ...rest } = draft.selectedCustomizations;
+    const { [itemId]: _dropped, ...restCustomizations } = draft.selectedCustomizations;
+    const { [itemId]: _droppedRequest, ...restRequests } = draft.specialRequests;
     void _dropped;
+    void _droppedRequest;
     return {
       ...draft,
       selectedItemIds: draft.selectedItemIds.filter((id) => id !== itemId),
-      selectedCustomizations: rest
+      selectedCustomizations: restCustomizations,
+      specialRequests: restRequests
     };
   }
   return { ...draft, selectedItemIds: [...draft.selectedItemIds, itemId] };
+}
+
+/**
+ * Set (or clear) one dish's free-text special request. Only a selected dish can carry one —
+ * an unselected dish returns the draft unchanged, and blank text removes the entry so empty
+ * requests are never stored.
+ */
+export function setSpecialRequest(
+  draft: EventBuilderDraft,
+  itemId: string,
+  text: string
+): EventBuilderDraft {
+  if (!draft.selectedItemIds.includes(itemId)) return draft;
+  const value = text.trim();
+  if (!value) {
+    if (!(itemId in draft.specialRequests)) return draft;
+    const { [itemId]: _dropped, ...rest } = draft.specialRequests;
+    void _dropped;
+    return { ...draft, specialRequests: rest };
+  }
+  return { ...draft, specialRequests: { ...draft.specialRequests, [itemId]: value } };
+}
+
+/** Why an attempted custom-entry add would not stick — the UI shows this instead of silently no-op. */
+export type CustomEntryAddFailure = 'blank' | 'duplicate' | 'tooLong' | 'atLimit';
+
+/**
+ * Explains why `addCustomAllergyEntry` / `addCustomDietaryEntry` would not add `raw`:
+ * blank input, a case-insensitive duplicate, an over-length entry, or the count limit.
+ * Returns null when the entry will be added. Same rules as the core's
+ * `normalizeCustomReportedEntries`, so the message can never contradict the engine.
+ */
+export function customEntryAddFailure(
+  entries: readonly string[],
+  raw: string
+): CustomEntryAddFailure | null {
+  const value = raw.trim();
+  if (!value) return 'blank';
+  if (entries.some((e) => e.trim().toLowerCase() === value.toLowerCase())) return 'duplicate';
+  if (value.length > CUSTOM_ENTRY_MAX_LENGTH) return 'tooLong';
+  if (entries.length >= CUSTOM_ENTRY_MAX_COUNT) return 'atLimit';
+  return null;
+}
+
+/** One user-reported entry list (allergy or dietary) after add/remove, with the shared limits. */
+function updateCustomEntries(
+  entries: readonly string[],
+  action: { add: string } | { remove: string }
+): readonly string[] {
+  if ('remove' in action) {
+    const needle = action.remove.trim().toLowerCase();
+    return entries.filter((e) => e.trim().toLowerCase() !== needle);
+  }
+  const value = action.add.trim();
+  if (!value) return entries;
+  const dedupeKey = value.toLowerCase();
+  if (entries.some((e) => e.trim().toLowerCase() === dedupeKey)) return entries;
+  if (entries.length >= CUSTOM_ENTRY_MAX_COUNT) return entries;
+  if (value.length > CUSTOM_ENTRY_MAX_LENGTH) return entries;
+  return [...entries, value];
+}
+
+/** Add one user-reported ALLERGY entry (trimmed, de-duplicated, limit-enforced; blank = no-op). */
+export function addCustomAllergyEntry(
+  draft: EventBuilderDraft,
+  raw: string
+): EventBuilderDraft {
+  const next = updateCustomEntries(draft.customReportedAllergies, { add: raw });
+  if (next === draft.customReportedAllergies) return draft;
+  return { ...draft, customReportedAllergies: next };
+}
+
+/** Remove one user-reported ALLERGY entry (case-insensitive match). */
+export function removeCustomAllergyEntry(
+  draft: EventBuilderDraft,
+  entry: string
+): EventBuilderDraft {
+  return { ...draft, customReportedAllergies: updateCustomEntries(draft.customReportedAllergies, { remove: entry }) };
+}
+
+/** Add one user-reported DIETARY entry (same rules as the allergy channel). */
+export function addCustomDietaryEntry(draft: EventBuilderDraft, raw: string): EventBuilderDraft {
+  const next = updateCustomEntries(draft.customReportedDietary, { add: raw });
+  if (next === draft.customReportedDietary) return draft;
+  return { ...draft, customReportedDietary: next };
+}
+
+/** Remove one user-reported DIETARY entry (case-insensitive match). */
+export function removeCustomDietaryEntry(draft: EventBuilderDraft, entry: string): EventBuilderDraft {
+  return { ...draft, customReportedDietary: updateCustomEntries(draft.customReportedDietary, { remove: entry }) };
+}
+
+/**
+ * Flip the "Guests with allergies expected" gate. Turning it OFF clears BOTH channels that only
+ * exist because the gate is on — the structured allergens and the user-reported allergy entries —
+ * so nothing allergy-related can linger behind an "off" gate.
+ */
+export function toggleHasAllergies(draft: EventBuilderDraft): EventBuilderDraft {
+  if (draft.hasAllergies) {
+    return {
+      ...draft,
+      hasAllergies: false,
+      allergens: [],
+      customReportedAllergies: []
+    };
+  }
+  return { ...draft, hasAllergies: true };
 }
 
 /**
@@ -185,7 +319,14 @@ export function builderSafetyReview(
   });
 }
 
-/** Minimal readiness gate for the submit button — the full validation stays in the core. */
+/**
+ * Readiness PREVIEW of the draft (still useful as a progress hint and pinned by tests).
+ *
+ * The Send button no longer uses this to disable itself (V1 findings round 2): a disabled
+ * button with no explanation is how users got silently stuck. The button stays enabled and a
+ * send attempt runs the real core validation, reveals every field error, and focuses/scrolls
+ * to the first invalid field — `firstInvalidFieldKey` + `errorSummaryEntries` below drive that.
+ */
 export function builderReady(draft: EventBuilderDraft): boolean {
   return (
     draft.vendorId !== null &&
@@ -194,6 +335,137 @@ export function builderReady(draft: EventBuilderDraft): boolean {
     draft.venueSummary.trim().length >= 6 &&
     draft.acceptedTerms
   );
+}
+
+/**
+ * Venue requirement shown BESIDE the field. The bounds and the example must match exactly what
+ * `createBookingRequest` accepts (≥6 and ≤240 characters) — pinned by test so copy and engine
+ * can never drift apart.
+ */
+export const VENUE_REQUIREMENT_HINT =
+  'Required — 6 to 240 characters. Describe where the event happens so the crew can plan pickup ' +
+  'and setup (e.g. "Community hall, 3rd cross, Indiranagar").';
+
+/**
+ * The order fields are checked when a send attempt reveals errors: the FIRST key present in the
+ * core's fieldErrors is what gets focused/scrolled to. Keys map to a section anchor in the form.
+ */
+export const FIELD_ERROR_ORDER: readonly string[] = [
+  'menuSelections',
+  'guestCount',
+  'eventDateIso',
+  'venueSummary',
+  'allergens',
+  'hasAllergies',
+  'customReportedAllergies',
+  'dietaryPreferences',
+  'customReportedDietary',
+  'freeTextNotes',
+  'safetyAcknowledgement',
+  'acceptedTermsVersion'
+];
+
+/** Section anchors the error summary and scroll-to logic can target. */
+export type BuilderFieldSection =
+  | 'menu'
+  | 'guests'
+  | 'venue'
+  | 'allergies'
+  | 'dietary'
+  | 'notes'
+  | 'safety'
+  | 'terms';
+
+const FIELD_ERROR_SECTIONS: Readonly<Record<string, BuilderFieldSection>> = {
+  menuSelections: 'menu',
+  guestCount: 'guests',
+  eventDateIso: 'guests',
+  venueSummary: 'venue',
+  allergens: 'allergies',
+  hasAllergies: 'allergies',
+  customReportedAllergies: 'allergies',
+  dietaryPreferences: 'dietary',
+  customReportedDietary: 'dietary',
+  freeTextNotes: 'notes',
+  safetyAcknowledgement: 'safety',
+  acceptedTermsVersion: 'terms'
+};
+
+/** Section for any fieldErrors key (per-dish `customizations.*` / `specialRequests.*` → menu). */
+export function builderFieldSection(key: string): BuilderFieldSection {
+  if (key.startsWith('customizations.') || key.startsWith('specialRequests.')) return 'menu';
+  if (key.startsWith('menuSelections.')) return 'menu';
+  return FIELD_ERROR_SECTIONS[key] ?? 'menu';
+}
+
+const SECTION_ORDER: readonly BuilderFieldSection[] = [
+  'menu',
+  'guests',
+  'venue',
+  'allergies',
+  'dietary',
+  'notes',
+  'safety',
+  'terms'
+];
+
+/** One shared ranking: focus order and summary order can never disagree. */
+function builderFieldRank(key: string): number {
+  const section = SECTION_ORDER.indexOf(builderFieldSection(key));
+  const within = FIELD_ERROR_ORDER.indexOf(key);
+  return section * 100 + (within >= 0 ? within : 0);
+}
+
+/**
+ * The first invalid field in the designed order — what a failed send focuses/scrolls to.
+ * Per-dish `customizations.*` / `specialRequests.*` keys rank with the menu section.
+ * Returns null when there are no field errors.
+ */
+export function firstInvalidFieldKey(
+  fieldErrors: Readonly<Record<string, string>> | null | undefined
+): string | null {
+  if (!fieldErrors) return null;
+  const keys = Object.keys(fieldErrors);
+  if (keys.length === 0) return null;
+  return keys.reduce((best, key) => (builderFieldRank(key) < builderFieldRank(best) ? key : best), keys[0]!);
+}
+
+export interface BuilderErrorSummaryEntry {
+  /** The fieldErrors key (or key prefix) this line came from. */
+  readonly key: string;
+  /** Product-language section name shown in the summary. */
+  readonly section: string;
+  readonly message: string;
+}
+
+const ERROR_SECTION_LABELS: Readonly<Record<BuilderFieldSection, string>> = {
+  menu: 'Dishes',
+  guests: 'Guests and day',
+  venue: 'Venue',
+  allergies: 'Allergies',
+  dietary: 'Dietary needs',
+  notes: 'Notes',
+  safety: 'Safety review',
+  terms: 'Pilot terms'
+};
+
+/**
+ * The visible error summary for a failed send: one line per field error, grouped under its
+ * section name, in the designed field order (not object-key order).
+ */
+export function errorSummaryEntries(
+  fieldErrors: Readonly<Record<string, string>> | null | undefined
+): BuilderErrorSummaryEntry[] {
+  if (!fieldErrors) return [];
+  const keys = Object.keys(fieldErrors);
+  if (keys.length === 0) return [];
+  // Same ranking as firstInvalidFieldKey, so the summary reads in the order fields get focus.
+  const orderedKeys = [...keys].sort((a, b) => builderFieldRank(a) - builderFieldRank(b));
+  return orderedKeys.map((key) => ({
+    key,
+    section: ERROR_SECTION_LABELS[builderFieldSection(key)],
+    message: fieldErrors[key] ?? ''
+  }));
 }
 
 export interface SubmittedEventResult {
@@ -233,18 +505,28 @@ export function submitEventRequest(
       guestCount: draft.guestCount,
       venueSummary: draft.venueSummary,
       // V2-A: per-dish customization choices ride the real core seam; createBookingRequest
-      // validates every option against the dish's declared customizationOptions.
+      // validates every option against the dish's declared customizationOptions. Special
+      // requests ride beside them as their own field — length-checked by the core, never
+      // checked against the declared options (they are requests, not agreed choices).
       menuSelections: draft.selectedItemIds.map((id) => ({
         menuItemId: id,
         ...(draft.selectedCustomizations[id]?.length
           ? { customizations: draft.selectedCustomizations[id] }
+          : {}),
+        ...(draft.specialRequests[id]?.trim()
+          ? { specialRequest: draft.specialRequests[id].trim() }
           : {})
       })),
       hasAllergies: draft.hasAllergies,
       allergens: draft.allergens,
+      customReportedAllergies: draft.customReportedAllergies,
+      customReportedDietary: draft.customReportedDietary,
       dietaryPreferences: draft.dietaryPreferences,
       freeTextNotes: draft.freeTextNotes,
-      acceptedTermsVersion: BOOKING_TERMS_VERSION,
+      // The checkbox decides what the client actually accepted: with it off we submit an empty
+      // version so the CORE raises the terms error (the Send button no longer gates on this —
+      // a draft that skipped terms must fail validation visibly, not silently succeed).
+      acceptedTermsVersion: draft.acceptedTerms ? BOOKING_TERMS_VERSION : '',
       requestKey: `demo-${nextDemoBookingId(bookings)}-${draft.vendorId ?? 'none'}`,
       ...(draft.acknowledgedFlagIds.length > 0
         ? { safetyAcknowledgement: { acknowledgedFlagIds: draft.acknowledgedFlagIds } }

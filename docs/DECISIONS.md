@@ -1110,3 +1110,56 @@ redacted from customer views (`authz.ts`) — it is not a payout instruction.
   worktree for the "before" side). No emulator/device exists in this sandbox: Android Back
   keypresses, TalkBack, larger-text zoom and gesture behavior remain owner/device checks and
   are NOT claimed as passed.
+
+
+### D-031 — V1 findings round 2: separate request/reporting channels, three-channel selected state, reveal-on-send validation (2026-12-14, owner findings 1–4)
+- **Context:** the owner's second V1 usability round found four issues in the planner: no way to
+  ask for something off-menu per dish; no way to add an allergy/dietary entry the lexicon does
+  not list; selection signalled with decorative checkmarks; and a Send button that could sit
+  silently disabled with no explanation. Standing constraint: core validation and least-privilege
+  projections must not be weakened; if that were impossible, stop and report instead.
+- **Decisions:**
+  1. **Per-dish special requests are a distinct field, not a customization.** The draft gains
+     `specialRequests[menuItemId]`; the core gains an optional `specialRequest` per selection,
+     validated for length only (≤200, trimmed) and stored as `BookingRecord.selectedSpecialRequests`
+     — deliberately NOT checked against the dish's declared `customizationOptions` (it is a
+     request, not an agreed choice) and never touching `selectedCustomizations`, pricing, or the
+     declared-options rule (regression-pinned: the same words as a customization are still
+     rejected). The caterer's card shows it with confirm-or-decline wording; the host's card
+     shows "not agreed until they confirm". Deselecting a dish or changing caterers drops
+     requests; guest-level user-reported entries deliberately survive caterer changes (they
+     belong to the guests, not the menu).
+  2. **User-reported allergy/dietary entries are a third channel on the safety brief.**
+     `customReportedAllergies` / `customReportedDietary` on the input and the brief: trimmed,
+     de-duplicated case-insensitively, ≤120 chars each, ≤8 entries (core-enforced; UI explains
+     every refused add). They are NEVER canonicalized, NEVER merged into `allergens` /
+     `dietaryPreferences`, NEVER able to satisfy the structured-allergen requirement, and NOT
+     inputs to `evaluateDietarySafety` — no safety-engine behavior changed. They ride the brief,
+     so every authorized reader sees them before acknowledgement, with explicit wording:
+     user-reported, unverified, no allergen-free guarantee, no automatic menu-safety check.
+     Turning the allergy gate off clears both allergy channels (structured + custom); dietary
+     entries are not gated. Visibility decided after reviewing `projectBookingForPrincipal`:
+     same sensitivity class as the existing brief/customizations (all authorized readers);
+     the vendor venue redaction stays the only redacted field.
+  3. **Selected state = fill + border + typography, not colour alone.** Decorative ✓ removed
+     from selectable chips and caterer/dish cards (progress/completion ✓ on the request
+     timeline stays). Selected = ivory `subtle` fill + 2px `borderStrong` (vs 1px `border`) +
+     weight step (chip 600→700, dish 600→700, vendor 700→800). Roles and
+     `accessibilityState.checked/selected` unchanged — screen readers keep the authoritative
+     signal.
+  4. **Send is enabled except while sending; attempts reveal errors.** `builderReady` is now a
+     progress hint only. A press runs the real core validation and shows a visible announced
+     error summary (section-prefixed lines) above the button, inline errors beside each field,
+     focus on the first invalid text field (venue/notes) and a scroll to its section; errors
+     clear field-by-field as they are corrected (vendor change clears all). The venue
+     requirement (6–240 chars + engine-valid example) sits beside the field before any attempt
+     (`VENUE_REQUIREMENT_HINT`, test-pinned to the engine bounds). One real gap this surfaced
+     and fixed: `submitEventRequest` used to hardcode the terms version, so the checkbox was
+     enforced only by the disabled button — it now submits an empty version when unchecked and
+     the core raises the terms error (regression test added).
+- **Guardrail check:** every change is additive-optional in the core API
+  (`BookingRequestInput`, `DietarySafetyBrief`, `BookingRecord`, `ScopedBookingView`) plus new
+  validation; no existing rule, flag, projection redaction, or safety-engine input changed —
+  so no wider contract or safety behavior needed weakening. D-012 stays open;
+  `productionAuthReady=false` untouched. Full ledger:
+  `docs/SKILL_LEDGER_V1_FINDINGS_ROUND2.md`.
