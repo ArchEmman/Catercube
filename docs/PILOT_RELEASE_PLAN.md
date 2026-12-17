@@ -397,6 +397,13 @@ evidence only; a clean device screenshot at the same screen would confirm it if 
   Device checks - the four remediation fixes and the versionCode 2 -> 3 upgrade path - remain
   untested until performed. No further build is authorized.
 
+- **STANDING GATE for ANY future APK (owner directive, current round): a new APK requires the
+  owner's SEPARATE approval; before any such build, require a versionCode GREATER THAN 3 and a
+  recorded, reviewed candidate SHA.** The candidate SHA is recorded here (or in the triggering
+  record) and reviewed before the build runs; versionCode 4+ only; no auto-build from a docs or
+  ordinary push (the push-triggered gated run is cancelled unapproved unless it IS the authorized
+  candidate); ask first on any retry; stop on payment/upgrade prompts.
+
 - **Round-4 gate (owner instruction, standing):** the redesigned first screen ships only after the
   owner SEES the renders (`.rendercheck/out/firstjourney-*.html`) and approves visually — then at
   most ONE EAS build (pilot profile, versionCode 2) via the existing reviewer-gated Actions flow.

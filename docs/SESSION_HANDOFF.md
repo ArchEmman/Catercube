@@ -1067,7 +1067,18 @@ milestone label "V1 — 25%" lives in the release notes, per the round-10 correc
   its cumulative base (D-029 addendum). **V2-B stays paused** until (a) the UX remediation PR is
   reviewed and integrated and (b) the V1 usability fixes are verified on-device; the agent must not
   edit app files concurrently with the UX branch and must not trigger a V2 or remediation APK
-  build. **Round 17 - REMEDIATION BUILD DELIVERED:** PR #2 verified (head `9cb5ee0` exact, versionCode 3
+  build. **Round 18 - custom dietary data: technical review delivered (read-only).** No UX follow-up PR
+  exists yet on the remote. `docs/TECHNICAL_REVIEW_CUSTOM_DIETARY_DATA.md` records the verified
+  seams (allergen lexicon + rejection paths, free-text-alone-insufficient rule, option allowlist,
+  in-memory persistence, `projectBookingForPrincipal` scoping) and the safe ADDITIVE model:
+  per-dish optional `note` (never parsed into the option allowlist; safety-scanned; quote-neutral)
+  and unrecognized allergy/dietary reports stored OUTSIDE the canonical `allergens[]` with an
+  additive critical ack-required flag reusing `acknowledgeVendorAllergyBrief`; visibility = author
+  + assigned vendor/crew/supervisor + admin, null for everyone else. Review checklist in the same
+  doc applies when the PR lands (this session reviews, does NOT merge). **Standing:** V2-B paused;
+  no overlapping mobile UI edits by this session; no EAS; a new APK requires owner separate
+  approval + versionCode > 3 + recorded reviewed candidate SHA (PILOT_RELEASE_PLAN section 7).
+  **Round 17 - REMEDIATION BUILD DELIVERED:** PR #2 verified (head `9cb5ee0` exact, versionCode 3
   in tree, MERGEABLE/CLEAN, head checks success) and merged into 93c via the PR merge commit
   `da5df7a` (V2-A preserved; no app-source edits from this session); the integration push created
   the single authorized run `49950854978` (headSha verified = merged SHA); the owner approved the

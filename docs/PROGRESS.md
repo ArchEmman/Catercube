@@ -1,5 +1,32 @@
 # CaterCube progress log
 
+## Current snapshot - session date 2026-12-04 (Session 30 round 18 - read-only technical review of custom dietary/request data handling delivered (safe additive model + persona matrix); V2-B paused; no app edits; no build)
+
+- **Directive round 18:** keep V2-B paused and make no overlapping mobile UI edits while the UX
+  session handles the V1 follow-up; review read-only the proposed data handling (canonical allergen
+  validation, dish-option allowlist, booking persistence, role-scoped projections) and report a
+  safe additive model for custom per-dish requests and custom user-reported allergy/dietary
+  entries with persona visibility; when the follow-up PR is ready, review (not merge) that core
+  guarantees/authorization stay intact and V1/V2-A is preserved; no V2-B, no EAS; a new APK needs
+  the owner's separate approval with versionCode > 3 and a recorded reviewed candidate SHA.
+- **Delivered:** `docs/TECHNICAL_REVIEW_CUSTOM_DIETARY_DATA.md` - the four seams verified by
+  reading source (lexicon + canonicalize/normalize rejection paths at `safety.ts:83/:119` and
+  `booking-request.ts:97/:265-286`; the free-text-alone-insufficient rule `booking-request.ts:279-282`;
+  closed dietary-preference list; option allowlist `resolveSelectedItems:114-157`; in-memory demo
+  persistence with tokens-only `secure-session.ts`; projection `authz.ts:124` with
+  `booking:read:40-60`, admin blanket `:37-39`, commercials hidden from field roles, vendor venue
+  masking, safetyBrief + selectedCustomizations projected to every authorized reader) + the
+  additive model (per-selection optional `note` NOT parsed into the allowlist, safety-scanned,
+  quote-neutral; unrecognized allergy reports stored OUTSIDE `allergens[]` with an additive
+  critical ack-required flag reusing the vendor-brief ack; closed preference list unchanged) + the
+  persona visibility matrix (author + assigned vendor/crew/supervisor + admin see; everyone else
+  gets null via deny-by-default) + the 7-point review checklist for the follow-up PR.
+- **Standing gates recorded:** `docs/PILOT_RELEASE_PLAN.md` section 7 now carries the new-build
+  gate (owner separate approval; versionCode > 3; recorded reviewed candidate SHA). V2-B paused;
+  zero app-source edits this round (docs-only); no EAS triggered; the docs push's auto-triggered
+  gated run is cancelled unapproved. UX follow-up PR: does not exist yet on the remote (checked).
+  D-012 OPEN; `productionAuthReady=false`.
+
 ## Current snapshot - session date 2026-12-04 (Session 30 round 17 - owner-authorized versionCode-3 remediation build DELIVERED: PR #2 integrated after all four pre-merge gates, single run, build FINISHED; V2-B still paused; device checks untested)
 
 - **Directive round 17:** the owner authorized ONE versionCode-3 V1 usability-remediation build.
