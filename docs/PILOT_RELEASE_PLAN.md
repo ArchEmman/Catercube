@@ -346,6 +346,8 @@ The owner's Android screenshots (11 files) were matched against the repository h
 | Screenshot content | The welcome gate, plan wizard and equipment-return screens visible in the uploads match source states at or before `d13be84` (introduced by `075a41c` welcome gate, `5bbf5dc` plan wizard, `26da312` equipment return — all ancestors of `d13be84`) |
 | This checkout | `c3928c3` + the V1 usability remediation (D-030) — a **strict superset** of `d13be84` (the intervening commits are `123b057`, `c6743bf` (V2-A), `9299e5d`, `c3928c3`) |
 | Conclusion | The installed APK **lacks V2-A and the usability remediation**. Nothing on the device can be cited as evidence for the remediation's behavior. |
+| Owner device findings (installed APK) | Observed by the owner on the installed V1 APK: **event creation was hard to discover; the role/task flow was unclear; the equipment return/damage controls were confusing and wrapped; Android hardware Back exited unexpectedly in-app.** Offline use of the demo journey is **owner-reported, not independently verified** (no device/emulator in this sandbox). |
+| Remediation status | The fixes (`47ea69c`, `D-030`) are **not in the installed APK and not yet verified on-device**. Static renders and logic tests do **not** verify physical-device Back, TalkBack, text scaling, gestures, or a rebuilt APK — those are owner/device checks on the next authorized install. |
 | Next build | A rebuild would be versionCode **3** (bump `android.versionCode` first, per §7) and requires the owner to review this remediation and **explicitly authorize** the single build — not requested, not queued, by this session. |
 
 Left-edge floating widget: the app source contains no `position:'absolute'`, `zIndex` or

@@ -9,6 +9,16 @@
   Preserve the synthetic/local-only boundary, safety wording and core authorization; keep V2-B
   paused; no EAS/APK build until the fixes are reviewed and explicitly authorized; verify narrow
   width/larger text as far as the sandbox allows and state evidence kinds honestly.
+- **Owner device findings (recorded as OBSERVED ON THE INSTALLED V1 APK — EAS build
+  `c240dde7…`, source `d13be84`, sha256 `41b6e267…850a9`):** (1) event creation was hard to
+  discover; (2) the role/task flow was unclear — which demo persona to use and where it lands;
+  (3) the equipment return/damage controls were confusing and wrapped (labels split from their
+  +/- controls); (4) Android hardware Back exited the app unexpectedly from in-app screens.
+  **Offline use of the demo journey is OWNER-REPORTED and not independently verified** (this
+  sandbox has no device or emulator). **The remediation in `47ea69c` is NOT in that installed
+  APK and is NOT yet verified on-device** — it exists as code plus static-render and
+  logic-test evidence only; physical-device Back, TalkBack, text scaling, gestures, offline
+  behavior and any rebuilt APK remain unverified until the owner installs and walks them.
 - **Planner placement:** the host Overview always carries the prominent **Plan an event** action
   (`PlanEventActionCard`), and My Events' empty state carries the same action; the planner
   (`PlanEventCard`) renders on Overview and on My Events while open, with a **Close planner**
