@@ -1067,7 +1067,15 @@ milestone label "V1 — 25%" lives in the release notes, per the round-10 correc
   its cumulative base (D-029 addendum). **V2-B stays paused** until (a) the UX remediation PR is
   reviewed and integrated and (b) the V1 usability fixes are verified on-device; the agent must not
   edit app files concurrently with the UX branch and must not trigger a V2 or remediation APK
-  build. **Round 16:** PR #2 EXISTS (`arena/4457c257-catercube`, HEAD `0e998d1`, base = this branch,
+  build. **Round 17 - REMEDIATION BUILD DELIVERED:** PR #2 verified (head `9cb5ee0` exact, versionCode 3
+  in tree, MERGEABLE/CLEAN, head checks success) and merged into 93c via the PR merge commit
+  `da5df7a` (V2-A preserved; no app-source edits from this session); the integration push created
+  the single authorized run `49950854978` (headSha verified = merged SHA); the owner approved the
+  eas-pilot gate; **EAS build `898a6b48-a687-4fee-b6d0-7d8901ac89f2` FINISHED - versionName 0.2.0
+  / versionCode 3, source `da5df7a`, APK sha256 `df5fab7f...1314`** (full record:
+  PILOT_RELEASE_PLAN section 5 remediation table). Device checks (incl. the vc 2 -> 3 upgrade
+  path and the four remediation fixes) remain untested until performed; V2-B paused.
+  **Round 16:** PR #2 EXISTS (`arena/4457c257-catercube`, HEAD `0e998d1`, base = this branch,
 "V1 usability remediation (D-030)", REVIEW ONLY). Inspected READ-ONLY; DIRTY diagnosis: 3
 add/add-adjacent doc conflicts (`DECISIONS.md`, `PROGRESS.md`, `SESSION_HANDOFF.md` — our round-15
 gate-confirmation records vs the PR's D-030/remediation records; merge base `c3928c3`; all

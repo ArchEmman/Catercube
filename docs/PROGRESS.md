@@ -1,5 +1,37 @@
 # CaterCube progress log
 
+## Current snapshot - session date 2026-12-04 (Session 30 round 17 - owner-authorized versionCode-3 remediation build DELIVERED: PR #2 integrated after all four pre-merge gates, single run, build FINISHED; V2-B still paused; device checks untested)
+
+- **Directive round 17:** the owner authorized ONE versionCode-3 V1 usability-remediation build.
+  Wait for the UX session's versionCode-3 update on PR #2; verify exact head, versionCode 3, clean
+  merge state, passing checks (stop and report on any failure - no merge/build); integrate PR #2
+  into 93c only, preserving V2-A and the D-029/V2-B gate; let the push-triggered workflow create
+  the single authorized run; verify it targets the merged SHA; no other pushes, no retry, stop on
+  payment/upgrade; report build ID, source SHA, version name/code, APK sha256.
+- **Pre-merge gates (all four verified before acting):** PR head `9cb5ee00837aaf59c28b840ed3c422717d767a67`
+  (exact); `android.versionCode: 3` in the head tree; MERGEABLE/CLEAN with 0 conflict markers; all
+  head check-runs success. On that basis PR #2 was merged into 93c with a merge commit -
+  integration SHA **`da5df7af69b38e56a5b311c6c8967e18f964255d`** (`da5df7a`); the UX session's
+  commits preserved; V2-A present in the merged tree; no app-source edits from this session; the
+  D-029/V2-B gate untouched (V2-B still paused).
+- **The single authorized run:** the integration push created EAS run `49950854978`; verified
+  `headSha = da5df7af69b38e56a5b311c6c8967e18f964255d` (the exact merged SHA); no other push was
+  made. Preflight + Gitleaks success; the owner approved the `eas-pilot` gate in the browser; both
+  jobs **success** (run total 37m23s). No payment/upgrade prompt; no retry.
+- **DELIVERED (facts read from the run's `APK_READY` annotation via the API):** EAS build
+  **`898a6b48-a687-4fee-b6d0-7d8901ac89f2` FINISHED**; **versionName 0.2.0, versionCode 3**;
+  source `da5df7af69b38e56a5b311c6c8967e18f964255d`; **APK sha256
+  `df5fab7fc0249de23e7467fdd12060f146dba14136d28344af48d9a3e0911314`**. Full record in
+  `docs/PILOT_RELEASE_PLAN.md` section 5 (remediation table). APK + URL never printed;
+  retrieval stays Expo-dashboard-only.
+- **Record dates vs. run dates (standing caveat, conflict UNRESOLVED):** record/review date =
+  session clock 2026-12-04; the gated job's platform start timestamp reads 2026-12-17T01:57:36Z
+  per the API.
+- **Still open:** V1 device checks UNTESTED UNTIL PERFORMED - now including the versionCode 2 -> 3
+  install-over-V0 upgrade path and the four remediation fixes; V2-B paused (checklist waits on the
+  independent UX audit + on-device verification); D-012 OPEN; `productionAuthReady=false`. This
+  record push's auto-triggered gated run is cancelled unapproved.
+
 ## Current snapshot — session date 2026-12-14 (Session 31 round 17 — independent-audit friction addressed: state-specific what-happens-next / who-acts-next guidance + field-stage accessible names; base reconciled; gates green; NO build)
 
 - **Directive round 17:** address the independent audit's two major-friction findings with

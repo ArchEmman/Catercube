@@ -160,6 +160,30 @@ are the run ID, build ID, source SHA, and APK SHA-256 below):**
 | Gates before build | Mobile 379 + admin 403 + core 92 = **874/0**; typecheck 0; smoke 77/77; lint not configured (no-op); gitleaks preflight **passed** (1 documented non-secret, 0 undocumented). |
 | Device checks | **Untested until performed**: owner installs and walks the V1 journey (plan → send → vendor ack/accept → simulated dispatch → field stages → equipment return incl. discrepancy → supervisor closeout) — real status bar/safe areas, TalkBack, gestures, and offline behaviour are verified on the device only. |
 
+**V1 USABILITY-REMEDIATION BUILD - DELIVERED (the single owner-authorized versionCode-3 build;
+D-030 via PR #2). Record/review date = session clock 2026-12-04; the gated job's platform start
+timestamp reads 2026-12-17T01:57:36Z per the API; the chronology conflict stays UNRESOLVED (see the
+V1 record note above) - the run ID, build ID, source SHA, and APK digest are the verifiable facts.
+All four delivery facts were read from run `49950854978`'s `APK_READY` annotation via the API,
+never from logs or artifacts (APK + URL never printed):**
+
+| Field | Value |
+| --- | --- |
+| Delivery version | V1 usability remediation (D-030, PR #2; the single owner-authorized versionCode-3 build) |
+| EAS build ID | `898a6b48-a687-4fee-b6d0-7d8901ac89f2` |
+| Status | **FINISHED** (GitHub Actions run `49950854978`, both jobs success; run total 37m23s) |
+| App version (versionName) | `0.2.0` |
+| versionCode (appBuildVersion) | `3` |
+| Profile | `pilot-android` (internal distribution, installable APK) |
+| Source SHA | `da5df7af69b38e56a5b311c6c8967e18f964255d` (`da5df7a` - merge of PR #2 into 93c; the run's headSha verified equal to the merged SHA) |
+| APK SHA-256 | `df5fab7fc0249de23e7467fdd12060f146dba14136d28344af48d9a3e0911314` |
+| Retrieval | Expo dashboard (browser, signed in): project `@archemman-first/catercube` -> Builds -> the build ID above. The download URL is deliberately NOT printed (public repository). |
+| Verify after download | `sha256sum <apk>` must print `df5fab7fc0249de23e7467fdd12060f146dba14136d28344af48d9a3e0911314` |
+| Install notes | Same package, higher `versionCode` (3 > 2): installs straight over the V1 install (settings persist; demo data is local and disposable). Fresh install: same steps as V1. No account, no code, no network - fully offline. Android 8.0+, ~50 MB free. |
+| Authorization chain | Owner authorized ONE versionCode-3 build -> pre-merge gates verified (PR #2 head `9cb5ee0` exact, `versionCode: 3` in tree, MERGEABLE/CLEAN, head checks success) -> merged into 93c only via PR #2 (`da5df7a`) -> the integration push created the single push-triggered run `49950854978` -> preflight success -> owner approved the `eas-pilot` gate in the browser -> both jobs success. No retry; no other push/build; no payment/upgrade prompt appeared. |
+| Gates before build | PR-head CI success (x2); Preflight + Gitleaks success in the build run (0 undocumented findings). |
+| Device checks | **Untested until performed**: the four remediation fixes on a real device (planner on Overview/My Events, task-oriented persona switching, grouped equipment-return controls, Android hardware Back), plus the versionCode 2 -> 3 install-over-V0 upgrade path, TalkBack, larger text, gestures, and offline behaviour. |
+
 **Build root cause (recorded for history):** every earlier cloud build errored in the
 EAGER_BUNDLE phase — `node_modules/@catercube/core` resolved but its `main`
 (`dist/index.js`) did not exist on the builder, because the TS workspace was compiled only by
@@ -367,13 +391,11 @@ evidence only; a clean device screenshot at the same screen would confirm it if 
 
 ## 7. Pending items (honest list)
 
-- **versionCode-3 remediation build (PR #2): AUTHORIZED, NOT YET BUILT.** The owner authorized
-  the single remediation build; `android.versionCode` is bumped to 3 (package version stays
-  `0.2.0`) in PR #2. No build has run — there is no build ID, source SHA, or checksum to record
-  yet, and none may be invented. The PR merge and the one build trigger belong to the
-  `arena/93c462e8-catercube` branch; this branch never triggers EAS. After the build finishes,
-  record the real run ID, build ID, source SHA and APK SHA-256 in the §5 table above, exactly as
-  V0/V1 were recorded.
+- **versionCode-3 remediation build (PR #2): DELIVERED.** The full record is in the section
+  above (GitHub Actions run `49950854978`; EAS build `898a6b48-a687-4fee-b6d0-7d8901ac89f2`
+  FINISHED; versionName 0.2.0 / versionCode 3; source `da5df7a`; APK sha256 `df5fab7f...1314`).
+  Device checks - the four remediation fixes and the versionCode 2 -> 3 upgrade path - remain
+  untested until performed. No further build is authorized.
 
 - **Round-4 gate (owner instruction, standing):** the redesigned first screen ships only after the
   owner SEES the renders (`.rendercheck/out/firstjourney-*.html`) and approves visually — then at
