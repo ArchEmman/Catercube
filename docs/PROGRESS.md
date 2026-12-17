@@ -1,6 +1,108 @@
 # CaterCube progress log
 
-## Current snapshot — session date 2026-12-14 (Session 31 round 15 — V1 usability remediation from the owner's Android report: Plan an event on Overview, task-oriented role switching, grouped equipment-return controls, Android Back as in-app navigation; gates green; NO build; V1 owner acceptance still PENDING)
+## Current snapshot — session date 2026-12-14 (Session 31 round 17 — independent-audit friction addressed: state-specific what-happens-next / who-acts-next guidance + field-stage accessible names; base reconciled; gates green; NO build)
+
+- **Directive round 17:** address the independent audit's two major-friction findings with
+  state-specific guidance (after caterer acceptance the HOST must return and record the simulated
+  dispatch before the crew can proceed; the CREW's field/return tasks must be distinguishable from
+  the SUPERVISOR's discrepancy review and closeout), add deliberate accessible names/hints to the
+  field-stage actions with tests, re-render + rerun smoke, then reconcile PR #2 against the 93c
+  base without losing either branch's work. No merge, no build.
+- **Guidance model:** new pure `nextStepGuidance(status, role)` in `first-journey.ts` — host
+  `VENDOR_ACCEPTED` line states the dispatch is next and the crew cannot start until it is
+  recorded; crew lines walk pickup → arrival → brief → serving → equipment return and hand off
+  at `EQUIPMENT_RETURNED` ("Your field tasks are done. Who acts next: the supervisor…");
+  supervisor lines name "Who acts next: you" for review/sign-off; the vendor line names the host
+  as next mover. Terminal states return null; demo/safety boundary pinned by test. Rendered as a
+  boxed line on every booking card and via `EventOverviewModel.nextStep` on the Overview card
+  (the logged-out entry preview suppresses it — no timeline/controls on that surface).
+- **Field-stage a11y:** the four stage actions (pickup, venue arrival, safety-brief confirm,
+  serving start) gained deliberate `accessibilityLabel` + `accessibilityHint` pairs, each hint
+  naming the next stage; source-guarded by test.
+- **Evidence this round:** typecheck 0; tests **912/0** (core 92 + admin 403 + mobile **417**,
+  +7 guidance/a11y tests); **smoke 88/88** (+2: host dispatch guidance on Overview, supervisor
+  who-acts-next); all render scripts + contrast + mode-check green; after-PNGs regenerated
+  (Overview 1741 px tall — now includes the guidance box; switcher 2188 — entry suppression
+  verified). **First-run usability check with an unbriefed participant: NOT PERFORMED — no
+  participant is available in this sandbox; no user validation is claimed.**
+- **Base reconciliation:** merged the 93c base (`3d2f98c` = `567ec5a` + the read-only PR #2
+  DIRTY diagnosis) into this branch; conflicts in `DECISIONS.md` (kept BOTH: base's D-029
+  planning-gate addendum + our D-030) and `PROGRESS.md` (kept BOTH: base's round 16 + our
+  round 15, with this round on top); `SESSION_HANDOFF.md` and `VERSION_PLAN.md` merged clean.
+  Neither branch's work lost; PR #2 stays open/review-only; no EAS triggered (the pilot workflow
+  only fires on 93c pushes).
+- **State:** no build; V2-B paused (now also gated by base's confirmed 50%-gate conditions);
+  V1 owner acceptance pending; device-only checks unchanged (Back keypress, TalkBack, text
+  scaling, gestures, offline = owner-reported only, rebuilt APK not built).
+
+## Snapshot — session date 2026-12-04 (Session 30 round 16 — PR #2 inspected READ-ONLY (DIRTY diagnosis recorded); V2-B acceptance/regression checklist PREPARED, not implemented; zero app-source edits; no build)
+
+- **Directive round 16:** keep V2-B paused and make no app-source edits; inspect PR #2
+  (`arena/4457c257-catercube`, HEAD `0e998d1`, base = this branch) read-only and report why GitHub
+  marks it DIRTY, with the conflicting files and behavior needing careful preservation; no rebase/
+  resolve/cherry-pick/merge/build; in parallel prepare — but do not implement — the V2-B
+  acceptance and regression checklist; wait for the independent UX audit before implementation.
+- **DIRTY diagnosis (verified with `git merge-tree` at the actual merge base, read-only):**
+  GitHub reports `mergeable: CONFLICTING`, `mergeStateStatus: DIRTY` because **three documentation
+  files changed on BOTH sides since the merge base `c3928c3`**: `docs/DECISIONS.md`,
+  `docs/PROGRESS.md`, `docs/SESSION_HANDOFF.md` — and only those three (the branch's fourth
+  round-15 file, `docs/VERSION_PLAN.md`, was not touched by the PR, so it does not conflict; all
+  app-source and harness files merge cleanly because **the PR was cut from `c3928c3`, i.e., WITH
+  the V2-A work included** — confirmed: the PR's tree contains the V2-A customization suite,
+  `OrderedMenuCard`, `toggleCustomization`/`toggleMenuItem`). Each conflict is the same shape:
+  our round-15 additions (the 50%-gate confirmation + V2-B gating records) at the head of the
+  same region where the PR adds its remediation records (D-030 in DECISIONS; the remediation
+  snapshot in PROGRESS; the Session-31 update in SESSION_HANDOFF) — **add/add-adjacent, both
+  additive, no deletions of the other side's content**. Resolution at integration time is
+  record-merging (keep both), not code merging. The PR itself carries a real feature change to
+  shared surfaces (see the behavior list in the round-16 report to the owner): planner moved to
+  Overview/My-Events with Close-from-step-1, Caterers browsing-only, task-oriented persona
+  switching + `getAppDestinationsForRole`, grouped equipment-return controls via the pure model
+  (`stepEquipmentCount`/`equipmentCountGroups`/`equipmentReturnFormState`), Android-Back decision
+  core (`android-back.ts`), renamed "Record equipment return (demo)", banners above the scroll
+  area, vendor accept gated behind the allergy ack, a11y-prop shim fix. **Behavior needing careful
+  preservation on integration:** the V2-A customization pass-through and engine-rejection tests +
+  UI chips; `OrderedMenuCard`; the ops-dispatch simulation (fixture ops-lead actor, simulation
+  note); the equipment-reconciliation engine invariants (demo note gate); reduced-motion tracker
+  semantics; the disclosure sentence (byte-preserved per D-030); synthetic/local framing copy;
+  core authorization (no core file in the PR — verified).
+- **V2-B checklist PREPARED (not implemented):** `docs/V2B_ACCEPTANCE_CHECKLIST.md` — scope and
+  core seams (decline = `booking:vendor_decide`, cancel = `booking:cancel`, existing
+  `ALLOWED_TRANSITIONS`, timeline terminal collapse reuse), 10 explicit acceptance criteria
+  (authorized + negative authz paths, allergy invariant, state-machine guards, audit/timeline,
+  simulated framing, copy, a11y), and the full V1-journey regression list (model + core suites,
+  the smoke walk at its post-remediation labels, evidence refresh). **Implementation starts only
+  after the independent UX audit AND the owner's on-device verification.**
+- **Discipline:** zero app-source edits this round (docs-only commit); PR #2 untouched (no
+  rebase/resolve/cherry-pick/merge); no V2 or remediation build; the docs push's auto-triggered
+  gated run is cancelled unapproved. V1 device checks remain **untested until performed**; D-012
+  OPEN; `productionAuthReady=false`.
+
+## Snapshot — session date 2026-12-04 (Session 30 round 15 — 50% planning gate CONFIRMED by the owner (V1 = cumulative base); V2-B paused on UX-handoff + on-device checks; app files untouched this round; no build)
+
+- **Directive round 15:** the owner confirmed the qualitative V2 50% planning gate and that V1
+  counts as its cumulative base. Keep V2-B paused until the UX remediation PR is reviewed and
+  integrated AND the V1 usability fixes are checked on-device; do not edit the same app files
+  concurrently with the UX branch; do not trigger a V2 or remediation APK build; preserve the V2-A
+  work; report the exact SHA after the UX handoff is integrated.
+- **Recorded:** the confirmation is in `docs/VERSION_PLAN.md` (V2 row + V2-B start conditions) and
+  as a D-029 addendum in `docs/DECISIONS.md`. No numeric weights introduced (labels stay
+  owner-defined).
+- **UX handoff status (verified this round):** the remote has **no UX remediation branch or PR
+  yet** (`git branch -r` → only `main` and this branch; PR list → only the standing docs PR #1
+  from `arena/e4382f25-catercube`, untouched per its standing rule). Nothing to integrate yet, so
+  the pre-integration SHA stands: **`c3928c3`**. When the UX branch/PR lands: review it, integrate
+  it on this branch, and report the post-integration SHA (V2-B still stays paused until the
+  on-device V1 usability checks are also done).
+- **Concurrent-edit discipline honored:** **zero app-file edits this round** — docs-only commit —
+  so no conflict is possible with the incoming UX branch regardless of which files it touches.
+  V2-A work preserved untouched (`c6743bf`, carried through `9299e5d` and `c3928c3`).
+- **Build state:** no V2 EAS build and no remediation build requested; the docs push's
+  auto-triggered gated run is cancelled unapproved. V1 device checks (install-over-V0, real-device
+  journey, usability-fix verification) remain **untested until performed**. D-012 OPEN;
+  `productionAuthReady=false`.
+
+## Snapshot — session date 2026-12-14 (Session 31 round 15 — V1 usability remediation from the owner's Android report: Plan an event on Overview, task-oriented role switching, grouped equipment-return controls, Android Back as in-app navigation; gates green; NO build; V1 owner acceptance still PENDING)
 
 - **Directive round 15:** fix the V1 discoverability/navigation blockers the owner reported with
   their Android screenshots (11 files treated as evidence, not a complete bug list): no obvious

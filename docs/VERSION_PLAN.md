@@ -8,7 +8,7 @@ records it verbatim in structure. The existing pilot APK (EAS build `26b6ecf7-�
 |---|---|---|---|
 | V0 | — | Existing pilot APK (versionCode 1, owner device-tested). Excluded from the new sequence. | Delivered (excluded) |
 | **V1** | **25%** | **The complete local synthetic demo journey, delivered as the next private synthetic-showcase APK** (`pilot-android` profile, versionCode 2, package version **0.2.0**, release notes labelled **"V1 — 25%"** in `CHANGELOG.md`): host event/menu/safety/quote/request preview → vendor acknowledgement/acceptance → clearly simulated ops dispatch → field stages/equipment return → supervisor closeout. Core authorization intact; admin out of the mobile persona switcher; every action local, simulated, and non-binding. | **Delivered — EAS build `c240dde7-751e-44e5-8db7-7a1450db2578` FINISHED (versionName 0.2.0, versionCode 2, source `d13be84`, APK sha256 `41b6e267…850a9`); owner device verification pending. Dates in these records are normalized to the session date (see the note below); the run/build IDs are the verifiable time anchors.** |
-| V2 | 50% | **Gate defined this session, before implementation (below).** Cumulative 50% framing of the approved MVP denominator (product brief §9, verbatim six lines). Five deliverables (V2-A…E), all MVP-scoped; brief's product-v2/v3 categories excluded. First slice (V2-A) implemented; no V2 EAS build requested. | **Scope recorded (corrected mapping); V2-A implemented; build NOT requested** |
+| V2 | 50% | **Gate defined this session, before implementation (below); CONFIRMED by the owner** — the qualitative 50% framing is accepted and **V1 counts as its cumulative base**. Five deliverables (V2-A…E), all MVP-scoped; brief's product-v2/v3 categories excluded. V2-A implemented and evidenced. **V2-B stays paused until (a) the UX remediation PR is reviewed and integrated and (b) the V1 usability fixes are verified on-device.** No V2 EAS build requested. | **Planning gate CONFIRMED; V2-A done; V2-B paused (UX handoff + on-device checks pending); build NOT requested** |
 | V3 | 75% | Cumulative share of the approved Android+iOS MVP. | Not started |
 | V4 | 100% | Full approved Android+iOS MVP (product brief §9: 4-role basics, menu browsing + customization + allergy fields, booking/payments/invoices, tracking + field checklists with photo proof, masked calling, ratings). | Not started |
 
@@ -101,6 +101,18 @@ claim is made in these records. Earlier sessions' record stamps are left untouch
 accessibility review per slice; records updated in handoff; **no V2 EAS build until the owner
 authorizes it after the scope and implementation gates pass**; V1 device checks stay marked
 untested until performed.
+
+**Planning-gate confirmation (owner, this session):** the qualitative 50% gate — the
+deliverable→MVP-line mapping above plus the V2-A…E acceptance criteria — is **confirmed**, and
+**V1 counts as the cumulative base** of the 50% framing. No numeric weights were introduced by
+this confirmation (the labels stay owner-defined per D-029).
+
+**V2-B start conditions (owner directive):** V2-B remains **paused** until BOTH hold:
+1. The **UX remediation PR is reviewed and integrated** (when it lands, the agent reviews it,
+   integrates it on this branch, and reports the exact post-integration SHA; app files are not
+   edited concurrently with the UX branch while it is in flight);
+2. The **V1 usability fixes are verified on-device** (owner device checks — still **untested
+   until performed**, alongside the install-over-V0 journey check).
 
 ## V1 acceptance criteria (this release)
 1. The exact journey runs end-to-end in the real app flow, proven by executable evidence:

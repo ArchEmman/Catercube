@@ -1063,8 +1063,23 @@ milestone label "V1 — 25%" lives in the release notes, per the round-10 correc
   the chronology conflict is left UNRESOLVED — prose dates are not proof of when anything ran; the
   run ID/build ID/SHA/APK digest are the verifiable facts (full note in `docs/VERSION_PLAN.md`).
   The `toggleCustomization` comment now matches its implementation (selection-only guard; the core
-  engine is the authoritative validator). **V2-B stays paused until the owner confirms the
-  qualitative 50% gate.**
+  engine is the authoritative validator). **Planning gate now CONFIRMED (owner):** the qualitative 50% gate is accepted and V1 counts as
+  its cumulative base (D-029 addendum). **V2-B stays paused** until (a) the UX remediation PR is
+  reviewed and integrated and (b) the V1 usability fixes are verified on-device; the agent must not
+  edit app files concurrently with the UX branch and must not trigger a V2 or remediation APK
+  build. **Round 16:** PR #2 EXISTS (`arena/4457c257-catercube`, HEAD `0e998d1`, base = this branch,
+"V1 usability remediation (D-030)", REVIEW ONLY). Inspected READ-ONLY; DIRTY diagnosis: 3
+add/add-adjacent doc conflicts (`DECISIONS.md`, `PROGRESS.md`, `SESSION_HANDOFF.md` — our round-15
+gate-confirmation records vs the PR's D-030/remediation records; merge base `c3928c3`; all
+app-source files merge cleanly because the PR includes V2-A). **Integration order (when
+authorized): resolve the three record conflicts by KEEPING BOTH sides' additive records (ours =
+50%-gate confirmation + V2-B gating; theirs = D-030 + remediation), re-run gates, report the
+post-integration SHA.** Behavior to preserve at integration: V2-A customization (tests + chips +
+OrderedMenuCard), dispatch simulation semantics, reconciliation invariants + note gate,
+reduced-motion tracker, disclosure sentence byte-preserved, core authorization (no core file in
+the PR). The V2-B acceptance/regression checklist is PREPARED at
+`docs/V2B_ACCEPTANCE_CHECKLIST.md` (not implemented; starts only after the independent UX audit +
+owner on-device verification). Pre-integration SHA now `c3928c3` (our side) / `0e998d1` (PR head).
   **V2-A implemented:** menu-customization selection through the REAL core seam (builder option
   chips → `menuSelections[].customizations` → `booking.selectedCustomizations` → caterer
   `OrderedMenuCard`); engine-only validation proven by test. Gates: typecheck 0; monorepo 905/0
