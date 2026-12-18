@@ -1109,7 +1109,18 @@ milestone label "V1 — 25%" lives in the release notes, per the round-10 correc
   its cumulative base (D-029 addendum). **V2-B stays paused** until (a) the UX remediation PR is
   reviewed and integrated and (b) the V1 usability fixes are verified on-device; the agent must not
   edit app files concurrently with the UX branch and must not trigger a V2 or remediation APK
-  build. **Round 18 - custom dietary data: technical review delivered (read-only).** No UX follow-up PR
+  build. **Round 19 - PR #3 reviewed read-only (all owner focus areas PASS).** Head `ba30f3e`, base
+  `47668a0`, CLEAN, head checks success. Additive core model exactly per the round-18 review:
+  custom allergy/dietary text NEVER canonicalized (own brief fields, engine test-pinned), custom-
+  only allergy rejected (ack path = the only proceed route for any allergy booking), special
+  requests length-only + separate record (same words OK as request, REJECTED as customization),
+  pricing/safety/lexicon/vendor-ack files untouched, projections additive, vendor ack covers the
+  brief, field visibility assigned-only. Gates (temp worktree): typecheck 0, core 102/102, mobile
+  429/429, smoke 108/108; admin 401/2 sandbox-only = clock-drift on the two mutation-proof tests
+  (hardcoded 2026-12-19 event vs sandbox clock 2026-12-18T21:02Z < 48h) - IDENTICAL at base
+  47668a0, GitHub CI green on both heads: NOT a PR regression. Limitation recorded: allergen words
+  in a special request do not raise safety flags (caterer-confirm framing instead). PR NOT merged;
+  V2-B paused; no EAS. **Round 18 - custom dietary data: technical review delivered (read-only).** No UX follow-up PR
   exists yet on the remote. `docs/TECHNICAL_REVIEW_CUSTOM_DIETARY_DATA.md` records the verified
   seams (allergen lexicon + rejection paths, free-text-alone-insufficient rule, option allowlist,
   in-memory persistence, `projectBookingForPrincipal` scoping) and the safe ADDITIVE model:
