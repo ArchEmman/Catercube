@@ -138,10 +138,24 @@
   NOT raise the dietary-safety flag machinery (`evaluateDietarySafety` receives only
   `freeTextNotes`); requests carry the not-agreed + caterer-confirm framing instead. Matches the
   round-18 model's warning to scan per-dish notes - owner/UX to decide.
+- **POST-REVIEW INCIDENT (recorded, awaiting owner/UX action):** the round-19 docs push (d265e0c)
+  turned CI RED - the npm-test step failed on GitHub (run 50388071124, ONLY that step; typecheck +
+  audit green; the push touched 2 docs files, zero code). Root cause: the admin mutation-proof
+  fixture hardcodes `eventDateIso: 2026-12-19T10:00:00.000Z` and asserts a 201 create against the
+  REAL clock; the 48h floor is now violated on every runner (real time 2026-12-18T21:05Z = ~13h
+  before the event). The last green CI (PR #3 head, run 49976452961) started 2026-12-17T04:28Z =
+  ~54h margin; the real clock crossed the boundary 2026-12-17T10:00Z between the two runs. **This
+  is a deterministic time-bomb in the pre-existing fixture, not caused by any code change** (base
+  == head == docs-push behavior once the clock passed). Proposed fix (owner/UX to apply - NOT
+  patched by this session to avoid concurrent-edit risk with the active UX session): make the
+  fixture's event date clock-relative (e.g. NOW + 72h) or inject a fixed nowIso, in
+  apps/admin/src/lib/booking-create.test.ts. The record commit for this round is HELD UNPUSHED
+  locally so the red branch is not hammered with further failing docs-push runs; push together
+  with the fixture fix or on the owner's word.
 - **Discipline:** zero app-source edits; PR #3 NOT merged; V2-B paused; no EAS triggered by this
-  session; the docs push's auto-triggered gated run is cancelled unapproved. D-012 OPEN;
-  `productionAuthReady=false`. New-APK gate standing: owner approval + versionCode > 3 + recorded
-  reviewed candidate SHA.
+  session; the docs push's auto-triggered gated run was cancelled unapproved (50388070975). D-012
+  OPEN; `productionAuthReady=false`. New-APK gate standing: owner approval + versionCode > 3 +
+  recorded reviewed candidate SHA.
 
 ## Current snapshot - session date 2026-12-04 (Session 30 round 18 - read-only technical review of custom dietary/request data handling delivered (safe additive model + persona matrix); V2-B paused; no app edits; no build)
 - **Directive round 18:** keep V2-B paused and make no overlapping mobile UI edits while the UX

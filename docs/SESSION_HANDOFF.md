@@ -1117,7 +1117,13 @@ milestone label "V1 — 25%" lives in the release notes, per the round-10 correc
   its cumulative base (D-029 addendum). **V2-B stays paused** until (a) the UX remediation PR is
   reviewed and integrated and (b) the V1 usability fixes are verified on-device; the agent must not
   edit app files concurrently with the UX branch and must not trigger a V2 or remediation APK
-  build. **Round 19 - PR #3 reviewed read-only (all owner focus areas PASS).** Head `ba30f3e`, base
+  build. **Round 19 POST-SCRIPT - CI now RED branch-wide (fixture time-bomb, zero code cause):** the
+  hardcoded `eventDateIso: 2026-12-19T10:00Z` in apps/admin/src/lib/booking-create.test.ts aged
+  under the 48h floor on 2026-12-17T10:00Z real time; every npm-test run since fails MUTATION 1/2
+  with 422 !== 201 (CI run 50388071124 = the docs-only push; GitHub runs before that were green).
+  Fix owner-side/UX-side (clock-relative date or injected nowIso); this session did NOT patch it
+  (concurrent-edit discipline) and HELD its round-19 record commit unpushed. **Round 19 - PR #3
+  reviewed read-only (all owner focus areas PASS).** Head `ba30f3e`, base
   `47668a0`, CLEAN, head checks success. Additive core model exactly per the round-18 review:
   custom allergy/dietary text NEVER canonicalized (own brief fields, engine test-pinned), custom-
   only allergy rejected (ack path = the only proceed route for any allergy booking), special
