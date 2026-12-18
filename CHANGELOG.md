@@ -4,11 +4,16 @@ All notable changes to the CaterCube deliverables. Package versions are conventi
 versions and stay distinct from the project's milestone percentages (D-029: milestone labels appear
 in the release-note headings).
 
-## Unreleased — V1 usability findings round 2 (follow-up PR, NOT yet in any APK)
+## versionCode-4 BUILD CANDIDATE — V1 usability remediation + findings round 2 (recorded; NOT built — awaiting separate owner authorization)
 
 Follow-up to the versionCode-3 remediation build (which remains the latest built artifact —
-`898a6b48`, source `da5df7a`): four owner-reported usability findings implemented for review;
-**not built, not released** — any further APK needs a new explicit owner authorization.
+`898a6b48`, source `da5df7a`): the V1 usability remediation plus the four owner-reported findings
+from the integrated follow-up. **This section is the recorded versionCode-4 build candidate** —
+the commit that bumps `android.versionCode` to 4 on top of the integrated V1 code (PR #3 merge
+`4566971`). It is prepared for review and **NOT built, not submitted, not released**: any APK
+requires the owner's separate authorization of the exact candidate SHA reported for review, per
+the standing gate (versionCode >= 4 from a reviewed candidate SHA). The vc-3 APK does NOT contain
+these changes.
 
 - **Dish special requests:** each selected dish carries an optional, clearly labelled free-text
   request (e.g. "no garnish") through the booking on its own field — separate from the

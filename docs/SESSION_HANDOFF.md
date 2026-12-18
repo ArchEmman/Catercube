@@ -1117,7 +1117,12 @@ milestone label "V1 — 25%" lives in the release notes, per the round-10 correc
   its cumulative base (D-029 addendum). **V2-B stays paused** until (a) the UX remediation PR is
   reviewed and integrated and (b) the V1 usability fixes are verified on-device; the agent must not
   edit app files concurrently with the UX branch and must not trigger a V2 or remediation APK
-  build. **Round 21 - V1 INTEGRATION COMPLETE:** PR #3 merged into 93c at the owner-named head 72faace
+  build. **Round 22 - versionCode-4 BUILD CANDIDATE prepared (NOT built).** One commit on the integrated
+  V1 tip: app.json versionCode 3 -> 4 (versionName 0.2.0 unchanged) + records; code trees
+  byte-identical to the gated review head b9e3176. Candidate SHA reported to the owner for review;
+  gates green at the candidate; push-triggered EAS cancelled per standing direction; build only on
+  separate owner authorization of the exact SHA. V2-B paused; D-012 OPEN;
+  productionAuthReady=false. **Round 21 - V1 INTEGRATION COMPLETE:** PR #3 merged into 93c at the owner-named head 72faace
   (verified exact; docs-only delta from the fully-gated b9e3176; code trees byte-identical) via
   merge commit `45669715e43bfa7943e2f058f7b82581d38e3e89`. Merge-push CI success (50396456068);
   merge-push EAS run 50396456118 CANCELLED per owner direction - NO APK. versionCode stays 3; the

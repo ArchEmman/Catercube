@@ -1,5 +1,33 @@
 # CaterCube progress log
 
+## Current snapshot - session date 2026-12-04 (Session 30 round 22 - versionCode-4 build candidate PREPARED and recorded from the integrated V1 code: bump 3 -> 4 verified against build config; NOT built; candidate SHA reported for owner review; EAS runs cancelled; V2-B paused; D-012 OPEN)
+
+- **Directive round 22:** prepare a versionCode-4-or-higher Android build candidate from the
+  integrated V1 code; verify intended source SHA, version bump, and build configuration; report
+  the exact candidate SHA, diff, and CI status for review; do NOT produce or submit an APK without
+  separate owner authorization; cancel any EAS run the candidate push triggers; D-012 OPEN;
+  productionAuthReady=false; V2-B paused.
+- **Verification before the bump:** the integrated tip (`ea6b7e4`, containing PR #3 merge
+  `4566971`) has versionName `0.2.0` / versionCode `3`; profile `pilot-android` = internal
+  distribution + APK + `autoIncrement: false` + `appVersionSource: local` (build number managed
+  by the branch's `app.json` bump - the standing gate's mechanism); no test pins a specific
+  versionCode value (pilot-release-profile.test.ts asserts existence only).
+- **The candidate:** one commit on top of the integrated tip - `android.versionCode` 3 -> 4
+  (versionName unchanged, vc-2 -> vc-3 precedent), CHANGELOG section retitled to the recorded
+  candidate, PILOT_RELEASE_PLAN section 7 candidate record, this snapshot, handoff note. Code
+  diff = NONE outside `app.json` versionCode + docs (the app/core trees are the verified
+  integrated V1 code). Candidate SHA reported to the owner in the round-22 report; gates re-run
+  at the candidate before push: typecheck 0; core 105/105; admin 403/403; mobile 431/431; smoke
+  112/112.
+- **Build state:** NOT built, NOT submitted. The candidate push's auto-triggered EAS run is
+  cancelled per the owner's standing direction; CI on the candidate must be green and is reported.
+  A build runs ONLY after the owner authorizes the exact candidate SHA; if the owner authorizes,
+  the push-triggered gated workflow is the path (eas-pilot approval in the browser, stop on
+  payment/upgrade, report build ID / source SHA / version name+code / APK sha256). The delivered
+  vc-3 APK (`898a6b48`, source `da5df7a`) does NOT contain the round-2 fixes.
+- **Unchanged:** V2-B PAUSED (checklist gated on the independent UX audit + owner on-device
+  verification); D-012 OPEN; `productionAuthReady=false`; device checks untested until performed.
+
 ## Current snapshot - session date 2026-12-04 (Session 30 round 21 - V1 INTEGRATION COMPLETE: PR #3 merged at 4566971 from owner-named head 72faace after head/gates verification; merge-push EAS run cancelled per owner direction - NO APK; V2-B paused; D-012 OPEN)
 
 - **Directive round 21:** V1 integration only - merge PR #3 (arena/4457c257-catercube) at current

@@ -21,7 +21,7 @@
         "backgroundColor": "#0d0d0b"
       },
       "package": "com.catercube.pilot",
-      "versionCode": 3
+      "versionCode": 4
     },
     "extra": {
       "pilotCountry": "IN",

@@ -404,6 +404,18 @@ evidence only; a clean device screenshot at the same screen would confirm it if 
   ordinary push (the push-triggered gated run is cancelled unapproved unless it IS the authorized
   candidate); ask first on any retry; stop on payment/upgrade prompts.
 
+- **versionCode-4 BUILD CANDIDATE: RECORDED, NOT BUILT.** Prepared from the integrated V1 code
+  (PR #3 merge `45669715e43bfa7943e2f058f7b82581d38e3e89`, whose code tree is byte-identical to the
+  fully-gated review head `b9e3176`: typecheck 0; core 105/105; admin 403/403 clock-pinned; mobile
+  431/431; smoke 112/112; PR-head checks success). The candidate commit = this note + the
+  `android.versionCode` 3 -> 4 bump in `app.json` (versionName stays `0.2.0`, matching the
+  vc-2 -> vc-3 precedent). Build configuration verified: profile `pilot-android` = internal
+  distribution, APK, `autoIncrement: false`, `appVersionSource: local` — the build number comes
+  solely from the recorded `app.json` bump. **No APK has been produced or submitted**; every EAS
+  run triggered while preparing this candidate is cancelled per the owner's standing direction.
+  The exact candidate SHA is reported to the owner for review; the build runs ONLY on the owner's
+  separate authorization of that SHA.
+
 - **Round-4 gate (owner instruction, standing):** the redesigned first screen ships only after the
   owner SEES the renders (`.rendercheck/out/firstjourney-*.html`) and approves visually — then at
   most ONE EAS build (pilot profile, versionCode 2) via the existing reviewer-gated Actions flow.
