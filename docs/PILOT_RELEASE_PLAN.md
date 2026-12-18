@@ -184,6 +184,29 @@ never from logs or artifacts (APK + URL never printed):**
 | Gates before build | PR-head CI success (x2); Preflight + Gitleaks success in the build run (0 undocumented findings). |
 | Device checks | **Untested until performed**: the four remediation fixes on a real device (planner on Overview/My Events, task-oriented persona switching, grouped equipment-return controls, Android hardware Back), plus the versionCode 2 -> 3 install-over-V0 upgrade path, TalkBack, larger text, gestures, and offline behaviour. |
 
+**VERSIONCODE-4 BUILD - DELIVERED (the owner-authorized findings-round-2 candidate). Record/review
+date = session clock 2026-12-04; the EAS job's platform start timestamp reads 2026-12-18T22:14:46Z
+per the API; the chronology conflict stays UNRESOLVED - run ID, build ID, source SHA, and APK
+digest are the verifiable facts. All four delivery facts read from run `50398118284`'s `APK_READY`
+annotation via the API (never from logs/artifacts; APK + URL never printed):**
+
+| Field | Value |
+| --- | --- |
+| Delivery version | V1 remediation + findings round 2 (the single owner-authorized versionCode-4 build) |
+| EAS build ID | `40de354f-52b4-45c9-887e-af076a1e0a59` |
+| Status | **FINISHED** (GitHub Actions run `50398118284`, both jobs success; the run resumed via rerun after the owner authorized the candidate and approved the `eas-pilot` gate in the browser) |
+| App version (versionName) | `0.2.0` |
+| versionCode (appBuildVersion) | `4` |
+| Profile | `pilot-android` (internal distribution, installable APK) |
+| Source SHA | `21eba772cef8060e0f252448184b8b5dfe8cba32` (the recorded vc-4 candidate - run headSha verified exact before resuming) |
+| APK SHA-256 | `8644ef3fa749a86c8b11ee9c89916dce39e816ab81c51a16b3522f78e028e2a4` |
+| Contents | D-030 remediation + findings round 2 (dish special requests, user-reported allergy/dietary entries with the required unverified-report acknowledgement, dish-request allergen warnings) - i.e. everything the vc-3 APK does NOT contain |
+| Retrieval | Expo dashboard (browser, signed in): project `@archemman-first/catercube` -> Builds -> the build ID above. The download URL is deliberately NOT printed (public repository). |
+| Verify after download | `sha256sum <apk>` must print `8644ef3fa749a86c8b11ee9c89916dce39e816ab81c51a16b3522f78e028e2a4` |
+| Install notes | Same package, higher `versionCode` (4 > 3): installs straight over the vc-3 build (settings persist; demo data local and disposable). No account, no code, no network - fully offline. Android 8.0+, ~50 MB free. |
+| Authorization chain | Owner authorized the vc-4 candidate at `21eba77...` -> pre-verification (run headSha == candidate == branch tip; versionCode 4 in tree; the run was the previously cancelled auto-run, resumed by rerun - no new commits/pushes) -> preflight success -> owner approved the gate -> both jobs success. No payment/upgrade prompt. **Not submitted, not released** - installable APK in Expo's authenticated build area only. |
+| Device checks | **Untested until performed**: the remediation + round-2 fixes on a real device, the versionCode 3 -> 4 upgrade path, TalkBack, larger text, gestures, and offline behaviour. |
+
 **Build root cause (recorded for history):** every earlier cloud build errored in the
 EAGER_BUNDLE phase — `node_modules/@catercube/core` resolved but its `main`
 (`dist/index.js`) did not exist on the builder, because the TS workspace was compiled only by
@@ -404,17 +427,14 @@ evidence only; a clean device screenshot at the same screen would confirm it if 
   ordinary push (the push-triggered gated run is cancelled unapproved unless it IS the authorized
   candidate); ask first on any retry; stop on payment/upgrade prompts.
 
-- **versionCode-4 BUILD CANDIDATE: RECORDED, NOT BUILT.** Prepared from the integrated V1 code
-  (PR #3 merge `45669715e43bfa7943e2f058f7b82581d38e3e89`, whose code tree is byte-identical to the
-  fully-gated review head `b9e3176`: typecheck 0; core 105/105; admin 403/403 clock-pinned; mobile
-  431/431; smoke 112/112; PR-head checks success). The candidate commit = this note + the
-  `android.versionCode` 3 -> 4 bump in `app.json` (versionName stays `0.2.0`, matching the
-  vc-2 -> vc-3 precedent). Build configuration verified: profile `pilot-android` = internal
-  distribution, APK, `autoIncrement: false`, `appVersionSource: local` — the build number comes
-  solely from the recorded `app.json` bump. **No APK has been produced or submitted**; every EAS
-  run triggered while preparing this candidate is cancelled per the owner's standing direction.
-  The exact candidate SHA is reported to the owner for review; the build runs ONLY on the owner's
-  separate authorization of that SHA.
+- **versionCode-4 BUILD: AUTHORIZED BY THE OWNER AND DELIVERED.** The recorded candidate
+  (`21eba772cef8060e0f252448184b8b5dfe8cba32`) was authorized, the previously cancelled run was
+  resumed (no new commits), the owner approved the gate, and the build FINISHED: EAS build
+  `40de354f-52b4-45c9-887e-af076a1e0a59`, versionName 0.2.0 / versionCode 4, APK sha256
+  `8644ef3f...e2a4` - full record in the section above. Not submitted, not released. Device
+  checks (incl. the versionCode 3 -> 4 upgrade path) remain untested until performed. No further
+  build is authorized; the standing gate (owner approval + versionCode > current + reviewed
+  candidate SHA) applies to any future APK.
 
 - **Round-4 gate (owner instruction, standing):** the redesigned first screen ships only after the
   owner SEES the renders (`.rendercheck/out/firstjourney-*.html`) and approves visually — then at

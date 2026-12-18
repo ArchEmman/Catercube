@@ -1,5 +1,33 @@
 # CaterCube progress log
 
+## Current snapshot - session date 2026-12-04 (Session 30 round 23 - versionCode-4 build DELIVERED on owner authorization: candidate 21eba77 verified exact, run resumed, gate approved, build FINISHED, no payment prompt; not submitted/released; V2-B paused; D-012 OPEN)
+
+- **Directive round 23:** build the vc-4 candidate at
+  `21eba772cef8060e0f252448184b8b5dfe8cba32`; verify the EAS run targets that exact SHA; stop on
+  any payment/upgrade prompt; report build ID, APK sha256, version name/code, artifact status; do
+  not submit or release.
+- **Authorization chain:** pre-verification (HEAD == origin tip == the owner-stated SHA; tree
+  clean; versionCode 4 in the tree; the cancelled run `50398118284` headSha == the exact SHA) ->
+  the run was RESUMED by rerun (same workflow, same commit - no new commits/pushes) -> preflight +
+  Gitleaks success -> the owner approved the `eas-pilot` gate in the browser -> the EAS job ran
+  (started 2026-12-18T22:14:46Z platform time; record-date caveat standing, conflict UNRESOLVED) ->
+  both jobs success. No payment or upgrade prompt appeared.
+- **DELIVERED (from the run's `APK_READY` annotation):** EAS build
+  **`40de354f-52b4-45c9-887e-af076a1e0a59` FINISHED**; **versionName 0.2.0, versionCode 4**;
+  source `21eba772cef8060e0f252448184b8b5dfe8cba32`; **APK sha256
+  `8644ef3fa749a86c8b11ee9c89916dce39e816ab81c51a16b3522f78e028e2a4`**. Full record in
+  `docs/PILOT_RELEASE_PLAN.md` section 5 (vc-4 table). **Not submitted, not released** - the
+  installable APK stays in Expo's authenticated build area (URL never printed); retrieval =
+  Expo dashboard -> Builds -> build ID.
+- **Device checks UNTESTED UNTIL PERFORMED** - now on the vc-4 APK: the remediation + round-2
+  fixes (planner on Overview, task-oriented switching, grouped equipment controls, Android Back;
+  dish special requests; user-reported allergy/dietary entries with the unverified-report
+  acknowledgement; dish-request allergen warnings), the versionCode 3 -> 4 upgrade path, TalkBack,
+  larger text, gestures, offline behaviour.
+- **Record push note:** this record push triggers one gated EAS run - cancelled unapproved per
+  the standing direction. **V2-B PAUSED** (checklist gated on the independent UX audit + owner
+  on-device verification). D-012 OPEN; `productionAuthReady=false`.
+
 ## Current snapshot - session date 2026-12-04 (Session 30 round 22 - versionCode-4 build candidate PREPARED and recorded from the integrated V1 code: bump 3 -> 4 verified against build config; NOT built; candidate SHA reported for owner review; EAS runs cancelled; V2-B paused; D-012 OPEN)
 
 - **Directive round 22:** prepare a versionCode-4-or-higher Android build candidate from the
