@@ -506,7 +506,9 @@ describe('regression proof: the tests fail when the guards are removed', () => {
     const result = handleBookingCreate({
       access,
       bodyText: json(validCreateBody()),
-      contentLengthHeader: null
+      contentLengthHeader: null,
+      // Same fixed clock as run(): the date rules must not depend on the real wall clock.
+      nowIso: NOW_ISO
     });
     // The mutation TAKES EFFECT: the expired token rides in on the cookie and the booking is
     // created — exactly what the 401/store-untouched tests above forbid, so they fail.
@@ -526,7 +528,8 @@ describe('regression proof: the tests fail when the guards are removed', () => {
     const result = handleBookingCreate({
       access: bypassed,
       bodyText: json(validCreateBody({ clientId: 'demo_vendor_user_1' })),
-      contentLengthHeader: null
+      contentLengthHeader: null,
+      nowIso: NOW_ISO
     });
     // The mutation TAKES EFFECT: a create succeeds for a caller the real resolver would deny with
     // `current role: vendor` — which the role-denial test asserts, so it fails under this regression.

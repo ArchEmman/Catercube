@@ -1110,3 +1110,95 @@ redacted from customer views (`authz.ts`) — it is not a payout instruction.
   worktree for the "before" side). No emulator/device exists in this sandbox: Android Back
   keypresses, TalkBack, larger-text zoom and gesture behavior remain owner/device checks and
   are NOT claimed as passed.
+
+
+### D-031 — V1 findings round 2: separate request/reporting channels, three-channel selected state, reveal-on-send validation (2026-12-14, owner findings 1–4)
+- **Context:** the owner's second V1 usability round found four issues in the planner: no way to
+  ask for something off-menu per dish; no way to add an allergy/dietary entry the lexicon does
+  not list; selection signalled with decorative checkmarks; and a Send button that could sit
+  silently disabled with no explanation. Standing constraint: core validation and least-privilege
+  projections must not be weakened; if that were impossible, stop and report instead.
+- **Decisions:**
+  1. **Per-dish special requests are a distinct field, not a customization.** The draft gains
+     `specialRequests[menuItemId]`; the core gains an optional `specialRequest` per selection,
+     validated for length only (≤200, trimmed) and stored as `BookingRecord.selectedSpecialRequests`
+     — deliberately NOT checked against the dish's declared `customizationOptions` (it is a
+     request, not an agreed choice) and never touching `selectedCustomizations`, pricing, or the
+     declared-options rule (regression-pinned: the same words as a customization are still
+     rejected). The caterer's card shows it with confirm-or-decline wording; the host's card
+     shows "not agreed until they confirm". Deselecting a dish or changing caterers drops
+     requests; guest-level user-reported entries deliberately survive caterer changes (they
+     belong to the guests, not the menu).
+  2. **User-reported allergy/dietary entries are a third channel on the safety brief.**
+     `customReportedAllergies` / `customReportedDietary` on the input and the brief: trimmed,
+     de-duplicated case-insensitively, ≤120 chars each, ≤8 entries (core-enforced; UI explains
+     every refused add). They are NEVER canonicalized, NEVER merged into `allergens` /
+     `dietaryPreferences`, NEVER able to satisfy the structured-allergen requirement, and
+     remain separate from the canonical lexicon. (Originally they were not
+     `evaluateDietarySafety` inputs; **the revision below changes that** — they now enter the
+     evaluator solely to produce the required `USER_REPORTED_ALLERGY_UNVERIFIED`
+     acknowledgement. **Safety-evaluation behavior changed, additively.**) They ride the brief,
+     so every authorized reader sees them before acknowledgement, with explicit wording:
+     user-reported, unverified, no allergen-free guarantee, no automatic menu-safety check.
+     Turning the allergy gate off clears both allergy channels (structured + custom); dietary
+     entries are not gated. Visibility decided after reviewing `projectBookingForPrincipal`:
+     same sensitivity class as the existing brief/customizations (all authorized readers);
+     the vendor venue redaction stays the only redacted field.
+  3. **Selected state = fill + border + typography, not colour alone.** Decorative ✓ removed
+     from selectable chips and caterer/dish cards (progress/completion ✓ on the request
+     timeline stays). Selected = ivory `subtle` fill + 2px `borderStrong` (vs 1px `border`) +
+     weight step (chip 600→700, dish 600→700, vendor 700→800). Roles and
+     `accessibilityState.checked/selected` unchanged — screen readers keep the authoritative
+     signal.
+  4. **Send is enabled except while sending; attempts reveal errors.** `builderReady` is now a
+     progress hint only. A press runs the real core validation and shows a visible announced
+     error summary (section-prefixed lines) above the button, inline errors beside each field,
+     focus on the first invalid text field (venue/notes) and a scroll to its section; errors
+     clear field-by-field as they are corrected (vendor change clears all). The venue
+     requirement (6–240 chars + engine-valid example) sits beside the field before any attempt
+     (`VENUE_REQUIREMENT_HINT`, test-pinned to the engine bounds). One real gap this surfaced
+     and fixed: `submitEventRequest` used to hardcode the terms version, so the checkbox was
+     enforced only by the disabled button — it now submits an empty version when unchecked and
+     the core raises the terms error (regression test added).
+- **Guardrail check:** every change is additive-optional in the core API
+  (`BookingRequestInput`, `DietarySafetyBrief`, `BookingRecord`, `ScopedBookingView`) plus new
+  validation; no existing rule, flag, projection redaction, or safety-engine input changed —
+  so no wider contract or safety behavior needed weakening. D-012 stays open;
+  `productionAuthReady=false` untouched. Full ledger:
+  `docs/SKILL_LEDGER_V1_FINDINGS_ROUND2.md`.
+- **Revision (2026-12-14, review blockers before PR #3 review):** two safety gaps in decisions
+  1–2 above were closed without weakening anything they promised:
+  1. **Custom-only allergy submissions now work, behind a required acknowledgement.** A user
+     with an allergy the lexicon does not list no longer has to tick a known allergen they do
+     not have: `hasAllergies` with only `customReportedAllergies` entries submits once the
+     client acknowledges the new `USER_REPORTED_ALLERGY_UNVERIFIED:client` flag. Custom
+     entries remain separate from canonical allergens and are not automatically matched
+     against the menu, but they **now enter the safety evaluator**, which is what produces
+     that flag — a custom-only allergy can proceed only through that explicit acknowledgement
+     path. The flag is warning severity, ack-required, wording pinned to: user-reported,
+     unverified, **NOT automatically matched against the menu**, no allergen-free guarantee.
+     The stored brief keeps `allergens: []` (no invented canonical declaration); custom
+     entries ride as before.
+     `ALLERGY_DECLARED_WITHOUT_ALLERGEN` is suppressed **only** when custom entries exist —
+     its "select every allergen" message would contradict this path. Everything else stands:
+     notes-only still rejected, unknown canonical labels still rejected, `hasAllergies=false`
+     with custom entries still rejected, `NO_ALLERGEN_GUARANTEE` still on every brief.
+  2. **Allergen words in per-dish special requests now run through safety review.** The
+     engine's `analyzeFreeTextAllergens` runs over `specialRequests` texts; any mention not
+     already declared raises `ALLERGEN_MENTIONED_IN_DISH_REQUEST:dish-request` (attention,
+     ack-required): it is a request, not a safety declaration, and stays a request until the
+     caterer confirms. Declared mentions do not double-warn ("no peanuts" with Peanuts
+     declared → the allergen itself carries the strict rule). Tests pin that the text stays
+     verbatim, never becomes a canonical allergen, an approved menu option, or an agreed
+     modification (`selectedCustomizations` untouched, pricing untouched).
+     Acknowledgement rides the **existing** `safetyConflictAcknowledgement.acknowledgedFlagIds`
+     (`code:discriminator` ids — no new booking field), so the caterer's brief card shows the
+     host's acknowledgement-on-file lines **before** their own Acknowledge button, and the
+     field-reader projection carries it unchanged.
+- **Revision guardrail check:** **safety-evaluation behavior changed** — the evaluator now
+  receives `customReportedAllergies` and dish-special-request texts and produces two new
+  flags. The change is additive only (new `SafetyFlagCode` members, new optional input
+  fields): no existing flag, rule, projection, or disclosure was weakened; the known-allergen
+  validation, the reveal-on-send error behaviour, and the checkmark-free selected state are
+  untouched and regression-tested. This supersedes the "no safety-engine behavior changed"
+  wording in decision 2 and the round-19 guardrail above.

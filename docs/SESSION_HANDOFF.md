@@ -1,5 +1,55 @@
 # CaterCube session handoff
 
+**Update (Session 31 round 20, 2026-12-14 — TWO PR #3 REVIEW BLOCKERS FIXED; gates green;
+NO build; PR #3 kept OPEN for review):** (1) **Custom-only allergy** — submitting with only
+user-reported entries no longer forces a known-allergen tick. Custom entries remain separate
+from canonical allergens and are not automatically matched against the menu, but they **now
+enter the safety evaluator**, which produces the required
+`USER_REPORTED_ALLERGY_UNVERIFIED:client` acknowledgement (unverified, **NOT automatically
+matched against the menu**, no allergen-free guarantee); a custom-only allergy can proceed
+only through that explicit acknowledgement path. **Safety-evaluation behavior changed
+(additive)** — this supersedes the round-19 "not safety-engine inputs" statement (D-031
+decision 2 corrected; revision records the change). The brief keeps `allergens: []`;
+`ALLERGY_DECLARED_WITHOUT_ALLERGEN` suppressed only when custom entries exist; notes-only /
+unknown canonical labels / gate-off+custom still rejected; `NO_ALLERGEN_GUARANTEE` unchanged.
+(2) **Allergen words in per-dish requests** — per-dish requests are checked for mentions of
+known allergens (`analyzeFreeTextAllergens` over `specialRequests` texts); those mentions
+produce a required warning/acknowledgement — undeclared mentions raise
+`ALLERGEN_MENTIONED_IN_DISH_REQUEST` (attention, ack-required). The text still remains a
+request — never a canonical allergen, approved menu option, or agreed modification (tests pin
+verbatim text, untouched `selectedCustomizations`/pricing; declared mentions don't
+double-warn). Both acknowledgements ride the existing
+`safetyConflictAcknowledgement.acknowledgedFlagIds` (`code:discriminator` ids — no new booking
+field): the caterer's brief shows the host-ack-on-file lines **before** the Acknowledge button;
+the host sees both warnings in the safety review before Send. Vendor caption lines added in
+App.tsx. **Harness fix:** `booking-create.test.ts` mutation tests now pass the pinned
+`nowIso: NOW_ISO` (they used the real sandbox clock — observed `date -u` 2026-12-18, past the
+fixture's 48h floor — product code untouched). **Records:** D-031 revision; PROGRESS round 20;
+CHANGELOG; PR #3 body updated. **Gates:** typecheck 0; tests **939/0**; smoke **112/112**;
+audit 0; renders regenerated + reviewed (eventbuilder-custom, firstjourney host/vendor cards);
+20 PNGs in `.rendercheck/out/round2/`; CI **success** (CaterCube CI runs 50390188480 on
+`2879b79`, 50390660226 + 50390651145 on `b9e3176`). **Next:** owner review of PR #3; device-only checks (8)
+still untested; any further APK needs new explicit owner authorization; V2-B stays paused.
+
+**Update (Session 31 round 19, 2026-12-14 — FOUR NEW V1 FINDINGS IMPLEMENTED on a follow-up PR
+against current 93c; gates green; NO build; V2-B untouched):** branch `arena/4457c257-catercube`
+fast-forwarded onto 93c `3fdf88e` (merged PR #2 + versionCode-3 build records preserved), then
+the owner's findings 1–4 landed: per-dish **special requests** (distinct core field, length-only
+validation, confirm-or-decline on the caterer card, stale-request cleanup on dish/caterer change);
+**user-reported allergy/dietary entries** on the safety brief (never canonicalized, never
+satisfy the structured-allergen rule, not safety-engine inputs, visible before acknowledgement
+with the no-guarantee caption; visibility decided after reviewing `projectBookingForPrincipal`);
+**checkmark-free selected state** (ivory fill + 2px strong border + weight step; roles/checked
+state preserved; timeline ✓ kept); **reveal-on-send validation** (Send enabled except while
+sending; error summary + inline errors + focus/scroll to first invalid field + clear-on-correct;
+venue 6–240 hint beside the field; terms now fail in the core when unchecked — the submit used
+to hardcode the terms version). Decisions **D-031**; ledger
+`docs/SKILL_LEDGER_V1_FINDINGS_ROUND2.md`. **Gates:** typecheck 0; tests **934/0** (core 102,
+admin 403, mobile 429); smoke **108/108**; audit 0; renders+contrast+mode-check green; 14
+PNGs at 320+390 in `.rendercheck/out/round2/` (reviewed as images). **Next:** owner reviews the
+follow-up PR; device-only checks (8) still untested; any further APK needs new explicit owner
+authorization; V2-B stays paused. Prior-round outcomes re-verified as regressions (all green).
+
 **Update (Session 31, 2026-12-14 — V1 USABILITY REMEDIATION IMPLEMENTED; gates green; NO build;
 V1 owner acceptance still PENDING):** driven by the owner's Android report (11 screenshots,
 treated as evidence not a complete bug list). **What changed:** Plan an event now sits on the host

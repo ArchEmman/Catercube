@@ -185,6 +185,21 @@ export interface DietarySafetyInput {
   dietaryPreferences: readonly string[];
   freeTextNotes: string;
   /**
+   * User-reported allergy entries in the client's own words (additive, optional). The engine
+   * does NOT match them against the menu — it raises a required acknowledgement that they are
+   * unverified and not automatically checked, and it suppresses the "declare an allergen"
+   * pressure for a custom-only allergy (submitting a custom report must not force a known
+   * allergen the guest does not have).
+   */
+  customReportedAllergies?: readonly string[];
+  /**
+   * Per-dish special-request texts (additive, optional). Mentions of known allergens here run
+   * through the same deterministic mention detection as notes and raise a required
+   * acknowledgement — a dish request never becomes a canonical allergen, a menu option, or an
+   * agreed modification; it just cannot bypass the safety review.
+   */
+  dishSpecialRequestTexts?: readonly string[];
+  /**
    * Allergens this client declared on an earlier booking. Dropping one is allowed (a guest may no
    * longer attend) but must be seen and acknowledged, never silently lost.
    */
@@ -225,14 +240,35 @@ export function evaluateDietarySafety(input: DietarySafetyInput): DietarySafetyE
   const declared = input.declaredAllergens;
   const notes = input.freeTextNotes.trim();
 
-  // 1. A declared allergy with no structured allergen is unsafe to process automatically.
-  if (input.hasAllergies && declared.length === 0) {
+  const customReported = (input.customReportedAllergies ?? []).map((entry) => entry.trim()).filter(Boolean);
+
+  // 1. A declared allergy with no structured allergen is unsafe to process automatically —
+  // unless the client reported the allergy as user text, which is its own (unverified) channel:
+  // a custom-only allergy must not be forced to pick a known allergen the guest does not have.
+  if (input.hasAllergies && declared.length === 0 && customReported.length === 0) {
     flags.push(
       makeFlag(
         'ALLERGY_DECLARED_WITHOUT_ALLERGEN',
         'critical',
         false,
         'An allergy was reported but no specific allergen is declared. Select every allergen before submitting.'
+      )
+    );
+  }
+
+  // 1b. A user-reported allergy always carries a REQUIRED acknowledgement: unverified text,
+  // never automatically matched against the menu, reviewed manually by the caterer. The
+  // acknowledgement is a control, not a safety check — nothing here claims verification.
+  if (customReported.length > 0) {
+    flags.push(
+      makeFlag(
+        'USER_REPORTED_ALLERGY_UNVERIFIED',
+        'attention',
+        true,
+        `You reported ${customReported.length} allerg${customReported.length === 1 ? 'y' : 'ies'} in your own words (${customReported.join(
+          ', '
+        )}). These are user-reported, unverified, and NOT automatically matched against the menu — the caterer reviews each one manually before confirming. No allergen-free guarantee is implied.`,
+        'client'
       )
     );
   }
@@ -351,6 +387,31 @@ export function evaluateDietarySafety(input: DietarySafetyInput): DietarySafetyE
         omitted.join('|')
       )
     );
+  }
+
+  // 5b. Per-dish special-request text runs through the same mention detection as notes: an
+  // allergen named in a dish request (e.g. "no peanuts") is NOT a declaration and NOT an agreed
+  // modification — it raises a required acknowledgement so it can never bypass this review.
+  const dishRequestText = (input.dishSpecialRequestTexts ?? []).join(' ');
+  if (dishRequestText.trim()) {
+    const requestMentions = analyzeFreeTextAllergens(dishRequestText, KNOWN_ALLERGEN_LABELS);
+    const mentionedOrDenied = [...new Set([...requestMentions.mentioned, ...requestMentions.denied])];
+    const undeclaredInRequest = mentionedOrDenied
+      .filter((label) => !declaredNormalized.has(label))
+      .sort((a, b) => a.localeCompare(b));
+    if (undeclaredInRequest.length > 0) {
+      flags.push(
+        makeFlag(
+          'ALLERGEN_MENTIONED_IN_DISH_REQUEST',
+          'attention',
+          true,
+          `A dish special request mentions ${undeclaredInRequest.join(
+            ', '
+          )}. A dish request (including a request to omit something) is not a safety declaration — if a guest has this allergy, add it to the declared allergy list so the caterer and serving team must acknowledge it. The request stays a request until the caterer confirms it.`,
+          'dish-request'
+        )
+      );
+    }
   }
 
   // 6. Standing honesty notice whenever allergies are in play.

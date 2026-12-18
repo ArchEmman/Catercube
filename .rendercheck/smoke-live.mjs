@@ -81,6 +81,19 @@ function typeIntoLabel(label, value) {
   return true;
 }
 
+/** Drive the first TextInput whose aria-label starts with the given prefix. */
+function typeIntoLabelPrefix(prefix, value) {
+  const el = [...window.document.querySelectorAll('[aria-label]')].find((n) =>
+    (n.getAttribute('aria-label') ?? '').startsWith(prefix)
+  );
+  if (!el) return false;
+  const proto = el.tagName === 'TEXTAREA' ? window.HTMLTextAreaElement : window.HTMLInputElement;
+  const setter = Object.getOwnPropertyDescriptor(proto.prototype, 'value').set;
+  setter.call(el, value);
+  el.dispatchEvent(new window.Event('input', { bubbles: true }));
+  return true;
+}
+
 /** Tick every "I have read this" safety acknowledgement chip currently on screen. */
 function acknowledgeSafetyChips() {
   let clicks = 0;
@@ -163,7 +176,6 @@ await sleep(120);
 check('builder dish step renders', text().includes('Pick the dishes'));
 check('builder safety step renders', text().includes('Allergies and dietary needs'));
 check('builder quote step renders', text().includes('Quote (estimate, not a bill)'));
-check('send disabled before the plan is complete', clickByLabelPrefix('Complete every step'));
 check('dish selectable', clickByLabelPrefix('Select '));
 await sleep(80);
 // V2-A: choose a declared customization option on the selected dish; it must reach the record
@@ -171,26 +183,133 @@ await sleep(80);
 check('customization options render', text().includes('Options for'));
 check('customization chip clickable', clickByLabelPrefix('Jain (no onion/garlic)'));
 await sleep(80);
+// V1 findings round 2: selected state without decorative checkmarks — fill/border/typography
+// carry the selection, while the checked state stays announced to assistive tech.
+check(
+  'no decorative checkmarks on selectable controls',
+  ![...window.document.querySelectorAll('[role="checkbox"],[role="radio"]')].some((el) =>
+    (el.textContent ?? '').includes('✓')
+  )
+);
+check(
+  'selected state still announced to assistive tech',
+  [...window.document.querySelectorAll('[role="checkbox"]')].some(
+    (el) => el.getAttribute('aria-checked') === 'true'
+  )
+);
+// V1 findings round 2: per-dish free-text request (e.g. "no garnish") as its own field.
+check(
+  'special request input renders',
+  typeIntoLabelPrefix('Special request for ', 'no peanuts')
+);
+await sleep(80);
+// V1 findings round 2: the Send button is never silently disabled — an attempt REVEALS errors.
+check('send clickable before the plan is complete', clickByLabelPrefix('Send the booking request'));
+await sleep(180);
+check('error summary revealed on send attempt', text().includes('before sending'));
+check(
+  'summary names the venue and terms problems',
+  text().includes('Venue:') && text().includes('Pilot terms:')
+);
+check('venue requirement stated beside the field', text().includes('6 to 240 characters'));
+check(
+  'focus moved to the first invalid field (venue)',
+  (window.document.activeElement?.getAttribute('aria-label') ?? '') === 'Venue description'
+);
 check('venue input found', typeIntoLabel('Venue description', 'Community hall, 3rd cross, Indiranagar (synthetic)'));
+await sleep(80);
+check(
+  'venue error clears when the field is corrected',
+  !text().includes('Describe the venue so the crew can plan pickup and setup')
+);
 check('terms chip clickable', clickByText('I accept the pilot booking terms'));
 await sleep(80);
+check(
+  'terms error clears when corrected',
+  !text().includes('Accept the current booking terms to submit a request')
+);
+// V1 findings round 2: default allergen choices stay, custom user-reported entries add alongside.
+check('allergy gate toggles on', clickByText('Guests with allergies expected'));
+await sleep(60);
+// Custom-only allergy: the known-allergen chips render, but the host selects NONE — they must
+// be able to submit with just their own reported entry (blocker 1).
+check(
+  'known allergen chips render without requiring a selection',
+  [...window.document.querySelectorAll('[aria-label]')].some(
+    (n) => n.getAttribute('aria-label') === 'Shellfish'
+  )
+);
+check(
+  'custom allergy entry adds',
+  typeIntoLabelPrefix('Add your own allergy entry', 'kiwi — guest-reported') &&
+    clickByLabelPrefix('Add allergy entry')
+);
+await sleep(80);
+check(
+  'custom allergy entry shown as user-reported',
+  text().includes('kiwi — guest-reported · your entry') && text().includes('User-reported: your own words')
+);
+check(
+  'host sees the unverified-report warning before send',
+  text().includes('NOT automatically matched against the menu') &&
+    text().includes('No allergen-free guarantee is implied')
+);
+check(
+  'host sees the dish-request allergen warning before send',
+  text().includes('A dish special request mentions Peanuts') &&
+    text().includes('not a safety declaration')
+);
+check(
+  'custom dietary entry adds',
+  typeIntoLabelPrefix('Add your own dietary entry', 'low-sodium') &&
+    clickByLabelPrefix('Add dietary entry')
+);
+await sleep(80);
+check('custom dietary entry shown as user-reported', text().includes('low-sodium · your entry'));
 // The safety review re-renders as the draft changes; tick whatever it demands.
-for (let i = 0; i < 3; i += 1) {
+for (let i = 0; i < 5; i += 1) {
   acknowledgeSafetyChips();
   await sleep(60);
 }
 check('send action clickable', clickByLabelPrefix('Send the booking request to the caterer'));
-await sleep(150);
+await sleep(180);
+check(
+  'no leftover field errors after a successful send',
+  !text().includes('items before sending') && !text().includes('item before sending')
+);
 check('banner states the simulation', text().includes('simulated only; nobody was contacted'));
 check('banner stays honest about the caterer', text().includes('The caterer decides next'));
 check('post-send route hint names My Events and the timeline', text().includes('Find it as the first card under My Events, with its request timeline'));
 check('builder closed after send', !text().includes('Quote (estimate, not a bill)'));
+check(
+  'host card shows the pending special request as not agreed',
+  text().includes('Dish special requests') &&
+    text().includes('no peanuts') &&
+    text().includes('not agreed until they confirm')
+);
 
 // — The vendor side reacts to the same local record (no network): ack → accept —
 check('switch role clickable again', clickByText('Switch role'));
 await sleep(100);
 check('vendor persona clickable again', clickByText('Meera Joshi'));
 await sleep(120);
+check(
+  'vendor sees user-reported entries before acknowledging',
+  text().includes('User-reported allergies:') && text().includes('kiwi — guest-reported')
+);
+check(
+  'brief disclaims any guarantee before ack',
+  text().includes('not an allergen-free guarantee') &&
+    text().includes('no automatic menu-safety check')
+);
+check(
+  'caterer sees the host unverified-report acknowledgement before acking',
+  text().includes('Host acknowledgement on file (before sending): user-reported allergies are unverified')
+);
+check(
+  'caterer sees the host dish-request acknowledgement before acking',
+  text().includes('Host acknowledgement on file (before sending): a dish special request mentions an allergen')
+);
 check('vendor ack clickable', clickByText('Acknowledge Allergy Brief'));
 await sleep(120);
 check('vendor accept clickable', clickByText('Accept Catering Order'));
@@ -198,6 +317,12 @@ await sleep(150);
 check('vendor accept shows in product language', text().includes('Accepted by the caterer'));
 check('caterer order card renders dishes', text().includes('Ordered dishes'));
 check('caterer sees the host customization choice', text().includes('Host choices: Jain (no onion/garlic)'));
+check(
+  'caterer sees the special request awaiting confirmation',
+  text().includes('Dish special requests') &&
+    text().includes('no peanuts') &&
+    text().includes('confirm or decline before treating it as agreed')
+);
 
 // — Journey completion: the SAME builder-created event continues through ops dispatch, the
 //   field supervisor's stages, and the closeout, then reads CLOSED on the host's timeline —

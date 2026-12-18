@@ -8,6 +8,9 @@ import {
   evaluateDietarySafety,
   KNOWN_ALLERGEN_LABELS,
   normalizeAllergenInput,
+  normalizeCustomReportedEntries,
+  projectBookingForPrincipal,
+  type BookingRecord,
   type BookingRequestInput,
   type QuoteConfig,
   type VendorCatalogRecord
@@ -466,5 +469,252 @@ describe('deterministic dietary safety engine', () => {
     const idsA = a.flags.map((f) => f.id).sort();
     const idsB = b.flags.map((f) => f.id).sort();
     assert.deepEqual(idsA, idsB);
+  });
+});
+
+describe('per-dish special requests and user-reported entries (V1 findings round 2)', () => {
+  it('carries a trimmed per-dish special request on its own field, apart from customizations', () => {
+    const res = create({
+      menuSelections: [{ menuItemId: 'item_safe', customizations: ['Low spice'], specialRequest: '  no garnish  ' }]
+    });
+    assert.equal(res.ok, true);
+    const booking = res.booking!;
+    assert.deepEqual(booking.selectedSpecialRequests, { item_safe: 'no garnish' });
+    assert.deepEqual(booking.selectedCustomizations, { item_safe: ['Low spice'] });
+    // The request is recorded as awaiting confirmation in the audit trail.
+    assert.match(booking.auditLog[0]?.note ?? '', /special request\(s\) await caterer confirmation/);
+  });
+
+  it('accepts a request the caterer never listed while still rejecting off-list customizations', () => {
+    // "no garnish" is NOT on item_safe's declared options — as a request it must pass…
+    const requestOk = create({
+      menuSelections: [{ menuItemId: 'item_safe', specialRequest: 'no garnish' }]
+    });
+    assert.equal(requestOk.ok, true);
+    // …while the SAME words as a claimed customization still hit the declared-options rule.
+    const customizationRejected = create({
+      menuSelections: [{ menuItemId: 'item_safe', customizations: ['no garnish'] }]
+    });
+    assert.equal(customizationRejected.ok, false);
+    assert.match(customizationRejected.fieldErrors?.['customizations.item_safe'] ?? '', /Unsupported customization/);
+  });
+
+  it('drops blank requests and rejects over-length ones with a field error', () => {
+    const blank = create({
+      menuSelections: [{ menuItemId: 'item_safe', specialRequest: '   ' }]
+    });
+    assert.equal(blank.ok, true);
+    assert.equal(blank.booking!.selectedSpecialRequests, undefined);
+
+    const tooLong = create({
+      menuSelections: [{ menuItemId: 'item_safe', specialRequest: 'x'.repeat(201) }]
+    });
+    assert.equal(tooLong.ok, false);
+    assert.match(tooLong.fieldErrors?.['specialRequests.item_safe'] ?? '', /under 200 characters/);
+  });
+
+  const UNVERIFIED_ACK = ['USER_REPORTED_ALLERGY_UNVERIFIED:client'];
+
+  it('stores custom allergy entries as user text and never as recognized allergens', () => {
+    const res = create({
+      hasAllergies: true,
+      allergens: ['Peanuts'],
+      customReportedAllergies: ['  kiwi — guest-reported  '],
+      safetyAcknowledgement: { acknowledgedFlagIds: UNVERIFIED_ACK }
+    });
+    assert.equal(res.ok, true);
+    const brief = res.booking!.safetyBrief;
+    assert.deepEqual(brief.customReportedAllergies, ['kiwi — guest-reported']);
+    // The canonical channel is untouched by the custom channel.
+    assert.deepEqual(brief.allergens, ['Peanuts']);
+    assert.ok(!brief.allergens.includes('kiwi — guest-reported'));
+  });
+
+  it('still rejects unknown allergen labels in the canonical channel (regression)', () => {
+    const res = create({ hasAllergies: true, allergens: ['Kiwi'] });
+    assert.equal(res.ok, false);
+    assert.match(res.fieldErrors?.allergens ?? '', /Unknown allergen label/);
+  });
+
+  it('a custom-only allergy submits WITHOUT a known allergen, but only with the required acknowledgement', () => {
+    // Without the unverified-report acknowledgement the submission must fail visibly…
+    const noAck = create({ hasAllergies: true, allergens: [], customReportedAllergies: ['kiwi'] });
+    assert.equal(noAck.ok, false);
+    assert.ok(
+      noAck.fieldErrors?.safetyAcknowledgement,
+      'the unverified-report acknowledgement must be required'
+    );
+    // …with it, a guest who has NO known-list allergen is never forced to pick one.
+    const withAck = create({
+      hasAllergies: true,
+      allergens: [],
+      customReportedAllergies: ['kiwi'],
+      safetyAcknowledgement: { acknowledgedFlagIds: UNVERIFIED_ACK }
+    });
+    assert.equal(withAck.ok, true);
+    const booking = withAck.booking!;
+    assert.deepEqual(booking.safetyBrief.allergens, [], 'no canonical allergen invented');
+    assert.deepEqual(booking.safetyBrief.customReportedAllergies, ['kiwi']);
+    assert.ok(
+      booking.safetyConflictAcknowledgement?.acknowledgedFlagIds.includes(
+        'USER_REPORTED_ALLERGY_UNVERIFIED:client'
+      ),
+      'the acknowledgement is recorded on the booking'
+    );
+    // Free-text notes ALONE still do not satisfy the allergy gate (unchanged rule).
+    const notesOnly = create({
+      hasAllergies: true,
+      allergens: [],
+      freeTextNotes: 'guest reacts to kiwi'
+    });
+    assert.equal(notesOnly.ok, false);
+    assert.match(notesOnly.fieldErrors?.allergens ?? '', /user-reported allergy entry/);
+  });
+
+  it('known plus custom allergies combine: both channels kept, unverified-report ack still required', () => {
+    const res = create({
+      hasAllergies: true,
+      allergens: ['Peanuts'],
+      customReportedAllergies: ['kiwi'],
+      safetyAcknowledgement: { acknowledgedFlagIds: UNVERIFIED_ACK }
+    });
+    assert.equal(res.ok, true);
+    const brief = res.booking!.safetyBrief;
+    assert.deepEqual(brief.allergens, ['Peanuts']);
+    assert.deepEqual(brief.customReportedAllergies, ['kiwi']);
+    // Known + custom still cannot skip the acknowledgement.
+    const noAck = create({
+      hasAllergies: true,
+      allergens: ['Peanuts'],
+      customReportedAllergies: ['kiwi']
+    });
+    assert.equal(noAck.ok, false);
+    assert.ok(noAck.fieldErrors?.safetyAcknowledgement);
+  });
+
+  it('rejects custom allergy entries while the allergy gate is off', () => {
+    const res = create({ hasAllergies: false, customReportedAllergies: ['kiwi'] });
+    assert.equal(res.ok, false);
+    assert.match(res.fieldErrors?.customReportedAllergies ?? '', /has allergies" is off/);
+  });
+
+  it('accepts custom dietary text while still rejecting unknown fixed preferences', () => {
+    const res = create({ customReportedDietary: ['  low-sodium  '] });
+    assert.equal(res.ok, true);
+    assert.deepEqual(res.booking!.safetyBrief.customReportedDietary, ['low-sodium']);
+
+    const fixedListRejected = create({ dietaryPreferences: ['Low sodium'] });
+    assert.equal(fixedListRejected.ok, false);
+    assert.match(fixedListRejected.fieldErrors?.dietaryPreferences ?? '', /Unsupported dietary preference/);
+  });
+
+  it('trims, de-duplicates case-insensitively and enforces entry limits', () => {
+    const { clean } = normalizeCustomReportedEntries(['  No chili ', 'no CHILI', '', '   ', 'low-sodium']);
+    assert.deepEqual(clean, ['No chili', 'low-sodium']);
+
+    const tooMany = create({
+      customReportedDietary: Array.from({ length: 9 }, (_, i) => `preference ${i}`)
+    });
+    assert.equal(tooMany.ok, false);
+    assert.match(tooMany.fieldErrors?.customReportedDietary ?? '', /Up to 8 custom entries/);
+
+    const tooLong = create({ customReportedDietary: ['x'.repeat(121)] });
+    assert.equal(tooLong.ok, false);
+    assert.match(tooLong.fieldErrors?.customReportedDietary ?? '', /under 120 characters/);
+  });
+
+  it('projects special requests and user-reported entries to client, vendor and field readers', () => {
+    const res = create({
+      hasAllergies: true,
+      allergens: ['Peanuts'],
+      customReportedAllergies: ['kiwi'],
+      customReportedDietary: ['low-sodium'],
+      menuSelections: [{ menuItemId: 'item_safe', specialRequest: 'no garnish' }],
+      safetyAcknowledgement: { acknowledgedFlagIds: UNVERIFIED_ACK }
+    });
+    assert.equal(res.ok, true);
+    // Field roles read only ASSIGNED bookings (deny-by-default) — assign one for the projection leg.
+    const booking: BookingRecord = {
+      ...res.booking!,
+      assignedFieldWorkerIds: ['fw_1']
+    };
+    const fieldWorker = { id: 'fw_1', name: 'FW', role: 'field_worker' as const };
+    const vendorPrincipal = { id: 'v1', name: 'V', role: 'vendor' as const, vendorId: 'vendor_a' };
+    for (const principal of [CLIENT, vendorPrincipal, fieldWorker]) {
+      const view = projectBookingForPrincipal(principal, booking);
+      assert.ok(view, `${principal.role} can read the booking`);
+      assert.deepEqual(view.selectedSpecialRequests, { item_safe: 'no garnish' });
+      assert.deepEqual(view.safetyBrief.customReportedAllergies, ['kiwi']);
+      assert.deepEqual(view.safetyBrief.customReportedDietary, ['low-sodium']);
+    }
+    // Least privilege unchanged: the vendor still never sees the exact client venue.
+    const vendorView = projectBookingForPrincipal(vendorPrincipal, booking)!;
+    assert.match(vendorView.venueSummary, /exact client venue hidden from vendor/);
+  });
+});
+
+describe('allergen text in a per-dish special request (blocker 2)', () => {
+  const DISH_REQUEST_ACK = ['ALLERGEN_MENTIONED_IN_DISH_REQUEST:dish-request'];
+
+  it('produces a required visible warning/acknowledgement and cannot bypass the safety review', () => {
+    // "no peanuts" as a dish request — NOT declared as an allergy.
+    const noAck = create({
+      menuSelections: [{ menuItemId: 'item_safe', specialRequest: 'no peanuts' }]
+    });
+    assert.equal(noAck.ok, false);
+    assert.ok(
+      noAck.fieldErrors?.safetyAcknowledgement,
+      'the dish-request mention must demand an acknowledgement before submit'
+    );
+    // With the acknowledgement the request goes through — and stays a REQUEST:
+    const withAck = create({
+      menuSelections: [{ menuItemId: 'item_safe', specialRequest: 'no peanuts' }],
+      safetyAcknowledgement: { acknowledgedFlagIds: DISH_REQUEST_ACK }
+    });
+    assert.equal(withAck.ok, true);
+    const booking = withAck.booking!;
+    // …never converted into a canonical allergen…
+    assert.deepEqual(booking.safetyBrief.allergens, []);
+    // …never an approved menu option / agreed customization…
+    assert.equal(booking.selectedCustomizations, undefined);
+    // …and the request text itself is preserved verbatim, awaiting caterer confirmation.
+    assert.deepEqual(booking.selectedSpecialRequests, { item_safe: 'no peanuts' });
+    assert.ok(
+      booking.safetyConflictAcknowledgement?.acknowledgedFlagIds.includes(
+        'ALLERGEN_MENTIONED_IN_DISH_REQUEST:dish-request'
+      )
+    );
+    // The audit still records it as a request awaiting confirmation.
+    assert.match(booking.auditLog[0]?.note ?? '', /special request\(s\) await caterer confirmation/);
+  });
+
+  it('a request that names an already-declared allergen does not duplicate the warning', () => {
+    const res = create({
+      hasAllergies: true,
+      allergens: ['Peanuts'],
+      menuSelections: [{ menuItemId: 'item_safe', specialRequest: 'no peanuts' }],
+      // Only the standing declarations need acks here (none required for a plain declared pair);
+      // the dish-request flag must NOT fire because Peanuts is already declared.
+      safetyAcknowledgement: { acknowledgedFlagIds: [] }
+    });
+    // May still fail for OTHER unacknowledged flags (e.g. standing declarations) — what matters
+    // is that the dish-request flag is not among the demanded acknowledgements.
+    const demanded = res.fieldErrors?.safetyAcknowledgement ?? '';
+    assert.ok(!demanded.includes('dish request'), 'no duplicate warning when already declared');
+    // Positive control: with custom text the unverified flag demands ack (declared pair alone
+    // does not) — assert the engine's flag list directly for precision.
+    const evaluation = evaluateDietarySafety({
+      vendorPureVegOnly: false,
+      selectedMenuItems: [],
+      hasAllergies: true,
+      declaredAllergens: ['Peanuts'],
+      dietaryPreferences: [],
+      freeTextNotes: '',
+      dishSpecialRequestTexts: ['no peanuts']
+    });
+    assert.ok(
+      !evaluation.acknowledgementFlagIds.some((id) => id.startsWith('ALLERGEN_MENTIONED_IN_DISH_REQUEST')),
+      'declared allergen in a request raises no extra flag'
+    );
   });
 });

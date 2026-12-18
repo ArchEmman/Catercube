@@ -83,6 +83,19 @@ export interface DietarySafetyBrief {
   allergens: readonly string[];
   dietaryPreferences: readonly string[];
   freeTextNotes: string;
+  /**
+   * Allergy entries in the client's OWN words (V1 findings round 2). These are user-reported
+   * text, never canonical allergen labels: `allergens` above stays the only recognized channel
+   * and the rule engine never treats these as verified declarations. They ride the brief so the
+   * caterer and field team see them before acknowledgement, with no allergen-free or
+   * menu-safety-check implication.
+   */
+  customReportedAllergies?: readonly string[];
+  /**
+   * Dietary entries in the client's OWN words — separate from the fixed `dietaryPreferences`
+   * list above (same honesty rules as `customReportedAllergies`).
+   */
+  customReportedDietary?: readonly string[];
   isAmbiguousOrConflictFlagged?: boolean;
   vendorAcknowledgedAt?: string;
   vendorAcknowledgedBy?: string;
@@ -96,6 +109,8 @@ export type SafetyFlagCode =
   | 'ALLERGY_DECLARED_WITHOUT_ALLERGEN'
   | 'ALLERGY_DENIED_IN_NOTES'
   | 'ALLERGEN_MENTIONED_IN_NOTES_NOT_DECLARED'
+  | 'ALLERGEN_MENTIONED_IN_DISH_REQUEST'
+  | 'USER_REPORTED_ALLERGY_UNVERIFIED'
   | 'ALLERGENS_MENTIONED_WITH_NO_ALLERGY_DECLARED'
   | 'SELECTED_DISH_DECLARES_CLIENT_ALLERGEN'
   | 'DIETARY_TYPE_CONFLICT'
@@ -186,6 +201,14 @@ export interface BookingRecord {
    */
   selectedCustomizations?: Readonly<Record<string, readonly string[]>>;
   /**
+   * Per-dish free-text SPECIAL REQUESTS in the client's own words (V1 findings round 2), e.g.
+   * "no garnish". Deliberately distinct from `selectedCustomizations`: customization options are
+   * agreed choices validated against the caterer's declared list, while these are REQUESTS the
+   * caterer must confirm — they are never treated as agreed modifications, never affect pricing,
+   * and never bypass the declared-options rule.
+   */
+  selectedSpecialRequests?: Readonly<Record<string, string>>;
+  /**
    * When the client submitted the request. The vendor response clock starts here and stops once the
    * vendor decides or the booking is cancelled. Optional so older fixtures cannot be assumed healthy.
    */
@@ -220,6 +243,8 @@ export interface ScopedBookingView {
   city: string;
   selectedMenuItemIds: readonly string[];
   selectedCustomizations?: Readonly<Record<string, readonly string[]>>;
+  /** Per-dish special requests awaiting caterer confirmation — see `BookingRecord`. */
+  selectedSpecialRequests?: Readonly<Record<string, string>>;
   requestedAt?: string;
   safetyBrief: DietarySafetyBrief;
   termsAcceptance?: TermsAcceptance;

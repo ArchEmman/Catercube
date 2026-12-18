@@ -1,5 +1,109 @@
 # CaterCube progress log
 
+## Current snapshot - session date 2026-12-14 (Session 31 round 20 - two review blockers on PR #3 fixed: custom-only allergy behind a required acknowledgement + allergen mentions in per-dish requests run through safety review; gates green; NO build; PR #3 kept open for review)
+
+- **Scope:** follow-up PR #3 (`arena/4457c257-catercube`), no merge, no V2-B, no EAS, no APK
+  (versionCode-3 stays the latest build; any further build needs new explicit owner approval).
+  Owner directed: fix the two blockers before requesting review, then record the revised safety
+  decision (D-031 revision) and rerun every gate.
+- **Blocker 1 - custom-only allergy:** a user can now submit `hasAllergies` with ONLY
+  user-reported entries — no forced known-allergen selection. Custom entries remain separate
+  from canonical allergens and are not automatically matched against the menu, but they **now
+  enter the safety evaluator** (`DietarySafetyInput.customReportedAllergies`), which produces
+  the required `USER_REPORTED_ALLERGY_UNVERIFIED:client` acknowledgement (warning, attention,
+  ack-required): user-reported, unverified, NOT automatically matched against the menu, no
+  allergen-free guarantee. A custom-only allergy can proceed only through that explicit
+  acknowledgement path. **Safety-evaluation behavior changed (additive)** — superseding the
+  round-19 "not inputs to the safety engine / no safety-engine behavior changed" statement
+  (D-031 decision 2 corrected in place; revision records the change). Brief stores
+  `allergens: []` (never an invented declaration);
+  `ALLERGY_DECLARED_WITHOUT_ALLERGEN` suppressed only when custom entries exist. Notes-only,
+  unknown canonical labels, and `hasAllergies=false`+custom remain rejected;
+  `NO_ALLERGEN_GUARANTEE` unchanged.
+- **Blocker 2 - allergen text in a dish request:** per-dish requests are checked for mentions
+  of known allergens (`analyzeFreeTextAllergens` now runs over `specialRequests` texts); those
+  mentions produce a required warning/acknowledgement — undeclared mentions raise
+  `ALLERGEN_MENTIONED_IN_DISH_REQUEST` (attention, ack-required). The text still remains a
+  request — not a canonical allergen, approved menu option, or agreed modification. Pinned
+  tests: text stays verbatim, no `selectedCustomizations`, no pricing change; declared
+  mentions do not double-warn. Acknowledgement rides the existing
+  `safetyConflictAcknowledgement.acknowledgedFlagIds` (`code:discriminator`), so the caterer's
+  brief card shows the host-ack-on-file lines BEFORE the Acknowledge button; host sees both
+  warnings in the safety review before Send.
+- **Also fixed (test harness, not product):** `booking-create.test.ts` mutation tests called
+  `handleBookingCreate` without the harness's pinned `nowIso`, so they used the real sandbox
+  clock (observed `date -u` = 2026-12-18), which had passed the fixture's 48h floor
+  (event date 2026-12-19 10:00). Both now pass `nowIso: NOW_ISO` exactly like `run()` —
+  deterministic regardless of wall clock. No product code involved.
+- **Evidence:** typecheck 0; tests **939/0** (core booking-request 33, core safety suite,
+  admin booking-create 28, mobile event-builder 65, full monorepo 939 pass / 0 fail);
+  smoke-live **112/112** (custom-only send succeeds; both warnings visible pre-send; caterer
+  sees both host-ack lines before acking; 'no peanuts' request round-trips as a request);
+  audit 0; renders regenerated (render-event-builder + render-firstjourney) and reviewed as
+  images: eventbuilder-custom shows both safety-review warnings, firstjourney vendor/host
+  cards show the host-ack-on-file line above the Acknowledge button; 20 PNGs in
+  `.rendercheck/out/round2/`. CI: CaterCube CI **success** on `2879b79` (run 50390188480)
+  and on `b9e3176` (runs 50390660226, 50390651145). Honest limits: static images + live DOM
+  smoke are not a device or TalkBack pass; offline use remains owner-reported only.
+- **Records:** D-031 revision (custom-only + dish-request flags, guardrail check);
+  SESSION_HANDOFF updated; PR #3 body updated for review.
+
+## Current snapshot - session date 2026-12-14 (Session 31 round 19 - owner's four V1 usability findings IMPLEMENTED on a follow-up PR against current 93c; gates green; NO build; V2-B untouched)
+
+- **Scope:** findings 1-4 from the owner (dish special requests, user-reported allergy/dietary
+  entries, checkmark-free selected state, reveal-on-send form validation), on branch
+  `arena/4457c257-catercube` fast-forwarded onto current 93c (`3fdf88e`, which carries the
+  merged PR #2 + the versionCode-3 build records), then merged with the base's later read-only
+  review commit `47668a0` (PROGRESS conflict resolved keeping BOTH round sections — their
+  round 18 review below, this round 19 above). Follow-up PR opened for owner review;
+  NOT merged; NO EAS/APK (any further APK needs a new explicit owner authorization); V2-B not
+  started; D-012 open; `productionAuthReady=false` untouched.
+- **Design (D-031, full rationale in `docs/DECISIONS.md`):** per-dish `specialRequests` ride a
+  distinct core field (length-checked only, never a customization, never pricing; confirm-or-
+  decline wording on the caterer card, "not agreed until they confirm" on the host card);
+  `customReportedAllergies`/`customReportedDietary` ride the safety brief as user-reported text
+  (never canonicalized, never satisfy the structured-allergen rule, not inputs to the safety
+  engine, visible before acknowledgement with the no-guarantee/no-automatic-check caption);
+  selected state = ivory fill + 2px strong border + weight step (✓ removed from chips and
+  caterer/dish cards; timeline ✓ preserved); Send stays enabled except while sending and a
+  failed attempt reveals a section-prefixed error summary, inline errors, focus on the first
+  invalid text field, scroll to its section, and per-field clear-on-correct. Real gap found and
+  fixed en route: the mobile submit hardcoded the terms version (the checkbox had been enforced
+  only by the disabled button) — it now fails validation visibly when unchecked, regression
+  tested. Applicability ledger: `docs/SKILL_LEDGER_V1_FINDINGS_ROUND2.md`.
+- **Least-privilege review (before deciding visibility):** `projectBookingForPrincipal` passes
+  `selectedSpecialRequests` through like `selectedCustomizations` (all authorized readers;
+  assigned field roles only after assignment — deny-by-default pinned by test); user-reported
+  entries ride the existing brief (same readers as today); vendor venue redaction unchanged and
+  re-pinned. Admin console display of the new fields: not added (mobile pilot scope; noted as
+  optional follow-up).
+- **Gates (exact):** typecheck **0 errors**; tests **934/0** (core **102** = 92+10 new,
+  admin **403**, mobile **429** = 418+11 new); smoke-live **108/108** (was 88; +20 checks:
+  reveal-on-send + venue/terms errors + focus-to-venue + clear-on-correct, checkmark absence +
+  preserved checked state, special-request typing, custom entry add/user-reported marking,
+  caterer view confirm-or-decline wording, user-reported entries visible BEFORE vendor ack);
+  `npm audit` **0 vulnerabilities**; all render scripts + contrast + mode-check exit 0.
+- **Render evidence (reviewed as images, not text):** `.rendercheck/out/round2/` — 14 PNGs at
+  **320 (narrow) and 390 (normal)**: eventbuilder start/draft/errors/custom, workspace,
+  vendor fixture view, vendor-requests, host-requests. New render pages build the record
+  through the REAL core chain (special request + both custom-entry channels) and render the
+  REAL App as vendor and host; new App render seam `initialBookings` (evidence only). Static
+  harness caveat: TextInput renders no DOM node in evidence pages (pre-existing) — typed
+  values are proven by the live smoke instead. Visual review ranked: no blocking findings;
+  one polish note recorded in the ledger.
+- **Owner's prior-round outcomes PRESERVED as regression checks (all re-verified green):**
+  Plan an event on Overview + close-from-step-1, caterers browsing-only, post-send route hint,
+  persona task lines + landing, admin excluded, per-item equipment clusters + note gate +
+  'Record equipment return (demo)', Android Back priority order, first-time extras (ack gate,
+  banners, My Kitchen, Equipment tab), guidance lines ('record the simulated CaterCube
+  dispatch', 'Who acts next', stage a11y labels), entry-preview suppression, all locked copy
+  pins (smoke + tests), disclosure wording byte-preserved.
+- **Still open:** V1 device-only checks remain UNTESTED (8): Back keypress per context,
+  TalkBack (now including the new chips/summary/labels), text scaling, gestures, offline walk
+  (owner-reported only), rebuilt APK (versionCode 3 exists = build `898a6b48`; any FURTHER
+  APK needs new explicit authorization — none requested), floating-widget confirmation, and an
+  unbriefed first-run walkthrough (no participant available — NO user validation claimed).
+
 ## Current snapshot - session date 2026-12-04 (Session 30 round 19 - PR #3 reviewed READ-ONLY with run evidence: all owner focus areas PASS; sandbox-only 2-test admin divergence root-caused to clock drift (base == head, CI green on GitHub); V2-B paused; no app edits; no merge; no build)
 
 - **Directive round 19:** review PR #3 read-only after the UX session updated it; verify (a) a
@@ -40,7 +144,6 @@
   reviewed candidate SHA.
 
 ## Current snapshot - session date 2026-12-04 (Session 30 round 18 - read-only technical review of custom dietary/request data handling delivered (safe additive model + persona matrix); V2-B paused; no app edits; no build)
-
 - **Directive round 18:** keep V2-B paused and make no overlapping mobile UI edits while the UX
   session handles the V1 follow-up; review read-only the proposed data handling (canonical allergen
   validation, dish-option allowlist, booking persistence, role-scoped projections) and report a

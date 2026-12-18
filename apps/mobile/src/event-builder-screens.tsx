@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { StyleSheet, Text, TextInput, View, Pressable } from 'react-native';
+import React, { useEffect, useRef, useState } from 'react';
+import { findNodeHandle, StyleSheet, Text, TextInput, View, Pressable } from 'react-native';
 import {
   formatInrFromPaise,
   type BookingRecord,
@@ -10,21 +10,34 @@ import {
 } from '@catercube/core';
 import {
   BOOKING_TERMS_TEXT,
+  CUSTOM_ENTRY_MAX_COUNT,
+  CUSTOM_ENTRY_MAX_LENGTH,
   DIETARY_PREFERENCE_OPTIONS,
   KNOWN_ALLERGEN_LABELS,
+  VENUE_REQUIREMENT_HINT,
+  addCustomAllergyEntry,
+  addCustomDietaryEntry,
+  builderFieldSection,
   builderQuote,
   builderSafetyReview,
-  builderReady,
   demoDispatchPlan,
   demoReturnDefaults,
   equipmentCountGroups,
   equipmentReturnFormState,
+  errorSummaryEntries,
   eventDateIsoFromDraft,
+  firstInvalidFieldKey,
+  removeCustomAllergyEntry,
+  removeCustomDietaryEntry,
+  setSpecialRequest,
   stepEquipmentCount,
   toggleCustomization,
+  toggleHasAllergies,
   toggleMenuItem,
   equipmentReconciliationLines,
   equipmentReconciliationModel,
+  customEntryAddFailure,
+  type BuilderFieldSection,
   type DemoEquipmentReturnInput,
   type EquipmentItemCounts,
   type EquipmentItemKey,
@@ -42,6 +55,14 @@ import { tokens } from './tokens';
  * All colours are existing tokens; touch targets ≥ `tokens.touchTargetMin`.
  */
 
+/**
+ * Selectable chip (V1 findings round 2: selected state without decorative checkmarks).
+ *
+ * Selection reads through THREE token channels at once — fill (ivory `subtle`), border
+ * (1px `border` → 2px `borderStrong`), and typography (600 → 700) — so it never depends on
+ * colour alone. The accessibility role and `checked` state are unchanged and remain the
+ * authoritative signal for screen readers.
+ */
 function Chip({
   label,
   selected,
@@ -66,7 +87,6 @@ function Chip({
       ]}
     >
       <Text style={[builderStyles.chipText, selected ? builderStyles.chipTextSelected : null]}>
-        {selected ? '✓ ' : ''}
         {label}
       </Text>
     </Pressable>
@@ -122,7 +142,10 @@ export function PlanEventCard({
   onClose,
   submitting,
   error,
-  fieldErrors
+  fieldErrors,
+  validationNonce = 0,
+  onFieldErrorsChange,
+  scrollRef
 }: {
   draft: EventBuilderDraft;
   vendors: readonly VendorCatalogRecord[];
@@ -133,12 +156,172 @@ export function PlanEventCard({
   submitting: boolean;
   error?: string | null;
   fieldErrors?: Readonly<Record<string, string>> | null;
+  /**
+   * Increments on every failed send attempt (V1 findings round 2). The focus/scroll effect
+   * runs off this nonce so correcting one field never yanks focus back to another.
+   */
+  validationNonce?: number;
+  /** Clears corrected field errors as the user edits — errors die when they are fixed. */
+  onFieldErrorsChange?: (errors: Readonly<Record<string, string>> | null) => void;
+  /** The app's content ScrollView, so a failed send can scroll to the first invalid section. */
+  scrollRef?: React.RefObject<unknown>;
 }): React.JSX.Element {
   const vendor = vendors.find((v) => v.id === draft.vendorId) ?? null;
   const quote = vendor ? builderQuote(draft, vendors) : null;
   const review = builderSafetyReview(draft, vendors);
   const dateLabel = formatEventDate(eventDateIsoFromDraft(draft, new Date().toISOString()));
-  const ready = builderReady(draft) && !submitting;
+
+  // Focus/scroll targets for a failed send attempt.
+  const venueRef = useRef<React.ElementRef<typeof TextInput> | null>(null);
+  const notesRef = useRef<React.ElementRef<typeof TextInput> | null>(null);
+  const sectionRefs = useRef<Partial<Record<BuilderFieldSection, unknown>>>({});
+
+  // User-reported entry composers (V1 findings round 2): the draft owns the entries; these
+  // inputs own only the in-progress text and the explanation if an add would not stick.
+  const [allergyDraftText, setAllergyDraftText] = useState('');
+  const [allergyAddError, setAllergyAddError] = useState<string | null>(null);
+  const [dietaryDraftText, setDietaryDraftText] = useState('');
+  const [dietaryAddError, setDietaryAddError] = useState<string | null>(null);
+
+  const ADD_FAILURE_MESSAGES: Readonly<Record<string, string>> = {
+    blank: 'Type an entry first.',
+    duplicate: 'That entry is already on your list.',
+    tooLong: `Keep each entry under ${CUSTOM_ENTRY_MAX_LENGTH} characters.`,
+    atLimit: `Up to ${CUSTOM_ENTRY_MAX_COUNT} custom entries — remove one before adding another.`
+  };
+
+  const tryAddEntry = (
+    kind: 'allergy' | 'dietary',
+    raw: string
+  ): void => {
+    const entries =
+      kind === 'allergy' ? draft.customReportedAllergies : draft.customReportedDietary;
+    const failure = customEntryAddFailure(entries, raw);
+    if (failure) {
+      const message = ADD_FAILURE_MESSAGES[failure] ?? 'That entry could not be added.';
+      if (kind === 'allergy') setAllergyAddError(message);
+      else setDietaryAddError(message);
+      return;
+    }
+    const next =
+      kind === 'allergy'
+        ? addCustomAllergyEntry(draft, raw)
+        : addCustomDietaryEntry(draft, raw);
+    if (kind === 'allergy') {
+      setAllergyDraftText('');
+      setAllergyAddError(null);
+      handleDraft({ customReportedAllergies: next.customReportedAllergies });
+    } else {
+      setDietaryDraftText('');
+      setDietaryAddError(null);
+      handleDraft({ customReportedDietary: next.customReportedDietary });
+    }
+  };
+
+  /**
+   * After a failed send (new validationNonce): show the summary (rendered above the button),
+   * focus the first invalid TEXT field when there is one, and scroll its section into view.
+   * Focus and scroll are best-effort per platform: text fields take real focus; sections
+   * scroll via the app ScrollView. The visible error summary and inline field errors are the
+   * guaranteed, non-motion channel.
+   */
+  useEffect(() => {
+    if (validationNonce === 0) return;
+    const first = firstInvalidFieldKey(fieldErrors);
+    if (!first) return;
+    if (first === 'venueSummary' && venueRef.current) {
+      try {
+        venueRef.current.focus();
+      } catch {
+        /* focus is best-effort; the inline error still shows */
+      }
+    } else if (first === 'freeTextNotes' && notesRef.current) {
+      try {
+        notesRef.current.focus();
+      } catch {
+        /* best-effort */
+      }
+    }
+    const section = builderFieldSection(first);
+    const node = sectionRefs.current[section];
+    const scroller = scrollRef?.current as
+      | { scrollTo?: (opts: { y: number; animated?: boolean }) => void }
+      | null
+      | undefined;
+    if (!node || !scroller?.scrollTo) return;
+    try {
+      const target = scroller as unknown as object;
+      const handle = findNodeHandle(target as never);
+      const measureNode = node as {
+        measureLayout?: (
+          relativeTo: number,
+          onSucceed: (x: number, y: number) => void,
+          onFail: () => void
+        ) => void;
+      };
+      if (handle != null && typeof measureNode.measureLayout === 'function') {
+        measureNode.measureLayout(
+          handle,
+          (_x, y) => scroller.scrollTo?.({ y: Math.max(0, y - 64), animated: true }),
+          () => scroller.scrollTo?.({ y: 0, animated: true })
+        );
+      }
+    } catch {
+      /* measurement unavailable (evidence harness): summary + focus still stand */
+    }
+    // fieldErrors is read intentionally; the nonce is the trigger.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [validationNonce]);
+
+  /**
+   * Every edit clears the errors it could have corrected — the summary shrinks as the user
+   * works through it, and the top-level attempt error clears with any change (see App's
+   * patchBuilderDraft). Changing caterer clears everything: the old vendor's menu errors
+   * cannot apply to the new one.
+   */
+  const handleDraft = (patch: Partial<EventBuilderDraft>): void => {
+    onDraft(patch);
+    if (!fieldErrors || !onFieldErrorsChange) return;
+    if (patch.vendorId !== undefined) {
+      onFieldErrorsChange(null);
+      return;
+    }
+    const touched = new Set<string>();
+    const touch = (...keys: string[]) => keys.forEach((k) => touched.add(k));
+    if ('venueSummary' in patch) touch('venueSummary');
+    if ('acceptedTerms' in patch) touch('acceptedTermsVersion');
+    if ('hasAllergies' in patch || 'allergens' in patch)
+      touch('allergens', 'hasAllergies', 'customReportedAllergies');
+    if ('dietaryPreferences' in patch) touch('dietaryPreferences');
+    if ('customReportedAllergies' in patch) touch('customReportedAllergies');
+    if ('customReportedDietary' in patch) touch('customReportedDietary');
+    if ('freeTextNotes' in patch) touch('freeTextNotes');
+    if ('guestCount' in patch) touch('guestCount');
+    if ('daysAhead' in patch) touch('eventDateIso');
+    if ('acknowledgedFlagIds' in patch) touch('safetyAcknowledgement');
+    if ('selectedItemIds' in patch || 'selectedCustomizations' in patch || 'specialRequests' in patch) {
+      touch('menuSelections');
+      for (const key of Object.keys(fieldErrors)) {
+        if (key.startsWith('customizations.') || key.startsWith('specialRequests.')) {
+          touched.add(key);
+        }
+      }
+    }
+    if (touched.size === 0) return;
+    const remaining: Record<string, string> = {};
+    for (const [key, message] of Object.entries(fieldErrors)) {
+      if (!touched.has(key)) remaining[key] = message;
+    }
+    onFieldErrorsChange(Object.keys(remaining).length > 0 ? remaining : null);
+  };
+
+  const errorSummary = errorSummaryEntries(fieldErrors);
+
+  const setSectionRef =
+    (section: BuilderFieldSection) =>
+    (node: unknown): void => {
+      sectionRefs.current[section] = node;
+    };
 
   return (
     <View style={builderStyles.card}>
@@ -172,7 +355,7 @@ export function PlanEventCard({
             accessibilityRole="radio"
             accessibilityState={{ selected: draft.vendorId === option.id }}
             accessibilityLabel={`Choose ${option.displayName.replace(' (Synthetic Fixture)', '')}`}
-            onPress={() => onDraft({ vendorId: option.id })}
+            onPress={() => handleDraft({ vendorId: option.id })}
             style={({ pressed }) => [
               builderStyles.vendorRow,
               draft.vendorId === option.id && builderStyles.vendorRowSelected,
@@ -180,27 +363,28 @@ export function PlanEventCard({
             ]}
           >
             <View style={builderStyles.vendorText}>
-              <Text style={builderStyles.vendorName}>
+              <Text
+                style={[
+                  builderStyles.vendorName,
+                  draft.vendorId === option.id && builderStyles.vendorNameSelected
+                ]}
+              >
                 {option.displayName.replace(' (Synthetic Fixture)', '')}
               </Text>
               <Text style={builderStyles.body}>
                 {option.cuisines.join(' · ')} · serves {option.minGuests}–{option.maxGuests} guests
               </Text>
             </View>
-            <Text
-              style={builderStyles.vendorMark}
-              accessibilityElementsHidden
-              importantForAccessibility="no"
-            >
-              {draft.vendorId === option.id ? '✓' : ''}
-            </Text>
           </Pressable>
         ))}
       </View>
 
       {vendor ? (
         <>
-          <View style={builderStyles.section}>
+          <View
+            ref={setSectionRef('menu')}
+            style={builderStyles.section}
+          >
             <Text style={builderStyles.sectionTitle}>2 · Pick the dishes</Text>
             <Text style={builderStyles.body}>
               Per-plate price and allergen information come from the caterer's declared menu.
@@ -214,7 +398,7 @@ export function PlanEventCard({
                   accessibilityState={{ checked: selected }}
                   accessibilityLabel={`Select ${item.name}`}
                   onPress={() =>
-                    onDraft({
+                    handleDraft({
                       ...toggleMenuItem(draft, item.id),
                       acknowledgedFlagIds: []
                     })
@@ -226,7 +410,12 @@ export function PlanEventCard({
                   ]}
                 >
                   <View style={builderStyles.dishText}>
-                    <Text style={builderStyles.dishName}>
+                    <Text
+                      style={[
+                        builderStyles.dishName,
+                        selected && builderStyles.dishNameSelected
+                      ]}
+                    >
                       {item.name} · {formatInrFromPaise(item.perGuestPaise)}/plate
                     </Text>
                     <Text style={builderStyles.body}>
@@ -245,35 +434,54 @@ export function PlanEventCard({
                       </Text>
                     ) : null}
                   </View>
-                  <Text
-                    style={builderStyles.vendorMark}
-                    accessibilityElementsHidden
-                    importantForAccessibility="no"
-                  >
-                    {selected ? '✓' : ''}
-                  </Text>
                 </Pressable>
-                {selected && item.customizationOptions.length > 0 ? (
+                {selected ? (
                   <View style={builderStyles.customizationBlock}>
-                    <Text style={builderStyles.body}>Options for {item.name}:</Text>
-                    <View style={builderStyles.chipWrap}>
-                      {item.customizationOptions.map((option) => {
-                        const chosen = draft.selectedCustomizations[item.id]?.includes(option);
-                        return (
-                          <Chip
-                            key={option}
-                            label={option}
-                            selected={chosen ?? false}
-                            onPress={() =>
-                              onDraft({ ...toggleCustomization(draft, item.id, option) })
-                            }
-                          />
-                        );
-                      })}
-                    </View>
-                    <FieldError
-                      message={fieldErrors?.[`customizations.${item.id}`]}
+                    {item.customizationOptions.length > 0 ? (
+                      <>
+                        <Text style={builderStyles.body}>Options for {item.name}:</Text>
+                        <View style={builderStyles.chipWrap}>
+                          {item.customizationOptions.map((option) => {
+                            const chosen = draft.selectedCustomizations[item.id]?.includes(option);
+                            return (
+                              <Chip
+                                key={option}
+                                label={option}
+                                selected={chosen ?? false}
+                                onPress={() =>
+                                  handleDraft({ ...toggleCustomization(draft, item.id, option) })
+                                }
+                              />
+                            );
+                          })}
+                        </View>
+                        <FieldError
+                          message={fieldErrors?.[`customizations.${item.id}`]}
+                        />
+                      </>
+                    ) : null}
+                    {/* Per-dish FREE-TEXT request (V1 findings round 2): a request the caterer
+                        must confirm — kept apart from the declared-option chips above and
+                        validated by the core for length only. */}
+                    <Text style={builderStyles.entryLabel}>
+                      Special request for {item.name} (optional)
+                    </Text>
+                    <TextInput
+                      accessibilityLabel={`Special request for ${item.name}`}
+                      accessibilityHint="A request for the caterer, for example no garnish; it is not agreed until they confirm"
+                      value={draft.specialRequests[item.id] ?? ''}
+                      onChangeText={(value) =>
+                        handleDraft({ ...setSpecialRequest(draft, item.id, value) })
+                      }
+                      placeholder="e.g. no garnish"
+                      placeholderTextColor={tokens.colors.textSecondary}
+                      style={builderStyles.input}
                     />
+                    <Text style={builderStyles.body}>
+                      Sent as a request — the caterer must confirm it before it is agreed. It never
+                      changes the price or the caterer's declared options.
+                    </Text>
+                    <FieldError message={fieldErrors?.[`specialRequests.${item.id}`]} />
                   </View>
                 ) : null}
               </React.Fragment>
@@ -282,14 +490,14 @@ export function PlanEventCard({
             <FieldError message={fieldErrors?.menuSelections} />
           </View>
 
-          <View style={builderStyles.section}>
+          <View ref={setSectionRef('guests')} style={builderStyles.section}>
             <Text style={builderStyles.sectionTitle}>3 · Guests and day</Text>
             <View style={builderStyles.stepperRow}>
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel="Decrease guest count by 10"
                 onPress={() =>
-                  onDraft({ guestCount: Math.max(vendor.minGuests, draft.guestCount - 10) })
+                  handleDraft({ guestCount: Math.max(vendor.minGuests, draft.guestCount - 10) })
                 }
                 style={builderStyles.stepperButton}
               >
@@ -300,7 +508,7 @@ export function PlanEventCard({
                 accessibilityRole="button"
                 accessibilityLabel="Increase guest count by 10"
                 onPress={() =>
-                  onDraft({ guestCount: Math.min(vendor.maxGuests, draft.guestCount + 10) })
+                  handleDraft({ guestCount: Math.min(vendor.maxGuests, draft.guestCount + 10) })
                 }
                 style={builderStyles.stepperButton}
               >
@@ -311,7 +519,7 @@ export function PlanEventCard({
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel="One day earlier"
-                onPress={() => onDraft({ daysAhead: Math.max(3, draft.daysAhead - 1) })}
+                onPress={() => handleDraft({ daysAhead: Math.max(3, draft.daysAhead - 1) })}
                 style={builderStyles.stepperButton}
               >
                 <Text style={builderStyles.stepperButtonText}>− 1 day</Text>
@@ -320,7 +528,7 @@ export function PlanEventCard({
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel="One day later"
-                onPress={() => onDraft({ daysAhead: Math.min(60, draft.daysAhead + 1) })}
+                onPress={() => handleDraft({ daysAhead: Math.min(60, draft.daysAhead + 1) })}
                 style={builderStyles.stepperButton}
               >
                 <Text style={builderStyles.stepperButtonText}>+ 1 day</Text>
@@ -334,13 +542,17 @@ export function PlanEventCard({
             <FieldError message={fieldErrors?.eventDateIso} />
           </View>
 
-          <View style={builderStyles.section}>
+          <View ref={setSectionRef('venue')} style={builderStyles.section}>
             <Text style={builderStyles.sectionTitle}>4 · Where</Text>
+            {/* The requirement sits BESIDE the field (V1 findings round 2): the same bounds
+                and example the engine enforces, stated before any send attempt. */}
+            <Text style={builderStyles.body}>{VENUE_REQUIREMENT_HINT}</Text>
             <TextInput
+              ref={venueRef}
               accessibilityLabel="Venue description"
-              accessibilityHint="Where the crew should set up and serve"
+              accessibilityHint="Where the crew should set up and serve; 6 to 240 characters"
               value={draft.venueSummary}
-              onChangeText={(value) => onDraft({ venueSummary: value })}
+              onChangeText={(value) => handleDraft({ venueSummary: value })}
               placeholder="e.g. Community hall, 3rd cross, Indiranagar (synthetic)"
               placeholderTextColor={tokens.colors.textSecondary}
               multiline
@@ -349,38 +561,109 @@ export function PlanEventCard({
             <FieldError message={fieldErrors?.venueSummary} />
           </View>
 
-          <View style={builderStyles.section}>
+          <View
+            ref={(node) => {
+              // One section anchors three field-error groups (allergies, dietary, notes).
+              sectionRefs.current.allergies = node;
+              sectionRefs.current.dietary = node;
+              sectionRefs.current.notes = node;
+            }}
+            style={builderStyles.section}
+          >
             <Text style={builderStyles.sectionTitle}>5 · Allergies and dietary needs</Text>
             <Chip
               label="Guests with allergies expected"
               selected={draft.hasAllergies}
-              onPress={() =>
-                onDraft({
-                  hasAllergies: !draft.hasAllergies,
-                  allergens: draft.hasAllergies ? [] : draft.allergens
-                })
-              }
+              onPress={() => handleDraft(toggleHasAllergies(draft))}
             />
             {draft.hasAllergies ? (
-              <View style={builderStyles.chipWrap}>
-                {KNOWN_ALLERGEN_LABELS.map((label) => (
-                  <Chip
-                    key={label}
-                    label={label}
-                    selected={draft.allergens.includes(label)}
-                    onPress={() =>
-                      onDraft({
-                        allergens: draft.allergens.includes(label)
-                          ? draft.allergens.filter((a) => a !== label)
-                          : [...draft.allergens, label]
-                      })
-                    }
+              <>
+                <View style={builderStyles.chipWrap}>
+                  {KNOWN_ALLERGEN_LABELS.map((label) => (
+                    <Chip
+                      key={label}
+                      label={label}
+                      selected={draft.allergens.includes(label)}
+                      onPress={() =>
+                        handleDraft({
+                          allergens: draft.allergens.includes(label)
+                            ? draft.allergens.filter((a) => a !== label)
+                            : [...draft.allergens, label]
+                        })
+                      }
+                    />
+                  ))}
+                </View>
+                {/* User-reported allergy entries (V1 findings round 2): the recognized list
+                    above stays the only channel the safety engine treats as a declaration;
+                    these ride the brief as clearly-labelled, unverified host text. */}
+                <Text style={builderStyles.entryLabel}>Your own allergy entries</Text>
+                {draft.customReportedAllergies.length > 0 ? (
+                  <View style={builderStyles.chipWrap}>
+                    {draft.customReportedAllergies.map((entry) => (
+                      <Pressable
+                        key={entry}
+                        accessibilityRole="button"
+                        accessibilityLabel={`Remove your allergy entry: ${entry}`}
+                        onPress={() =>
+                          handleDraft({
+                            customReportedAllergies: removeCustomAllergyEntry(
+                              draft,
+                              entry
+                            ).customReportedAllergies
+                          })
+                        }
+                        style={({ pressed }) => [
+                          builderStyles.customEntryChip,
+                          pressed && builderStyles.chipPressed
+                        ]}
+                      >
+                        <Text style={builderStyles.customEntryText}>
+                          {entry} · your entry
+                        </Text>
+                      </Pressable>
+                    ))}
+                  </View>
+                ) : null}
+                <View style={builderStyles.entryAddRow}>
+                  <TextInput
+                    accessibilityLabel="Add your own allergy entry"
+                    accessibilityHint="Type an allergy in your own words, then tap Add entry"
+                    value={allergyDraftText}
+                    onChangeText={(value) => {
+                      setAllergyDraftText(value);
+                      if (allergyAddError) setAllergyAddError(null);
+                    }}
+                    placeholder="e.g. kiwi — guest-reported"
+                    placeholderTextColor={tokens.colors.textSecondary}
+                    style={[builderStyles.input, builderStyles.entryInput]}
                   />
-                ))}
-              </View>
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel="Add allergy entry"
+                    onPress={() => tryAddEntry('allergy', allergyDraftText)}
+                    style={({ pressed }) => [
+                      builderStyles.entryAddButton,
+                      pressed && builderStyles.chipPressed
+                    ]}
+                  >
+                    <Text style={builderStyles.entryAddButtonText}>Add entry</Text>
+                  </Pressable>
+                </View>
+                {allergyAddError ? (
+                  <Text style={builderStyles.fieldError}>{allergyAddError}</Text>
+                ) : null}
+                <Text style={builderStyles.body}>
+                  User-reported: your own words, not verified and not on the caterer's recognized
+                  list — the caterer reviews each entry. This is never an allergen-free guarantee
+                  and no automatic menu-safety check runs on it.{' '}
+                  {draft.customReportedAllergies.length} of {CUSTOM_ENTRY_MAX_COUNT} used.
+                </Text>
+              </>
             ) : null}
             <FieldError message={fieldErrors?.allergens} />
             <FieldError message={fieldErrors?.hasAllergies} />
+            <FieldError message={fieldErrors?.customReportedAllergies} />
             <View style={builderStyles.chipWrap}>
               {DIETARY_PREFERENCE_OPTIONS.map((label) => (
                 <Chip
@@ -388,7 +671,7 @@ export function PlanEventCard({
                   label={label}
                   selected={draft.dietaryPreferences.includes(label)}
                   onPress={() =>
-                    onDraft({
+                    handleDraft({
                       dietaryPreferences: draft.dietaryPreferences.includes(label)
                         ? draft.dietaryPreferences.filter((p) => p !== label)
                         : [...draft.dietaryPreferences, label]
@@ -398,11 +681,65 @@ export function PlanEventCard({
               ))}
             </View>
             <FieldError message={fieldErrors?.dietaryPreferences} />
+            <Text style={builderStyles.entryLabel}>Your own dietary entries</Text>
+            {draft.customReportedDietary.length > 0 ? (
+              <View style={builderStyles.chipWrap}>
+                {draft.customReportedDietary.map((entry) => (
+                  <Pressable
+                    key={entry}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Remove your dietary entry: ${entry}`}
+                    onPress={() =>
+                      handleDraft({
+                        customReportedDietary: removeCustomDietaryEntry(draft, entry)
+                          .customReportedDietary
+                      })
+                    }
+                    style={({ pressed }) => [
+                      builderStyles.customEntryChip,
+                      pressed && builderStyles.chipPressed
+                    ]}
+                  >
+                    <Text style={builderStyles.customEntryText}>{entry} · your entry</Text>
+                  </Pressable>
+                ))}
+              </View>
+            ) : null}
+            <View style={builderStyles.entryAddRow}>
+              <TextInput
+                accessibilityLabel="Add your own dietary entry"
+                accessibilityHint="Type a dietary need in your own words, then tap Add entry"
+                value={dietaryDraftText}
+                onChangeText={(value) => {
+                  setDietaryDraftText(value);
+                  if (dietaryAddError) setDietaryAddError(null);
+                }}
+                placeholder="e.g. low-sodium — guest-reported"
+                placeholderTextColor={tokens.colors.textSecondary}
+                style={[builderStyles.input, builderStyles.entryInput]}
+              />
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Add dietary entry"
+                onPress={() => tryAddEntry('dietary', dietaryDraftText)}
+                style={({ pressed }) => [
+                  builderStyles.entryAddButton,
+                  pressed && builderStyles.chipPressed
+                ]}
+              >
+                <Text style={builderStyles.entryAddButtonText}>Add entry</Text>
+              </Pressable>
+            </View>
+            {dietaryAddError ? (
+              <Text style={builderStyles.fieldError}>{dietaryAddError}</Text>
+            ) : null}
+            <FieldError message={fieldErrors?.customReportedDietary} />
             <TextInput
+              ref={notesRef}
               accessibilityLabel="Notes for the caterer and serving team"
               accessibilityHint="Free-text safety notes; selecting allergens is still required"
               value={draft.freeTextNotes}
-              onChangeText={(value) => onDraft({ freeTextNotes: value })}
+              onChangeText={(value) => handleDraft({ freeTextNotes: value })}
               placeholder="e.g. Strict nut-free preparation; separate serving spoons"
               placeholderTextColor={tokens.colors.textSecondary}
               multiline
@@ -411,7 +748,7 @@ export function PlanEventCard({
             <FieldError message={fieldErrors?.freeTextNotes} />
           </View>
 
-          <View style={builderStyles.section}>
+          <View ref={setSectionRef('safety')} style={builderStyles.section}>
             <Text style={builderStyles.sectionTitle}>6 · Safety review</Text>
             {review.flags.length === 0 ? (
               <Text style={builderStyles.body}>
@@ -430,7 +767,7 @@ export function PlanEventCard({
                       label="I have read this"
                       selected={draft.acknowledgedFlagIds.includes(flag.id)}
                       onPress={() =>
-                        onDraft({
+                        handleDraft({
                           acknowledgedFlagIds: draft.acknowledgedFlagIds.includes(flag.id)
                             ? draft.acknowledgedFlagIds.filter((id) => id !== flag.id)
                             : [...draft.acknowledgedFlagIds, flag.id]
@@ -461,37 +798,60 @@ export function PlanEventCard({
             </View>
           ) : null}
 
-          <View style={builderStyles.section}>
+          <View ref={setSectionRef('terms')} style={builderStyles.section}>
             <Text style={builderStyles.sectionTitle}>8 · Pilot terms</Text>
             <Text style={builderStyles.termsText}>{BOOKING_TERMS_TEXT}</Text>
             <Chip
               label="I accept the pilot booking terms"
               selected={draft.acceptedTerms}
-              onPress={() => onDraft({ acceptedTerms: !draft.acceptedTerms })}
+              onPress={() => handleDraft({ acceptedTerms: !draft.acceptedTerms })}
             />
             <FieldError message={fieldErrors?.acceptedTermsVersion} />
           </View>
 
+          {/* Visible error summary (V1 findings round 2): a failed send reveals EVERY problem
+              in one announced block above the button — no silently disabled send, ever. */}
+          {errorSummary.length > 0 ? (
+            <View
+              accessibilityRole="alert"
+              accessibilityLiveRegion="polite"
+              accessibilityLabel={`Fix ${errorSummary.length} before sending`}
+              style={builderStyles.errorSummary}
+            >
+              <Text style={builderStyles.errorSummaryTitle}>
+                Fix {errorSummary.length} {errorSummary.length === 1 ? 'item' : 'items'} before
+                sending:
+              </Text>
+              {errorSummary.map((entry) => (
+                <Text key={entry.key} style={builderStyles.fieldError}>
+                  {entry.section}: {entry.message}
+                </Text>
+              ))}
+            </View>
+          ) : null}
+
+          {/* Enabled at all times except while a send is actually in progress: pressing it with
+              an incomplete plan RUNS the real validation and reveals the errors above. */}
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel={
-              ready
-                ? 'Send the booking request to the caterer (simulated)'
-                : 'Complete every step above to enable sending the request'
+            accessibilityLabel="Send the booking request to the caterer (simulated)"
+            accessibilityHint={
+              errorSummary.length > 0
+                ? 'Reviews your entries and shows what still needs fixing'
+                : 'Creates the request on this device only; the caterer still has to accept'
             }
-            accessibilityHint="Creates the request on this device only; the caterer still has to accept"
-            disabled={!ready}
+            disabled={submitting}
             onPress={onSubmit}
             style={({ pressed }) => [
               builderStyles.submitButton,
-              !ready && builderStyles.submitButtonDisabled,
-              pressed && ready && builderStyles.chipPressed
+              submitting && builderStyles.submitButtonDisabled,
+              pressed && !submitting && builderStyles.chipPressed
             ]}
           >
             <Text
               style={[
                 builderStyles.submitButtonText,
-                !ready && builderStyles.submitButtonTextDisabled
+                submitting && builderStyles.submitButtonTextDisabled
               ]}
             >
               {submitting ? 'Sending…' : 'Send request to caterer'}
@@ -608,7 +968,8 @@ const builderStyles = StyleSheet.create({
   },
   vendorRowSelected: {
     borderColor: tokens.colors.borderStrong,
-    backgroundColor: tokens.colors.subtle
+    backgroundColor: tokens.colors.subtle,
+    borderWidth: 2
   },
   vendorText: {
     flex: 1
@@ -618,10 +979,8 @@ const builderStyles = StyleSheet.create({
     fontSize: 14,
     fontWeight: '700'
   },
-  vendorMark: {
-    color: tokens.colors.textPrimary,
-    fontSize: 16,
-    fontWeight: '700'
+  vendorNameSelected: {
+    fontWeight: '800'
   },
   dishRow: {
     alignItems: 'center',
@@ -636,7 +995,8 @@ const builderStyles = StyleSheet.create({
   },
   dishRowSelected: {
     borderColor: tokens.colors.borderStrong,
-    backgroundColor: tokens.colors.subtle
+    backgroundColor: tokens.colors.subtle,
+    borderWidth: 2
   },
   dishText: {
     flex: 1
@@ -645,6 +1005,9 @@ const builderStyles = StyleSheet.create({
     color: tokens.colors.textPrimary,
     fontSize: 14,
     fontWeight: '600'
+  },
+  dishNameSelected: {
+    fontWeight: '700'
   },
   stepperRow: {
     alignItems: 'center',
@@ -700,8 +1063,11 @@ const builderStyles = StyleSheet.create({
     paddingVertical: 4
   },
   chipSelected: {
-    backgroundColor: tokens.colors.brand,
-    borderColor: tokens.colors.brand
+    /* Selected state = fill (ivory) + border (2px strong) + typography (700 below):
+       three token channels together, never colour alone. */
+    backgroundColor: tokens.colors.subtle,
+    borderColor: tokens.colors.borderStrong,
+    borderWidth: 2
   },
   chipPressed: {
     backgroundColor: tokens.colors.subtle
@@ -712,7 +1078,8 @@ const builderStyles = StyleSheet.create({
     fontWeight: '600'
   },
   chipTextSelected: {
-    color: tokens.colors.textOnBrand
+    color: tokens.colors.textPrimary,
+    fontWeight: '700'
   },
   flagRow: {
     gap: tokens.spacing.xs
@@ -885,6 +1252,66 @@ const builderStyles = StyleSheet.create({
     fontWeight: '700',
     minWidth: 34,
     textAlign: 'center'
+  },
+  /* ---- User-reported entries + validation summary (V1 findings round 2) ---- */
+  entryLabel: {
+    color: tokens.colors.textPrimary,
+    fontSize: 13,
+    fontWeight: '700'
+  },
+  entryAddRow: {
+    flexDirection: 'row',
+    gap: tokens.spacing.xs
+  },
+  entryInput: {
+    flex: 1,
+    minHeight: tokens.touchTargetMin
+  },
+  entryAddButton: {
+    alignItems: 'center',
+    borderColor: tokens.colors.borderStrong,
+    borderRadius: tokens.radius.md,
+    borderWidth: 1,
+    justifyContent: 'center',
+    minHeight: tokens.touchTargetMin,
+    paddingHorizontal: tokens.spacing.sm
+  },
+  entryAddButtonText: {
+    color: tokens.colors.textPrimary,
+    fontSize: 13,
+    fontWeight: '700'
+  },
+  /* Dashed border + "· your entry" suffix mark these as host text, visually and textually
+     distinct from the caterer's recognized chips. */
+  customEntryChip: {
+    alignItems: 'center',
+    backgroundColor: tokens.colors.subtle,
+    borderColor: tokens.colors.borderStrong,
+    borderStyle: 'dashed',
+    borderRadius: tokens.radius.pill,
+    borderWidth: 1,
+    justifyContent: 'center',
+    minHeight: tokens.touchTargetMin,
+    paddingHorizontal: tokens.spacing.sm,
+    paddingVertical: 4
+  },
+  customEntryText: {
+    color: tokens.colors.textPrimary,
+    fontSize: 12,
+    fontWeight: '600'
+  },
+  errorSummary: {
+    backgroundColor: tokens.colors.dangerBg,
+    borderColor: tokens.colors.danger,
+    borderRadius: tokens.radius.md,
+    borderWidth: 1,
+    gap: tokens.spacing.xs,
+    padding: tokens.spacing.sm
+  },
+  errorSummaryTitle: {
+    color: tokens.colors.danger,
+    fontSize: 13,
+    fontWeight: '700'
   },
   timeline: {
     gap: 2,
@@ -1298,6 +1725,49 @@ export function OrderedMenuCard({
           </View>
         );
       })}
+    </View>
+  );
+}
+
+/**
+ * The caterer's and host's per-dish SPECIAL REQUESTS card (V1 findings round 2).
+ *
+ * Requests the host typed for specific dishes ("no garnish") — shown with wording that makes
+ * the status unmistakable: a REQUEST awaiting the caterer's confirmation, never an agreed or
+ * guaranteed modification. Least privilege by task need: rendered for the client (who sent
+ * them) and the vendor (who must confirm them); field roles read the safety brief, not the
+ * menu-request channel.
+ */
+export function SpecialRequestsCard({
+  requests,
+  vendor,
+  audience
+}: {
+  requests: Readonly<Record<string, string>>;
+  vendor: VendorCatalogRecord;
+  audience: 'client' | 'vendor';
+}): React.JSX.Element | null {
+  const lines = Object.entries(requests)
+    .map(([itemId, request]) => {
+      const item = vendor.menuItems.find((m) => m.id === itemId);
+      return { name: item?.name ?? 'Ordered dish', request };
+    })
+    .filter((line) => line.request.trim().length > 0);
+  if (lines.length === 0) return null;
+  return (
+    <View style={builderStyles.nestedCard}>
+      <Text style={builderStyles.sectionTitle}>Dish special requests</Text>
+      {lines.map((line) => (
+        <View key={line.name} style={builderStyles.returnRow}>
+          <Text style={builderStyles.planLine}>{line.name}</Text>
+          <Text style={builderStyles.body}>“{line.request}”</Text>
+        </View>
+      ))}
+      <Text style={builderStyles.body}>
+        {audience === 'vendor'
+          ? 'Sent by the host as a request — confirm or decline before treating it as agreed. It never changed the price or your declared options.'
+          : 'Sent to the caterer as a request — not agreed until they confirm it. It never changed the price or the caterer’s declared options.'}
+      </Text>
     </View>
   );
 }
