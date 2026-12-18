@@ -1117,7 +1117,14 @@ milestone label "V1 — 25%" lives in the release notes, per the round-10 correc
   its cumulative base (D-029 addendum). **V2-B stays paused** until (a) the UX remediation PR is
   reviewed and integrated and (b) the V1 usability fixes are verified on-device; the agent must not
   edit app files concurrently with the UX branch and must not trigger a V2 or remediation APK
-  build. **Round 19 POST-SCRIPT - CI now RED branch-wide (fixture time-bomb, zero code cause):** the
+  build. **Round 21 - V1 INTEGRATION COMPLETE:** PR #3 merged into 93c at the owner-named head 72faace
+  (verified exact; docs-only delta from the fully-gated b9e3176; code trees byte-identical) via
+  merge commit `45669715e43bfa7943e2f058f7b82581d38e3e89`. Merge-push CI success (50396456068);
+  merge-push EAS run 50396456118 CANCELLED per owner direction - NO APK. versionCode stays 3; the
+  round-2 fixes are NOT in any APK until the owner authorizes a vc-4+ build from a reviewed
+  candidate SHA. Held round-19 record rebased (8f6dd3a) and shipped with the integration record.
+  V2-B paused; D-012 OPEN; productionAuthReady=false. **Round 19 POST-SCRIPT - CI now RED
+  branch-wide (fixture time-bomb, zero code cause):** the
   hardcoded `eventDateIso: 2026-12-19T10:00Z` in apps/admin/src/lib/booking-create.test.ts aged
   under the 48h floor on 2026-12-17T10:00Z real time; every npm-test run since fails MUTATION 1/2
   with 422 !== 201 (CI run 50388071124 = the docs-only push; GitHub runs before that were green).

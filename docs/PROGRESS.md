@@ -1,5 +1,37 @@
 # CaterCube progress log
 
+## Current snapshot - session date 2026-12-04 (Session 30 round 21 - V1 INTEGRATION COMPLETE: PR #3 merged at 4566971 from owner-named head 72faace after head/gates verification; merge-push EAS run cancelled per owner direction - NO APK; V2-B paused; D-012 OPEN)
+
+- **Directive round 21:** V1 integration only - merge PR #3 (arena/4457c257-catercube) at current
+  head 72faace572116c71669be7dba59454cf4ee6e0a2 into 93c; report merge SHA, CI status, EAS status;
+  cancel any run that would build (NO APK); a new APK requires separate owner authorization with
+  versionCode >= 4 from a reviewed candidate SHA; do not start V2-B; D-012 OPEN;
+  productionAuthReady=false; do not push held docs records separately unless needed for the
+  integration record.
+- **Pre-merge verification at the owner-named head:** PR #3 headRefOid == 72faace572116c71669be7
+  dba59454cf4ee6e0a2 EXACTLY (owner-stated SHA matched); MERGEABLE/CLEAN; all head check-runs
+  success; the delta b9e3176 -> 72faace is DOCS-ONLY (one commit, CHANGELOG + 3 docs files) and
+  the code trees (packages/, apps/, .github/, app.json incl. versionCode 3) are byte-identical to
+  the b9e3176 head whose full gates this session ran: typecheck 0; core 105/105; admin 403/403
+  (clock-pinned fixture fixed upstream); mobile 431/431; smoke 112/112.
+- **Merged:** PR #3 -> 93c via merge commit **`45669715e43bfa7943e2f058f7b82581d38e3e89`**
+  (mergedAt 2026-12-18T21:55:14Z; record dates caveat standing, conflict UNRESOLVED). The merge
+  push created CI run 50396456068 (SUCCESS, 1m2s) and EAS run 50396456118 (CANCELLED per the
+  owner's explicit direction - no APK produced, no build submitted).
+- **Held record integrated:** the round-19 held commit (CI time-bomb record) was rebased onto the
+  merge commit (now 8f6dd3a) and ships WITH this integration record per the owner's carve-out -
+  not pushed separately. Its proposed fixture fix was implemented upstream by the UX session
+  (nowIso-injected mutation tests), verified green at 72faace.
+- **State after integration:** 93c tip carries the full V1 remediation + findings-round-2 work;
+  versionCode remains 3 (no bump in PR #3); **no APK was produced for the round-2 fixes** - the
+  delivered vc-3 APK (build 898a6b48) does NOT contain them; a new APK requires the owner's
+  separate authorization, versionCode >= 4, from a reviewed candidate SHA (standing gate in
+  PILOT_RELEASE_PLAN section 7). V2-B PAUSED (V2-B checklist still gated on the independent UX
+  audit + owner on-device verification). D-012 OPEN; productionAuthReady=false. The record push
+  below triggers one gated EAS run - cancelled per the same owner direction; V1 device checks
+  (now including the round-2 fixes, once an authorized vc-4+ APK exists) remain untested until
+  performed.
+
 ## Current snapshot - session date 2026-12-14 (Session 31 round 20 - two review blockers on PR #3 fixed: custom-only allergy behind a required acknowledgement + allergen mentions in per-dish requests run through safety review; gates green; NO build; PR #3 kept open for review)
 
 - **Scope:** follow-up PR #3 (`arena/4457c257-catercube`), no merge, no V2-B, no EAS, no APK
