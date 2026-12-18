@@ -1,5 +1,44 @@
 # CaterCube progress log
 
+## Current snapshot - session date 2026-12-04 (Session 30 round 19 - PR #3 reviewed READ-ONLY with run evidence: all owner focus areas PASS; sandbox-only 2-test admin divergence root-caused to clock drift (base == head, CI green on GitHub); V2-B paused; no app edits; no merge; no build)
+
+- **Directive round 19:** review PR #3 read-only after the UX session updated it; verify (a) a
+  custom-only allergy proceeds only through the explicit acknowledgement path, (b) arbitrary allergy
+  text never becomes a recognized allergen, (c) allergen-related dish requests enter
+  warning/acknowledgement handling without changing the option allowlist or pricing; check
+  projections, caterer acknowledgement, field-role assignment, and the full V1/V2-A regression
+  list; report pass/fail with file/test evidence; no app edits, no merge, no V2-B, no EAS.
+- **PR #3 shape:** head `ba30f3e4d81cd5b7e6001b05897cde52a14f374d` (base = `47668a0`, MERGEABLE/
+  CLEAN, all head check-runs success incl. the CI npm-test step on GitHub). Diff: additive core
+  fields (`customReportedAllergies?`/`customReportedDietary?` on the brief,
+  `selectedSpecialRequests?` on the record/view), `specialRequest?` per selection, new
+  `normalizeCustomReportedEntries` (trim/dedupe/<=120 chars/<=8, never canonicalized), special
+  requests length-only (<=200). **NOT touched:** safety.ts/lexicon, pricing.ts, fixtures.ts,
+  booking.ts (vendor ack flow), api-client, secure-session, .github, app.json (versionCode stays 3).
+- **Focus verdicts (all PASS, evidence in the review record):** (a) custom-only allergy is
+  REJECTED by the engine (stronger than ack-only) and any allergy booking proceeds only through the
+  engine-enforced `safetyAcknowledgement` path; (b) custom text is never canonicalized/merged into
+  `allergens` and cannot satisfy the structured requirement (tests pin both); (c) special requests
+  are length-only, never checked against declared options (same words accepted as request,
+  REJECTED as customization), pricing untouched, "await caterer confirmation (not agreed)" audit +
+  UI framing. Projections additive + deny-by-default intact; vendor ack covers the brief (custom
+  entries ride it); field-role test pins ASSIGNED-only visibility.
+- **Gates run in an isolated temp worktree at ba30f3e:** typecheck 0; core 102/102 (+10); mobile
+  429/429 (+18); smoke 108/108 (+22). **Admin 401/2 in the sandbox ONLY** - the two mutation-proof
+  tests (booking-create.test.ts:474 'MUTATION 1/2', hardcoded `eventDateIso: 2026-12-19T10:00Z` vs
+  the sandbox clock `2026-12-18T21:02Z` < the 48h floor -> 422). **Identical failure at the PR's
+  base `47668a0` (verified in our own worktree) - NOT a PR #3 regression**; GitHub CI passed the
+  same npm-test step on both heads (runs 49976452961, 49976445518) and on our base. Sandbox clock
+  drift also corroborates the standing record-dates-vs-run-dates conflict (still UNRESOLVED).
+- **Recorded limitation (follow-up candidate):** allergen WORDS inside a dish special request do
+  NOT raise the dietary-safety flag machinery (`evaluateDietarySafety` receives only
+  `freeTextNotes`); requests carry the not-agreed + caterer-confirm framing instead. Matches the
+  round-18 model's warning to scan per-dish notes - owner/UX to decide.
+- **Discipline:** zero app-source edits; PR #3 NOT merged; V2-B paused; no EAS triggered by this
+  session; the docs push's auto-triggered gated run is cancelled unapproved. D-012 OPEN;
+  `productionAuthReady=false`. New-APK gate standing: owner approval + versionCode > 3 + recorded
+  reviewed candidate SHA.
+
 ## Current snapshot - session date 2026-12-04 (Session 30 round 18 - read-only technical review of custom dietary/request data handling delivered (safe additive model + persona matrix); V2-B paused; no app edits; no build)
 
 - **Directive round 18:** keep V2-B paused and make no overlapping mobile UI edits while the UX
