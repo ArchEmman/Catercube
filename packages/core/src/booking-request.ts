@@ -355,27 +355,13 @@ export function createBookingRequest(
   if (freeText.length > 1000) {
     fieldErrors['freeTextNotes'] = 'Safety notes must be under 1000 characters.';
   }
-  // Report the specific problem when labels are unsupported; otherwise report the missing selection.
-  if (input.hasAllergies && allergens.length === 0 && rejectedAllergens.length === 0) {
-    fieldErrors['allergens'] =
-      'Select at least one allergen. Free-text notes alone are not enough to protect a guest with an allergy.';
-  }
-  if (!input.hasAllergies && allergens.length > 0) {
-    fieldErrors['hasAllergies'] =
-      'Allergens are selected but "has allergies" is off. Mark the allergy or remove the allergens.';
-  }
-
-  const unknownPreference = input.dietaryPreferences.find(
-    (p) => !['Pure Vegetarian', 'Vegan', 'Jain', 'Halal', 'No Beef', 'No Pork'].includes(p)
-  );
-  if (unknownPreference) {
-    fieldErrors['dietaryPreferences'] = `Unsupported dietary preference: ${unknownPreference}.`;
-  }
 
   // --- User-reported custom entries (V1 findings round 2). Validated on their own terms
   // (trim, de-dupe, length/count limits) and NEVER merged into the canonical channels above:
-  // they cannot satisfy the structured-allergen requirement and are never run through
-  // `normalizeAllergenInput`, so the engine keeps treating only the lexicon as declarations.
+  // they are never run through `normalizeAllergenInput`, so the engine keeps treating only the
+  // lexicon as declarations. A custom-only allergy (entries, no known allergen) is a valid
+  // submission channel — it carries a required unverified-report acknowledgement instead of
+  // forcing a known allergen the guest does not have.
   const customAllergiesResult = normalizeCustomReportedEntries(input.customReportedAllergies);
   if (customAllergiesResult.error) {
     fieldErrors['customReportedAllergies'] = customAllergiesResult.error;
@@ -395,6 +381,32 @@ export function createBookingRequest(
   }
   const customDietary = customDietaryResult.clean;
 
+  // Report the specific problem when labels are unsupported; otherwise report the missing
+  // selection — a custom-only allergy (user-reported entries, no known allergen) now satisfies
+  // this gate: the client must not select a known allergen they do not have. Free-text NOTES
+  // alone still do not count (they are not an allergy report); custom entries are their own
+  // labelled channel and carry a required unverified-report acknowledgement instead.
+  if (
+    input.hasAllergies &&
+    allergens.length === 0 &&
+    rejectedAllergens.length === 0 &&
+    customAllergies.length === 0
+  ) {
+    fieldErrors['allergens'] =
+      'Select at least one allergen, or add a user-reported allergy entry. Free-text notes alone are not enough to protect a guest with an allergy.';
+  }
+  if (!input.hasAllergies && allergens.length > 0) {
+    fieldErrors['hasAllergies'] =
+      'Allergens are selected but "has allergies" is off. Mark the allergy or remove the allergens.';
+  }
+
+  const unknownPreference = input.dietaryPreferences.find(
+    (p) => !['Pure Vegetarian', 'Vegan', 'Jain', 'Halal', 'No Beef', 'No Pork'].includes(p)
+  );
+  if (unknownPreference) {
+    fieldErrors['dietaryPreferences'] = `Unsupported dietary preference: ${unknownPreference}.`;
+  }
+
   const items = resolvedMenu.ok ? resolvedMenu.items : [];
   const evaluation: DietarySafetyEvaluation = evaluateDietarySafety({
     vendorPureVegOnly: vendor.pureVegOnly,
@@ -403,6 +415,14 @@ export function createBookingRequest(
     declaredAllergens: allergens,
     dietaryPreferences: input.dietaryPreferences,
     freeTextNotes: freeText,
+    // Safety-review inputs (additive): user-reported entries raise the required unverified
+    // acknowledgement; dish special-request texts run through mention detection so allergen
+    // text in a request can never bypass this review. Neither channel becomes a canonical
+    // allergen — `allergens` above stays the only declared channel.
+    ...(customAllergies.length > 0 ? { customReportedAllergies: customAllergies } : {}),
+    ...(resolvedMenu.ok && Object.keys(resolvedMenu.specialRequests).length > 0
+      ? { dishSpecialRequestTexts: Object.values(resolvedMenu.specialRequests) }
+      : {}),
     ...(context.previousDeclaredAllergens
       ? { previouslyDeclaredAllergens: context.previousDeclaredAllergens }
       : {})

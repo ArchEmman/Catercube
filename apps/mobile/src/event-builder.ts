@@ -307,6 +307,7 @@ export function builderSafetyReview(
   vendors: readonly VendorCatalogRecord[]
 ) {
   const vendor = vendors.find((v) => v.id === draft.vendorId);
+  const dishRequestTexts = Object.values(draft.specialRequests);
   return evaluateDietarySafety({
     vendorPureVegOnly: vendor?.pureVegOnly ?? false,
     selectedMenuItems: (vendor?.menuItems ?? []).filter((item) =>
@@ -315,7 +316,14 @@ export function builderSafetyReview(
     hasAllergies: draft.hasAllergies,
     declaredAllergens: draft.allergens,
     dietaryPreferences: draft.dietaryPreferences,
-    freeTextNotes: draft.freeTextNotes
+    freeTextNotes: draft.freeTextNotes,
+    // Live warnings BEFORE send: user-reported entries raise the unverified-report
+    // acknowledgement, and allergen text in a dish request raises the mention warning —
+    // exactly what the submit will demand (V1 blockers fix).
+    ...(draft.customReportedAllergies.length > 0
+      ? { customReportedAllergies: draft.customReportedAllergies }
+      : {}),
+    ...(dishRequestTexts.length > 0 ? { dishSpecialRequestTexts: dishRequestTexts } : {})
   });
 }
 

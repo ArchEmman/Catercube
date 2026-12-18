@@ -1,5 +1,44 @@
 # CaterCube progress log
 
+## Current snapshot - session date 2026-12-14 (Session 31 round 20 - two review blockers on PR #3 fixed: custom-only allergy behind a required acknowledgement + allergen mentions in per-dish requests run through safety review; gates green; NO build; PR #3 kept open for review)
+
+- **Scope:** follow-up PR #3 (`arena/4457c257-catercube`), no merge, no V2-B, no EAS, no APK
+  (versionCode-3 stays the latest build; any further build needs new explicit owner approval).
+  Owner directed: fix the two blockers before requesting review, then record the revised safety
+  decision (D-031 revision) and rerun every gate.
+- **Blocker 1 - custom-only allergy:** a user can now submit `hasAllergies` with ONLY
+  user-reported entries — no forced known-allergen selection. Gate is the required
+  `USER_REPORTED_ALLERGY_UNVERIFIED:client` acknowledgement (warning, attention,
+  ack-required): user-reported, unverified, NOT automatically matched against the menu, no
+  allergen-free guarantee. Brief stores `allergens: []` (never an invented declaration);
+  `ALLERGY_DECLARED_WITHOUT_ALLERGEN` suppressed only when custom entries exist. Notes-only,
+  unknown canonical labels, and `hasAllergies=false`+custom remain rejected;
+  `NO_ALLERGEN_GUARANTEE` unchanged.
+- **Blocker 2 - allergen text in a dish request:** `analyzeFreeTextAllergens` now runs over
+  `specialRequests` texts; undeclared mentions raise `ALLERGEN_MENTIONED_IN_DISH_REQUEST`
+  (attention, ack-required): a request, not a safety declaration, not an agreed modification.
+  Pinned tests: text stays verbatim, no canonical allergen, no `selectedCustomizations`,
+  no pricing change; declared mentions do not double-warn. Acknowledgement rides the existing
+  `safetyConflictAcknowledgement.acknowledgedFlagIds` (`code:discriminator`), so the caterer's
+  brief card shows the host-ack-on-file lines BEFORE the Acknowledge button; host sees both
+  warnings in the safety review before Send.
+- **Also fixed (test harness, not product):** `booking-create.test.ts` mutation tests called
+  `handleBookingCreate` without the harness's pinned `nowIso`, so they used the real sandbox
+  clock (observed `date -u` = 2026-12-18), which had passed the fixture's 48h floor
+  (event date 2026-12-19 10:00). Both now pass `nowIso: NOW_ISO` exactly like `run()` —
+  deterministic regardless of wall clock. No product code involved.
+- **Evidence:** typecheck 0; tests **939/0** (core booking-request 33, core safety suite,
+  admin booking-create 28, mobile event-builder 65, full monorepo 939 pass / 0 fail);
+  smoke-live **112/112** (custom-only send succeeds; both warnings visible pre-send; caterer
+  sees both host-ack lines before acking; 'no peanuts' request round-trips as a request);
+  audit 0; renders regenerated (render-event-builder + render-firstjourney) and reviewed as
+  images: eventbuilder-custom shows both safety-review warnings, firstjourney vendor/host
+  cards show the host-ack-on-file line above the Acknowledge button; 20 PNGs in
+  `.rendercheck/out/round2/`. Honest limits: static images + live DOM smoke are not a device
+  or TalkBack pass; offline use remains owner-reported only.
+- **Records:** D-031 revision (custom-only + dish-request flags, guardrail check);
+  SESSION_HANDOFF updated; PR #3 body updated for review.
+
 ## Current snapshot - session date 2026-12-14 (Session 31 round 19 - owner's four V1 usability findings IMPLEMENTED on a follow-up PR against current 93c; gates green; NO build; V2-B untouched)
 
 - **Scope:** findings 1-4 from the owner (dish special requests, user-reported allergy/dietary

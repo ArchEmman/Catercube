@@ -20,6 +20,17 @@ Follow-up to the versionCode-3 remediation build (which remains the latest built
   (unverified, never an allergen-free guarantee, no automatic menu-safety check) on the safety
   brief every authorized reader sees before acknowledgement. They never enter the canonical
   allergen lexicon or the safety engine's inputs.
+- **Custom-only allergy submissions:** a host whose allergy is not in the lexicon no longer
+  has to tick a known allergen they do not have — the entry submits behind a required
+  acknowledgement stating it is user-reported, unverified, and NOT automatically matched
+  against the menu (no allergen-free guarantee). The stored brief keeps no canonical allergen;
+  known-allergen validation, notes-only rejection, and the no-guarantee disclosure are
+  unchanged.
+- **Allergen mentions in per-dish requests:** a request like "no peanuts" now runs through
+  the safety engine's allergen analysis and raises a visible, acknowledgement-required
+  warning before send — a request, never a safety declaration, canonical allergen, approved
+  option, or agreed modification. The caterer sees the host's acknowledgement on file in the
+  brief before acknowledging it.
 - **Selected state without checkmarks:** decorative ✓ removed from selectable chips and
   caterer/dish cards; selection now reads through fill + border + typography together (and
   stays announced via the accessibility checked/selected state). Timeline progress ✓ kept.
@@ -29,7 +40,7 @@ Follow-up to the versionCode-3 remediation build (which remains the latest built
   requirement (6–240 characters, with an engine-valid example) sits beside the field; terms,
   menu, safety acknowledgements and venue are all covered. The unchecked-terms path now fails
   validation in the core instead of relying on a disabled button.
-- Evidence: tests **934/0**, smoke **108/108**, typecheck 0, audit 0, renders at 320 + 390
+- Evidence: tests **939/0**, smoke **112/112**, typecheck 0, audit 0, renders at 320 + 390
   (`.rendercheck/out/round2/`), applicability ledger
   `docs/SKILL_LEDGER_V1_FINDINGS_ROUND2.md`. Device-only checks remain outstanding.
 

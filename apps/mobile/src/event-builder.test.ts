@@ -1244,7 +1244,8 @@ describe('V1 findings round 2: custom requests, user-reported entries, submit re
       allergens: ['Peanuts'],
       customReportedAllergies: ['kiwi'],
       customReportedDietary: ['low-sodium'],
-      specialRequests: { [item.id]: 'no garnish' }
+      specialRequests: { [item.id]: 'no garnish' },
+      acknowledgedFlagIds: ['USER_REPORTED_ALLERGY_UNVERIFIED:client']
     };
     const result = submitEventRequest(prepared, principal, baseBookings, DEMO_VENDORS, nowIso);
     assert.equal(result.ok, true);
@@ -1314,6 +1315,62 @@ describe('V1 findings round 2: custom requests, user-reported entries, submit re
     assert.ok(summary.every((entry) => entry.message.length > 0));
     assert.deepEqual(errorSummaryEntries(null), []);
     assert.deepEqual(errorSummaryEntries({}), []);
+  });
+
+  it('the LIVE safety review shows the unverified-report and dish-request warnings before send', () => {
+    const { draft, item } = passingDraft();
+    let prepared: EventBuilderDraft = {
+      ...draft,
+      hasAllergies: true,
+      allergens: []
+    };
+    prepared = addCustomAllergyEntry(prepared, 'kiwi');
+    prepared = setSpecialRequest(prepared, item.id, 'no peanuts');
+    const review = builderSafetyReview(prepared, DEMO_VENDORS);
+    assert.equal(review.requiresClientAcknowledgement, true, 'warnings demand acknowledgement');
+    assert.ok(
+      review.acknowledgementFlagIds.includes('USER_REPORTED_ALLERGY_UNVERIFIED:client'),
+      'unverified-report warning visible before send'
+    );
+    assert.ok(
+      review.acknowledgementFlagIds.includes('ALLERGEN_MENTIONED_IN_DISH_REQUEST:dish-request'),
+      'dish-request mention visible before send'
+    );
+    const unverified = review.flags.find((f) => f.code === 'USER_REPORTED_ALLERGY_UNVERIFIED');
+    assert.ok(unverified);
+    assert.match(unverified.message, /NOT automatically matched against the menu/);
+    assert.match(unverified.message, /No allergen-free guarantee/);
+    const mention = review.flags.find((f) => f.code === 'ALLERGEN_MENTIONED_IN_DISH_REQUEST');
+    assert.ok(mention);
+    assert.match(mention.message, /not a safety declaration/);
+    assert.match(mention.message, /stays a request until the caterer confirms/);
+    // And a plain 'no garnish' request raises no allergen warning.
+    const benign = builderSafetyReview(
+      setSpecialRequest(draft, item.id, 'no garnish'),
+      DEMO_VENDORS
+    );
+    assert.ok(
+      !benign.acknowledgementFlagIds.some((id) => id.startsWith('ALLERGEN_MENTIONED_IN_DISH_REQUEST'))
+    );
+  });
+
+  it('custom-only submission through the mobile seam: blocked without the ack, accepted with it', () => {
+    const { draft } = passingDraft();
+    const base = { ...validDraft(), hasAllergies: true, allergens: [] as readonly string[] };
+    const withEntry = addCustomAllergyEntry(base, 'kiwi');
+    const noAck = submitEventRequest(withEntry, principal, baseBookings, DEMO_VENDORS, nowIso);
+    assert.equal(noAck.ok, false);
+    assert.ok(noAck.fieldErrors?.safetyAcknowledgement, 'ack required before send succeeds');
+    const acked = {
+      ...withEntry,
+      acknowledgedFlagIds: ['USER_REPORTED_ALLERGY_UNVERIFIED:client']
+    };
+    const accepted = submitEventRequest(acked, principal, baseBookings, DEMO_VENDORS, nowIso);
+    assert.equal(accepted.ok, true, 'custom-only allergy submits with the ack');
+    const booking = accepted.ok ? accepted.booking! : undefined;
+    assert.ok(booking);
+    assert.deepEqual(booking.safetyBrief.allergens, [], 'no known allergen invented');
+    assert.deepEqual(booking.safetyBrief.customReportedAllergies, ['kiwi']);
   });
 
   it('an unchecked terms box fails validation visibly instead of sending silently', () => {

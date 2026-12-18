@@ -1,5 +1,28 @@
 # CaterCube session handoff
 
+**Update (Session 31 round 20, 2026-12-14 — TWO PR #3 REVIEW BLOCKERS FIXED; gates green;
+NO build; PR #3 kept OPEN for review):** (1) **Custom-only allergy** — submitting with only
+user-reported entries no longer forces a known-allergen tick: the path is gated by the required
+`USER_REPORTED_ALLERGY_UNVERIFIED:client` acknowledgement (unverified, **NOT automatically
+matched against the menu**, no allergen-free guarantee); the brief keeps `allergens: []`;
+`ALLERGY_DECLARED_WITHOUT_ALLERGEN` suppressed only when custom entries exist; notes-only /
+unknown canonical labels / gate-off+custom still rejected; `NO_ALLERGEN_GUARANTEE` unchanged.
+(2) **Allergen words in per-dish requests** — `analyzeFreeTextAllergens` runs over
+`specialRequests` texts; undeclared mentions raise `ALLERGEN_MENTIONED_IN_DISH_REQUEST`
+(attention, ack-required): a request, never a canonical allergen, approved option, or agreed
+modification (tests pin verbatim text, untouched `selectedCustomizations`/pricing; declared
+mentions don't double-warn). Both acknowledgements ride the existing
+`safetyConflictAcknowledgement.acknowledgedFlagIds` (`code:discriminator` ids — no new booking
+field): the caterer's brief shows the host-ack-on-file lines **before** the Acknowledge button;
+the host sees both warnings in the safety review before Send. Vendor caption lines added in
+App.tsx. **Harness fix:** `booking-create.test.ts` mutation tests now pass the pinned
+`nowIso: NOW_ISO` (they used the real sandbox clock — observed `date -u` 2026-12-18, past the
+fixture's 48h floor — product code untouched). **Records:** D-031 revision; PROGRESS round 20;
+CHANGELOG; PR #3 body updated. **Gates:** typecheck 0; tests **939/0**; smoke **112/112**;
+audit 0; renders regenerated + reviewed (eventbuilder-custom, firstjourney host/vendor cards);
+20 PNGs in `.rendercheck/out/round2/`. **Next:** owner review of PR #3; device-only checks (8)
+still untested; any further APK needs new explicit owner authorization; V2-B stays paused.
+
 **Update (Session 31 round 19, 2026-12-14 — FOUR NEW V1 FINDINGS IMPLEMENTED on a follow-up PR
 against current 93c; gates green; NO build; V2-B untouched):** branch `arena/4457c257-catercube`
 fast-forwarded onto 93c `3fdf88e` (merged PR #2 + versionCode-3 build records preserved), then

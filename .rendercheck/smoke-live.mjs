@@ -200,7 +200,7 @@ check(
 // V1 findings round 2: per-dish free-text request (e.g. "no garnish") as its own field.
 check(
   'special request input renders',
-  typeIntoLabelPrefix('Special request for ', 'no garnish')
+  typeIntoLabelPrefix('Special request for ', 'no peanuts')
 );
 await sleep(80);
 // V1 findings round 2: the Send button is never silently disabled — an attempt REVEALS errors.
@@ -231,8 +231,14 @@ check(
 // V1 findings round 2: default allergen choices stay, custom user-reported entries add alongside.
 check('allergy gate toggles on', clickByText('Guests with allergies expected'));
 await sleep(60);
-check('known allergen chips render', clickByText('Peanuts'));
-await sleep(60);
+// Custom-only allergy: the known-allergen chips render, but the host selects NONE — they must
+// be able to submit with just their own reported entry (blocker 1).
+check(
+  'known allergen chips render without requiring a selection',
+  [...window.document.querySelectorAll('[aria-label]')].some(
+    (n) => n.getAttribute('aria-label') === 'Shellfish'
+  )
+);
 check(
   'custom allergy entry adds',
   typeIntoLabelPrefix('Add your own allergy entry', 'kiwi — guest-reported') &&
@@ -242,6 +248,16 @@ await sleep(80);
 check(
   'custom allergy entry shown as user-reported',
   text().includes('kiwi — guest-reported · your entry') && text().includes('User-reported: your own words')
+);
+check(
+  'host sees the unverified-report warning before send',
+  text().includes('NOT automatically matched against the menu') &&
+    text().includes('No allergen-free guarantee is implied')
+);
+check(
+  'host sees the dish-request allergen warning before send',
+  text().includes('A dish special request mentions Peanuts') &&
+    text().includes('not a safety declaration')
 );
 check(
   'custom dietary entry adds',
@@ -259,7 +275,7 @@ check('send action clickable', clickByLabelPrefix('Send the booking request to t
 await sleep(180);
 check(
   'no leftover field errors after a successful send',
-  !text().includes('before sending')
+  !text().includes('items before sending') && !text().includes('item before sending')
 );
 check('banner states the simulation', text().includes('simulated only; nobody was contacted'));
 check('banner stays honest about the caterer', text().includes('The caterer decides next'));
@@ -267,7 +283,9 @@ check('post-send route hint names My Events and the timeline', text().includes('
 check('builder closed after send', !text().includes('Quote (estimate, not a bill)'));
 check(
   'host card shows the pending special request as not agreed',
-  text().includes('Dish special requests') && text().includes('not agreed until they confirm')
+  text().includes('Dish special requests') &&
+    text().includes('no peanuts') &&
+    text().includes('not agreed until they confirm')
 );
 
 // — The vendor side reacts to the same local record (no network): ack → accept —
@@ -284,6 +302,14 @@ check(
   text().includes('not an allergen-free guarantee') &&
     text().includes('no automatic menu-safety check')
 );
+check(
+  'caterer sees the host unverified-report acknowledgement before acking',
+  text().includes('Host acknowledgement on file (before sending): user-reported allergies are unverified')
+);
+check(
+  'caterer sees the host dish-request acknowledgement before acking',
+  text().includes('Host acknowledgement on file (before sending): a dish special request mentions an allergen')
+);
 check('vendor ack clickable', clickByText('Acknowledge Allergy Brief'));
 await sleep(120);
 check('vendor accept clickable', clickByText('Accept Catering Order'));
@@ -294,7 +320,7 @@ check('caterer sees the host customization choice', text().includes('Host choice
 check(
   'caterer sees the special request awaiting confirmation',
   text().includes('Dish special requests') &&
-    text().includes('no garnish') &&
+    text().includes('no peanuts') &&
     text().includes('confirm or decline before treating it as agreed')
 );
 

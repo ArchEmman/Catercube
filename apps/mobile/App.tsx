@@ -1081,6 +1081,26 @@ export default function App({
                             them; the caterer reviews each entry.
                           </Text>
                         ) : null}
+                        {/* The host's pre-send acknowledgements ride the existing safety
+                            conflict record, so the caterer sees (before their own brief
+                            acknowledgement) exactly what caveat the host confirmed. */}
+                        {b.safetyConflictAcknowledgement?.acknowledgedFlagIds.includes(
+                          'USER_REPORTED_ALLERGY_UNVERIFIED:client'
+                        ) ? (
+                          <Text style={styles.caption}>
+                            Host acknowledgement on file (before sending): user-reported
+                            allergies are unverified and were not automatically matched against
+                            the menu.
+                          </Text>
+                        ) : null}
+                        {b.safetyConflictAcknowledgement?.acknowledgedFlagIds.includes(
+                          'ALLERGEN_MENTIONED_IN_DISH_REQUEST:dish-request'
+                        ) ? (
+                          <Text style={styles.caption}>
+                            Host acknowledgement on file (before sending): a dish special request
+                            mentions an allergen — treated as a request, not a declaration.
+                          </Text>
+                        ) : null}
                         <Text style={styles.bodySecondary}>{b.safetyBrief.freeTextNotes}</Text>
                         <Text style={styles.caption}>
                           Vendor Ack: {b.safetyBrief.vendorAcknowledgedAt ? 'Confirmed' : 'Pending'}{' '}

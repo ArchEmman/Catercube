@@ -1163,3 +1163,32 @@ redacted from customer views (`authz.ts`) — it is not a payout instruction.
   so no wider contract or safety behavior needed weakening. D-012 stays open;
   `productionAuthReady=false` untouched. Full ledger:
   `docs/SKILL_LEDGER_V1_FINDINGS_ROUND2.md`.
+- **Revision (2026-12-14, review blockers before PR #3 review):** two safety gaps in decisions
+  1–2 above were closed without weakening anything they promised:
+  1. **Custom-only allergy submissions now work, behind a required acknowledgement.** A user
+     with an allergy the lexicon does not list no longer has to tick a known allergen they do
+     not have: `hasAllergies` with only `customReportedAllergies` entries submits once the
+     client acknowledges the new `USER_REPORTED_ALLERGY_UNVERIFIED:client` flag — warning
+     severity, ack-required, wording pinned to: user-reported, unverified, **NOT automatically
+     matched against the menu**, no allergen-free guarantee. The stored brief keeps
+     `allergens: []` (no invented canonical declaration); custom entries ride as before.
+     `ALLERGY_DECLARED_WITHOUT_ALLERGEN` is suppressed **only** when custom entries exist —
+     its "select every allergen" message would contradict this path. Everything else stands:
+     notes-only still rejected, unknown canonical labels still rejected, `hasAllergies=false`
+     with custom entries still rejected, `NO_ALLERGEN_GUARANTEE` still on every brief.
+  2. **Allergen words in per-dish special requests now run through safety review.** The
+     engine's `analyzeFreeTextAllergens` runs over `specialRequests` texts; any mention not
+     already declared raises `ALLERGEN_MENTIONED_IN_DISH_REQUEST:dish-request` (attention,
+     ack-required): it is a request, not a safety declaration, and stays a request until the
+     caterer confirms. Declared mentions do not double-warn ("no peanuts" with Peanuts
+     declared → the allergen itself carries the strict rule). Tests pin that the text stays
+     verbatim, never becomes a canonical allergen, an approved menu option, or an agreed
+     modification (`selectedCustomizations` untouched, pricing untouched).
+     Acknowledgement rides the **existing** `safetyConflictAcknowledgement.acknowledgedFlagIds`
+     (`code:discriminator` ids — no new booking field), so the caterer's brief card shows the
+     host's acknowledgement-on-file lines **before** their own Acknowledge button, and the
+     field-reader projection carries it unchanged.
+- **Revision guardrail check:** both flags are additive (new `SafetyFlagCode` members, new
+  optional input fields); no existing flag, rule, projection, or disclosure was weakened; the
+  known-allergen validation, the reveal-on-send error behaviour, and the checkmark-free
+  selected state are untouched and regression-tested.
