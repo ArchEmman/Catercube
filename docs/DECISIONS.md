@@ -1133,8 +1133,11 @@ redacted from customer views (`authz.ts`) — it is not a payout instruction.
      `customReportedAllergies` / `customReportedDietary` on the input and the brief: trimmed,
      de-duplicated case-insensitively, ≤120 chars each, ≤8 entries (core-enforced; UI explains
      every refused add). They are NEVER canonicalized, NEVER merged into `allergens` /
-     `dietaryPreferences`, NEVER able to satisfy the structured-allergen requirement, and NOT
-     inputs to `evaluateDietarySafety` — no safety-engine behavior changed. They ride the brief,
+     `dietaryPreferences`, NEVER able to satisfy the structured-allergen requirement, and
+     remain separate from the canonical lexicon. (Originally they were not
+     `evaluateDietarySafety` inputs; **the revision below changes that** — they now enter the
+     evaluator solely to produce the required `USER_REPORTED_ALLERGY_UNVERIFIED`
+     acknowledgement. **Safety-evaluation behavior changed, additively.**) They ride the brief,
      so every authorized reader sees them before acknowledgement, with explicit wording:
      user-reported, unverified, no allergen-free guarantee, no automatic menu-safety check.
      Turning the allergy gate off clears both allergy channels (structured + custom); dietary
@@ -1168,10 +1171,14 @@ redacted from customer views (`authz.ts`) — it is not a payout instruction.
   1. **Custom-only allergy submissions now work, behind a required acknowledgement.** A user
      with an allergy the lexicon does not list no longer has to tick a known allergen they do
      not have: `hasAllergies` with only `customReportedAllergies` entries submits once the
-     client acknowledges the new `USER_REPORTED_ALLERGY_UNVERIFIED:client` flag — warning
-     severity, ack-required, wording pinned to: user-reported, unverified, **NOT automatically
-     matched against the menu**, no allergen-free guarantee. The stored brief keeps
-     `allergens: []` (no invented canonical declaration); custom entries ride as before.
+     client acknowledges the new `USER_REPORTED_ALLERGY_UNVERIFIED:client` flag. Custom
+     entries remain separate from canonical allergens and are not automatically matched
+     against the menu, but they **now enter the safety evaluator**, which is what produces
+     that flag — a custom-only allergy can proceed only through that explicit acknowledgement
+     path. The flag is warning severity, ack-required, wording pinned to: user-reported,
+     unverified, **NOT automatically matched against the menu**, no allergen-free guarantee.
+     The stored brief keeps `allergens: []` (no invented canonical declaration); custom
+     entries ride as before.
      `ALLERGY_DECLARED_WITHOUT_ALLERGEN` is suppressed **only** when custom entries exist —
      its "select every allergen" message would contradict this path. Everything else stands:
      notes-only still rejected, unknown canonical labels still rejected, `hasAllergies=false`
@@ -1188,7 +1195,10 @@ redacted from customer views (`authz.ts`) — it is not a payout instruction.
      (`code:discriminator` ids — no new booking field), so the caterer's brief card shows the
      host's acknowledgement-on-file lines **before** their own Acknowledge button, and the
      field-reader projection carries it unchanged.
-- **Revision guardrail check:** both flags are additive (new `SafetyFlagCode` members, new
-  optional input fields); no existing flag, rule, projection, or disclosure was weakened; the
-  known-allergen validation, the reveal-on-send error behaviour, and the checkmark-free
-  selected state are untouched and regression-tested.
+- **Revision guardrail check:** **safety-evaluation behavior changed** — the evaluator now
+  receives `customReportedAllergies` and dish-special-request texts and produces two new
+  flags. The change is additive only (new `SafetyFlagCode` members, new optional input
+  fields): no existing flag, rule, projection, or disclosure was weakened; the known-allergen
+  validation, the reveal-on-send error behaviour, and the checkmark-free selected state are
+  untouched and regression-tested. This supersedes the "no safety-engine behavior changed"
+  wording in decision 2 and the round-19 guardrail above.

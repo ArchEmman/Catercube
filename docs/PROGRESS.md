@@ -7,18 +7,26 @@
   Owner directed: fix the two blockers before requesting review, then record the revised safety
   decision (D-031 revision) and rerun every gate.
 - **Blocker 1 - custom-only allergy:** a user can now submit `hasAllergies` with ONLY
-  user-reported entries — no forced known-allergen selection. Gate is the required
-  `USER_REPORTED_ALLERGY_UNVERIFIED:client` acknowledgement (warning, attention,
+  user-reported entries — no forced known-allergen selection. Custom entries remain separate
+  from canonical allergens and are not automatically matched against the menu, but they **now
+  enter the safety evaluator** (`DietarySafetyInput.customReportedAllergies`), which produces
+  the required `USER_REPORTED_ALLERGY_UNVERIFIED:client` acknowledgement (warning, attention,
   ack-required): user-reported, unverified, NOT automatically matched against the menu, no
-  allergen-free guarantee. Brief stores `allergens: []` (never an invented declaration);
+  allergen-free guarantee. A custom-only allergy can proceed only through that explicit
+  acknowledgement path. **Safety-evaluation behavior changed (additive)** — superseding the
+  round-19 "not inputs to the safety engine / no safety-engine behavior changed" statement
+  (D-031 decision 2 corrected in place; revision records the change). Brief stores
+  `allergens: []` (never an invented declaration);
   `ALLERGY_DECLARED_WITHOUT_ALLERGEN` suppressed only when custom entries exist. Notes-only,
   unknown canonical labels, and `hasAllergies=false`+custom remain rejected;
   `NO_ALLERGEN_GUARANTEE` unchanged.
-- **Blocker 2 - allergen text in a dish request:** `analyzeFreeTextAllergens` now runs over
-  `specialRequests` texts; undeclared mentions raise `ALLERGEN_MENTIONED_IN_DISH_REQUEST`
-  (attention, ack-required): a request, not a safety declaration, not an agreed modification.
-  Pinned tests: text stays verbatim, no canonical allergen, no `selectedCustomizations`,
-  no pricing change; declared mentions do not double-warn. Acknowledgement rides the existing
+- **Blocker 2 - allergen text in a dish request:** per-dish requests are checked for mentions
+  of known allergens (`analyzeFreeTextAllergens` now runs over `specialRequests` texts); those
+  mentions produce a required warning/acknowledgement — undeclared mentions raise
+  `ALLERGEN_MENTIONED_IN_DISH_REQUEST` (attention, ack-required). The text still remains a
+  request — not a canonical allergen, approved menu option, or agreed modification. Pinned
+  tests: text stays verbatim, no `selectedCustomizations`, no pricing change; declared
+  mentions do not double-warn. Acknowledgement rides the existing
   `safetyConflictAcknowledgement.acknowledgedFlagIds` (`code:discriminator`), so the caterer's
   brief card shows the host-ack-on-file lines BEFORE the Acknowledge button; host sees both
   warnings in the safety review before Send.
@@ -34,8 +42,9 @@
   audit 0; renders regenerated (render-event-builder + render-firstjourney) and reviewed as
   images: eventbuilder-custom shows both safety-review warnings, firstjourney vendor/host
   cards show the host-ack-on-file line above the Acknowledge button; 20 PNGs in
-  `.rendercheck/out/round2/`. Honest limits: static images + live DOM smoke are not a device
-  or TalkBack pass; offline use remains owner-reported only.
+  `.rendercheck/out/round2/`. CI: CaterCube CI **success** on `2879b79` (run 50390188480)
+  and on `b9e3176` (runs 50390660226, 50390651145). Honest limits: static images + live DOM
+  smoke are not a device or TalkBack pass; offline use remains owner-reported only.
 - **Records:** D-031 revision (custom-only + dish-request flags, guardrail check);
   SESSION_HANDOFF updated; PR #3 body updated for review.
 

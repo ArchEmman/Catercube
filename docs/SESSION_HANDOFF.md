@@ -2,16 +2,23 @@
 
 **Update (Session 31 round 20, 2026-12-14 — TWO PR #3 REVIEW BLOCKERS FIXED; gates green;
 NO build; PR #3 kept OPEN for review):** (1) **Custom-only allergy** — submitting with only
-user-reported entries no longer forces a known-allergen tick: the path is gated by the required
+user-reported entries no longer forces a known-allergen tick. Custom entries remain separate
+from canonical allergens and are not automatically matched against the menu, but they **now
+enter the safety evaluator**, which produces the required
 `USER_REPORTED_ALLERGY_UNVERIFIED:client` acknowledgement (unverified, **NOT automatically
-matched against the menu**, no allergen-free guarantee); the brief keeps `allergens: []`;
+matched against the menu**, no allergen-free guarantee); a custom-only allergy can proceed
+only through that explicit acknowledgement path. **Safety-evaluation behavior changed
+(additive)** — this supersedes the round-19 "not safety-engine inputs" statement (D-031
+decision 2 corrected; revision records the change). The brief keeps `allergens: []`;
 `ALLERGY_DECLARED_WITHOUT_ALLERGEN` suppressed only when custom entries exist; notes-only /
 unknown canonical labels / gate-off+custom still rejected; `NO_ALLERGEN_GUARANTEE` unchanged.
-(2) **Allergen words in per-dish requests** — `analyzeFreeTextAllergens` runs over
-`specialRequests` texts; undeclared mentions raise `ALLERGEN_MENTIONED_IN_DISH_REQUEST`
-(attention, ack-required): a request, never a canonical allergen, approved option, or agreed
-modification (tests pin verbatim text, untouched `selectedCustomizations`/pricing; declared
-mentions don't double-warn). Both acknowledgements ride the existing
+(2) **Allergen words in per-dish requests** — per-dish requests are checked for mentions of
+known allergens (`analyzeFreeTextAllergens` over `specialRequests` texts); those mentions
+produce a required warning/acknowledgement — undeclared mentions raise
+`ALLERGEN_MENTIONED_IN_DISH_REQUEST` (attention, ack-required). The text still remains a
+request — never a canonical allergen, approved menu option, or agreed modification (tests pin
+verbatim text, untouched `selectedCustomizations`/pricing; declared mentions don't
+double-warn). Both acknowledgements ride the existing
 `safetyConflictAcknowledgement.acknowledgedFlagIds` (`code:discriminator` ids — no new booking
 field): the caterer's brief shows the host-ack-on-file lines **before** the Acknowledge button;
 the host sees both warnings in the safety review before Send. Vendor caption lines added in
@@ -20,7 +27,8 @@ App.tsx. **Harness fix:** `booking-create.test.ts` mutation tests now pass the p
 fixture's 48h floor — product code untouched). **Records:** D-031 revision; PROGRESS round 20;
 CHANGELOG; PR #3 body updated. **Gates:** typecheck 0; tests **939/0**; smoke **112/112**;
 audit 0; renders regenerated + reviewed (eventbuilder-custom, firstjourney host/vendor cards);
-20 PNGs in `.rendercheck/out/round2/`. **Next:** owner review of PR #3; device-only checks (8)
+20 PNGs in `.rendercheck/out/round2/`; CI **success** (CaterCube CI runs 50390188480 on
+`2879b79`, 50390660226 + 50390651145 on `b9e3176`). **Next:** owner review of PR #3; device-only checks (8)
 still untested; any further APK needs new explicit owner authorization; V2-B stays paused.
 
 **Update (Session 31 round 19, 2026-12-14 — FOUR NEW V1 FINDINGS IMPLEMENTED on a follow-up PR

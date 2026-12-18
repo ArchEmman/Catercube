@@ -19,18 +19,23 @@ Follow-up to the versionCode-3 remediation build (which remains the latest built
   the structured channels; hosts can add their own entries alongside, shown as user-reported
   (unverified, never an allergen-free guarantee, no automatic menu-safety check) on the safety
   brief every authorized reader sees before acknowledgement. They never enter the canonical
-  allergen lexicon or the safety engine's inputs.
+  allergen lexicon; after the review-blocker revision they do enter the safety evaluator
+  **only** to produce the required unverified-report acknowledgement (see below) — never
+  merged into the canonical allergen list. Safety-evaluation behavior changed, additively.
 - **Custom-only allergy submissions:** a host whose allergy is not in the lexicon no longer
-  has to tick a known allergen they do not have — the entry submits behind a required
-  acknowledgement stating it is user-reported, unverified, and NOT automatically matched
-  against the menu (no allergen-free guarantee). The stored brief keeps no canonical allergen;
-  known-allergen validation, notes-only rejection, and the no-guarantee disclosure are
-  unchanged.
-- **Allergen mentions in per-dish requests:** a request like "no peanuts" now runs through
-  the safety engine's allergen analysis and raises a visible, acknowledgement-required
-  warning before send — a request, never a safety declaration, canonical allergen, approved
-  option, or agreed modification. The caterer sees the host's acknowledgement on file in the
-  brief before acknowledging it.
+  has to tick a known allergen they do not have. Custom entries remain separate from canonical
+  allergens and are not automatically matched against the menu, but they now enter the safety
+  evaluator, which produces the required acknowledgement (user-reported, unverified, NOT
+  automatically matched against the menu, no allergen-free guarantee) — a custom-only allergy
+  can proceed only through that explicit acknowledgement path. The stored brief keeps no
+  canonical allergen; known-allergen validation, notes-only rejection, and the no-guarantee
+  disclosure are unchanged.
+- **Allergen mentions in per-dish requests:** per-dish requests are checked for mentions of
+  known allergens (a request like "no peanuts" runs through the safety engine's allergen
+  analysis); those mentions produce a required warning/acknowledgement visible before send.
+  The text still remains a request — not a canonical allergen, approved menu option, or
+  agreed modification. The caterer sees the host's acknowledgement on file in the brief
+  before acknowledging it.
 - **Selected state without checkmarks:** decorative ✓ removed from selectable chips and
   caterer/dish cards; selection now reads through fill + border + typography together (and
   stays announced via the accessibility checked/selected state). Timeline progress ✓ kept.
@@ -40,7 +45,10 @@ Follow-up to the versionCode-3 remediation build (which remains the latest built
   requirement (6–240 characters, with an engine-valid example) sits beside the field; terms,
   menu, safety acknowledgements and venue are all covered. The unchecked-terms path now fails
   validation in the core instead of relying on a disabled button.
-- Evidence: tests **939/0**, smoke **112/112**, typecheck 0, audit 0, renders at 320 + 390
+- Evidence: tests **939/0** (incl. the admin mutation proofs, which now pass the harness's
+  pinned `nowIso` instead of the sandbox wall clock — the fixture's 48h floor had been crossed
+  by clock drift; test-harness fix only, no product code), smoke **112/112**, typecheck 0,
+  audit 0, CI green (CaterCube CI success on `2879b79` and `b9e3176`), renders at 320 + 390
   (`.rendercheck/out/round2/`), applicability ledger
   `docs/SKILL_LEDGER_V1_FINDINGS_ROUND2.md`. Device-only checks remain outstanding.
 
