@@ -7,8 +7,7 @@ import {
   StyleSheet,
   Text,
   View,
-  Pressable,
-  Image
+  Pressable
 } from 'react-native';
 import {
   FIRST_RUN_ACK,
@@ -24,7 +23,7 @@ import {
   type MotionPreferenceState
 } from './motion-preference';
 import { tokens } from './tokens';
-import { dishImageFor } from './dish-images';
+import { Icon } from './icon';
 
 /**
  * Presentational surfaces for the redesigned pilot first journey.
@@ -97,12 +96,17 @@ export function StageRibbon({ stageIndex }: { stageIndex: number }): React.JSX.E
           <View key={label} style={ribbonStyles.cellGroup}>
             {i > 0 ? <View style={ribbonStyles.separator} /> : null}
             <View style={ribbonStyles.cell}>
-              <View
-                style={[
-                  ribbonStyles.marker,
-                  complete && ribbonStyles.markerComplete,
-                  current && ribbonStyles.markerCurrent
-                ]}
+              <Icon
+                name={complete ? 'check' : current ? 'dot' : 'ring'}
+                size={complete ? 12 : 10}
+                strokeWidth={2}
+                color={
+                  complete
+                    ? tokens.colors.safe
+                    : current
+                      ? tokens.colors.brand
+                      : tokens.colors.borderStrong
+                }
               />
               <Text
                 style={[
@@ -228,7 +232,6 @@ export function WelcomeScreen({ onAck }: { onAck: () => void }): React.JSX.Eleme
           { transform: [{ rotate: roll.interpolate({ inputRange: [-14, 14], outputRange: ['-14deg', '14deg'] }) }, { scale }] }
         ]}
       />
-      <View style={welcomeStyles.accentRule} accessible={false} />
       <Animated.Text style={[welcomeStyles.headline, welcomeStyles.copyAnim, { opacity: copy }]}>
         {FIRST_RUN_HEADLINE}
       </Animated.Text>
@@ -260,72 +263,79 @@ export function WelcomeScreen({ onAck }: { onAck: () => void }): React.JSX.Eleme
 export function EventOverviewCard({ model }: { model: EventOverviewModel }): React.JSX.Element {
   return (
     <View style={overviewStyles.card}>
+      {/* Hero: what and when — the one thing to read first. */}
       <Text style={overviewStyles.eventTitle}>{model.dateLabel}</Text>
       <Text style={overviewStyles.eventSub}>{model.guestCount} guests · {model.venue}</Text>
       <Text style={overviewStyles.eventSub}>Catered by {model.catererName}</Text>
 
       <View style={overviewStyles.statusRow}>
-        <View style={overviewStyles.statusChip}>
-          <Text style={overviewStyles.statusChipText}>{model.statusLabel}</Text>
+        <View
+          style={[
+            overviewStyles.statusChip,
+            model.statusTone === 'safe' && overviewStyles.statusChipSafe,
+            model.statusTone === 'danger' && overviewStyles.statusChipDanger
+          ]}
+        >
+          <Text
+            style={[
+              overviewStyles.statusChipText,
+              model.statusTone === 'safe' && overviewStyles.statusChipTextSafe,
+              model.statusTone === 'danger' && overviewStyles.statusChipTextDanger
+            ]}
+          >
+            {model.statusLabel}
+          </Text>
         </View>
       </View>
+
+      {/* Progress: completed check / current dot / upcoming ring — names always visible. */}
       <StageRibbon stageIndex={model.journeyStageIndex} />
 
-      {/* State-specific "what happens next / who acts next" (V1 audit friction): after
-          acceptance this is the host's reminder to record the simulated dispatch before the
-          crew can proceed; later states name the crew's move vs the supervisor's closeout. */}
       {model.nextStep ? (
-        <Text style={overviewStyles.nextStep}>{model.nextStep}</Text>
+        <View style={overviewStyles.nextStep}>
+          <Text style={overviewStyles.nextStepText}>{model.nextStep}</Text>
+        </View>
       ) : null}
 
       <View style={overviewStyles.section}>
         <Text style={overviewStyles.sectionTitle}>Menu for this event</Text>
-        {model.menuHighlights.map((item) => {
-          const image = dishImageFor(item.name);
-          return (
-            <View key={item.key} style={overviewStyles.menuRow}>
-              {image ? (
-                <Image
-                  source={image}
-                  accessibilityLabel={`${item.name} — illustrative photo`}
-                  style={overviewStyles.menuThumb}
-                />
-              ) : null}
-              <View style={overviewStyles.menuTextCol}>
-                <Text style={overviewStyles.menuName}>
-                  {item.name} <Text style={overviewStyles.menuCategory}>({item.category})</Text>
-                </Text>
-                <Text style={overviewStyles.menuMeta}>{item.allergenNote}</Text>
-              </View>
+        {model.menuHighlights.map((item) => (
+          <View key={item.key} style={overviewStyles.menuRow}>
+            <View style={overviewStyles.menuTextCol}>
+              <Text style={overviewStyles.menuName}>
+                {item.name} <Text style={overviewStyles.menuCategory}>({item.category})</Text>
+              </Text>
+              <Text style={overviewStyles.menuMeta}>{item.allergenNote}</Text>
             </View>
-          );
-        })}
+          </View>
+        ))}
       </View>
 
+      {/* Quote: one number, one notice — the breakdown lives in the estimator. */}
       <View style={overviewStyles.section}>
         <Text style={overviewStyles.sectionTitle}>Quote</Text>
         <Text style={overviewStyles.quoteTotal}>{model.totalEstimateLabel}</Text>
-        {model.rateNotice ? (
-          <Text style={overviewStyles.rateNotice}>{model.rateNotice}</Text>
-        ) : null}
+        <Text style={overviewStyles.rateNotice}>
+          {model.rateNotice}
+          {' · '}
+          {model.equipmentLine}
+        </Text>
       </View>
 
+      {/* Safety: clear and careful — its own sunken block, status carried by the ack words. */}
       <View style={overviewStyles.section}>
-        <Text style={overviewStyles.sectionTitle}>Allergy &amp; dietary safety</Text>
-        <Text style={overviewStyles.safetyLine}>Allergens on site: {model.allergensLabel}</Text>
-        {model.dietaryLabel ? (
-          <Text style={overviewStyles.safetyLine}>Dietary: {model.dietaryLabel}</Text>
-        ) : null}
-        {model.hostNotesLabel ? (
-          <Text style={overviewStyles.safetyLine}>Host notes: {model.hostNotesLabel}</Text>
-        ) : null}
-        <Text style={overviewStyles.safetyLine}>{model.vendorAckLabel}</Text>
-        <Text style={overviewStyles.safetyLine}>{model.fieldReadLabel}</Text>
-      </View>
-
-      <View style={overviewStyles.section}>
-        <Text style={overviewStyles.sectionTitle}>Equipment dispatched</Text>
-        <Text style={overviewStyles.safetyLine}>{model.equipmentLine}</Text>
+        <View style={overviewStyles.safetyBlock}>
+          <Text style={overviewStyles.sectionTitle}>Allergy &amp; dietary safety</Text>
+          <Text style={overviewStyles.safetyLine}>Allergens on site: {model.allergensLabel}</Text>
+          {model.dietaryLabel ? (
+            <Text style={overviewStyles.safetyLine}>Dietary: {model.dietaryLabel}</Text>
+          ) : null}
+          {model.hostNotesLabel ? (
+            <Text style={overviewStyles.safetyLine}>Host notes: {model.hostNotesLabel}</Text>
+          ) : null}
+          <Text style={overviewStyles.safetyLine}>{model.vendorAckLabel}</Text>
+          <Text style={overviewStyles.safetyLine}>{model.fieldReadLabel}</Text>
+        </View>
       </View>
     </View>
   );
@@ -339,7 +349,7 @@ const previewStyles = StyleSheet.create({
   },
   chip: {
     alignSelf: 'flex-start',
-    backgroundColor: tokens.colors.brandSoft,
+    backgroundColor: tokens.colors.subtle,
     borderColor: tokens.colors.border,
     borderWidth: 1,
     borderRadius: tokens.radius.pill,
@@ -347,7 +357,8 @@ const previewStyles = StyleSheet.create({
     paddingVertical: 3
   },
   chipText: {
-    color: tokens.colors.safe, // green disclosure chip — quiet, on-palette (7.7:1)
+    // Disclosure, not status: neutral ink (15.6:1 on the sunken fill).
+    color: tokens.colors.textPrimary,
     fontSize: 12,
     fontWeight: '600'
   }
@@ -366,43 +377,54 @@ const overviewStyles = StyleSheet.create({
     color: tokens.colors.textPrimary
   },
   eventSub: {
+    ...tokens.type.caption,
     color: tokens.colors.textSecondary,
-    fontSize: 13,
     marginTop: 2
   },
   nextStep: {
-    // Guidance box: quiet but boxed so it reads as "the next move", not event facts.
+    // Quiet sunken block — structure, not decoration (no coloured left rule).
     backgroundColor: tokens.colors.subtle,
-    borderLeftColor: tokens.colors.accentFill,
-    borderLeftWidth: 3,
-    borderColor: tokens.colors.border,
-    borderBottomColor: tokens.colors.border,
-    borderBottomWidth: 1,
-    borderRightColor: tokens.colors.border,
-    borderRightWidth: 1,
-    borderTopColor: tokens.colors.border,
-    borderTopWidth: 1,
     borderRadius: tokens.radius.md,
-    color: tokens.colors.textSecondary,
-    fontSize: 13,
-    lineHeight: 19,
     marginTop: tokens.spacing.sm,
     padding: 10
+  },
+  nextStepText: {
+    ...tokens.type.caption,
+    lineHeight: 19,
+    color: tokens.colors.textPrimary
   },
   statusRow: {
     flexDirection: 'row',
     marginTop: tokens.spacing.sm
   },
   statusChip: {
-    backgroundColor: tokens.colors.safeBg,
+    backgroundColor: tokens.colors.subtle,
+    borderColor: tokens.colors.border,
+    borderWidth: 1,
     borderRadius: tokens.radius.pill,
     paddingHorizontal: 10,
     paddingVertical: 4
   },
   statusChipText: {
-    color: tokens.colors.safe,
+    // The status is the words; the default chip is neutral so green stays reserved for
+    // genuinely positive/failed states (statusTone safe/danger below).
+    color: tokens.colors.textPrimary,
     fontSize: 12,
-    fontWeight: '700'
+    fontWeight: '600'
+  },
+  statusChipSafe: {
+    backgroundColor: tokens.colors.safeBg,
+    borderColor: tokens.colors.safe
+  },
+  statusChipTextSafe: {
+    color: tokens.colors.safe
+  },
+  statusChipDanger: {
+    backgroundColor: tokens.colors.dangerBg,
+    borderColor: tokens.colors.danger
+  },
+  statusChipTextDanger: {
+    color: tokens.colors.danger
   },
   section: {
     borderTopColor: tokens.colors.border,
@@ -412,57 +434,52 @@ const overviewStyles = StyleSheet.create({
     paddingTop: tokens.spacing.sm
   },
   sectionTitle: {
-    // Serif section headings carry the hospitality voice; body stays operational Plex.
-    ...tokens.type.title,
-    fontSize: 15,
-    lineHeight: 20,
+    ...tokens.type.section,
     color: tokens.colors.textPrimary,
     marginBottom: 2
   },
   menuRow: {
-    alignItems: 'center',
     flexDirection: 'row',
     gap: tokens.spacing.sm,
     marginTop: 4
-  },
-  menuThumb: {
-    // Food-led menu browsing: a real photo per dish, framed like a menu card.
-    borderColor: tokens.colors.border,
-    borderRadius: tokens.radius.sm,
-    borderWidth: 1,
-    height: 56,
-    width: 56
   },
   menuTextCol: {
     flex: 1,
     gap: 1
   },
   menuName: {
-    color: tokens.colors.textPrimary,
-    fontSize: 14
+    ...tokens.type.body,
+    color: tokens.colors.textPrimary
   },
   menuCategory: {
-    color: tokens.colors.textSecondary,
-    fontSize: 13,
-    fontWeight: '400'
+    ...tokens.type.caption,
+    color: tokens.colors.textSecondary
   },
   menuMeta: {
-    color: tokens.colors.textSecondary,
-    fontSize: 12
+    ...tokens.type.caption,
+    color: tokens.colors.textSecondary
   },
   quoteTotal: {
-    ...tokens.type.title,
+    // Money is a numeric style: Plex semibold, tabular figures.
+    ...tokens.type.numeric,
     fontSize: 17,
     lineHeight: 22,
     color: tokens.colors.textPrimary
   },
   rateNotice: {
-    color: tokens.colors.textSecondary,
-    fontSize: 12
+    ...tokens.type.caption,
+    color: tokens.colors.textSecondary
+  },
+  safetyBlock: {
+    backgroundColor: tokens.colors.subtle,
+    borderRadius: tokens.radius.md,
+    gap: 4,
+    padding: tokens.spacing.sm
   },
   safetyLine: {
-    color: tokens.colors.textSecondary,
-    fontSize: 13
+    ...tokens.type.caption,
+    lineHeight: 19,
+    color: tokens.colors.textSecondary
   }
 });
 
@@ -502,13 +519,6 @@ const welcomeStyles = StyleSheet.create({
     gap: tokens.spacing.sm,
     width: '100%'
   },
-  accentRule: {
-    // Static turmeric rule under the logo — hospitality warmth without animation or gradient.
-    backgroundColor: tokens.colors.accentFill,
-    borderRadius: 2,
-    height: 4,
-    width: 44
-  },
   copyAnim: {},
   cta: {
     backgroundColor: tokens.colors.brand,
@@ -519,7 +529,7 @@ const welcomeStyles = StyleSheet.create({
     width: '100%'
   },
   ctaPressed: {
-    backgroundColor: '#0f2f20' // pressed deep green (contrast.mjs pins this pair)
+    backgroundColor: tokens.colors.brandPressed // pinned in contrast.mjs
   },
   ctaText: {
     color: tokens.colors.textOnBrand,
@@ -555,7 +565,7 @@ const journeyStyles = StyleSheet.create({
     ...tokens.type.label,
     fontFamily: tokens.fonts.display,
     fontSize: 13,
-    color: tokens.colors.accent, // turmeric serif numerals — AA on ivory (5.72:1)
+    color: tokens.colors.textSecondary, // serif numerals, neutral — warmth from type, not colour
     width: 22
   },
   step: {
@@ -597,26 +607,6 @@ const ribbonStyles = StyleSheet.create({
     flex: 0.6,
     marginBottom: 8
   },
-  marker: {
-    width: 7,
-    height: 7,
-    borderRadius: 4,
-    borderWidth: 1,
-    borderColor: tokens.colors.border,
-    backgroundColor: tokens.colors.surface
-  },
-  markerComplete: {
-    // Completed stages read green (safe semantics), current reads turmeric.
-    backgroundColor: tokens.colors.safe,
-    borderColor: tokens.colors.safe
-  },
-  markerCurrent: {
-    backgroundColor: tokens.colors.accentFill,
-    borderColor: tokens.colors.accent,
-    width: 9,
-    height: 9,
-    borderRadius: 5
-  },
   label: {
     ...tokens.type.label,
     fontSize: 11,
@@ -626,7 +616,8 @@ const ribbonStyles = StyleSheet.create({
     color: tokens.colors.textPrimary
   },
   labelCurrent: {
-    color: tokens.colors.accent,
+    // Current reads by weight + the dot glyph, never colour alone.
+    color: tokens.colors.textPrimary,
     fontWeight: '700'
   },
 });

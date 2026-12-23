@@ -66,6 +66,19 @@ export function humanStatus(status: BookingStatus): string {
 }
 
 /**
+ * Status chip tone — the one place status colour is chosen for the overview chip.
+ * Positive operational states earn the safe chip, terminal failures the danger chip,
+ * everything else stays neutral: the label text always carries the meaning.
+ */
+export function statusToneFor(status: string): 'neutral' | 'safe' | 'danger' {
+  if (/REJECTED|CANCELLED/.test(status)) return 'danger';
+  if (/ACCEPTED|COMPLETED|CONFIRMED|RETURNED|PICKUP|ARRIVED|SERVING|OPERATIONS/.test(status)) {
+    return 'safe';
+  }
+  return 'neutral';
+}
+
+/**
  * State-specific "what happens next / who acts next" guidance (V1 audit friction findings).
  *
  * Two gaps this closes, in the owner's words:
@@ -146,6 +159,8 @@ export interface EventOverviewModel {
   readonly venue: string;
   readonly catererName: string;
   readonly statusLabel: string;
+  /** Chip tone for the status — derived from the booking status, never from the words. */
+  readonly statusTone: 'neutral' | 'safe' | 'danger';
   readonly menuHighlights: readonly MenuHighlight[];
   readonly totalEstimateLabel: string;
   readonly rateNotice: string | null;
@@ -223,6 +238,7 @@ export function eventOverviewModel(
     venue: booking.venueSummary,
     catererName: caterer?.displayName ?? 'Caterer not yet assigned',
     statusLabel: humanStatus(booking.status),
+    statusTone: statusToneFor(booking.status),
     menuHighlights,
     totalEstimateLabel:
       snapshot == null

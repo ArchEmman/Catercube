@@ -343,7 +343,10 @@ describe('state-specific what-happens-next guidance (independent-audit friction 
     const model = eventOverviewModel(fixture);
     assert.equal(model.nextStep, nextStepGuidance(fixture.status, 'client'));
     assert.match(SCREENS, /model\.nextStep \?/);
-    assert.match(SCREENS, /style=\{overviewStyles\.nextStep\}>\{model\.nextStep\}<\/Text>/);
+    assert.match(
+      SCREENS,
+      /<View style=\{overviewStyles\.nextStep\}>[\s\S]*?style=\{overviewStyles\.nextStepText\}>\{model\.nextStep\}<\/Text>/
+    );
     // And on every host booking card.
     assert.match(APP, /nextStepGuidance\(b\.status, principal\.role\)/);
   });

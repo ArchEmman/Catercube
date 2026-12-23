@@ -963,7 +963,7 @@ describe('event builder stays local-only (no network)', () => {
       'the banner must point at the new event and its timeline'
     );
     // Timeline: client-facing only, fed by each booking's real status.
-    assert.match(appSource, /principal\.role === 'client' \? <EventTimeline status=\{b\.status\} \/>/);
+    assert.match(appSource, /principal\.role !== 'vendor' \? <EventTimeline status=\{b\.status\} \/>/);
     // Submitting prepends the engine's booking — the Overview/My Events lists show it next render.
     assert.match(appSource, /setBookings\(\(prev\) => \[created, \.\.\.prev\]\)/);
   });

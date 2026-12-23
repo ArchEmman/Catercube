@@ -4,8 +4,9 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 /**
- * WCAG 2.2 AA contrast for every text/background pair the app renders on its warm
- * "modern Indian hospitality" surfaces (deep green / warm ivory / turmeric).
+ * WCAG 2.2 AA contrast for every text/background pair the app renders on the neutral
+ * "modern Indian hospitality with operational precision" system (neutral canvas and
+ * surfaces, ONE deep-green brand hue, status colours only on real statuses).
  *
  * No browser is available here, so contrast is computed from the token values the
  * components actually import. This file has caught real defects before: the disabled
@@ -42,60 +43,53 @@ const c = {
   surface: token('surface'),
   subtle: token('subtle'),
   brand: token('brand'),
-  brandSoft: token('brandSoft'),
+  brandPressed: token('brandPressed'),
   textPrimary: token('textPrimary'),
   textSecondary: token('textSecondary'),
   textOnBrand: token('textOnBrand'),
   border: token('border'),
+  borderStrong: token('borderStrong'),
   safe: token('safe'),
   safeBg: token('safeBg'),
   warn: token('warn'),
   warnBg: token('warnBg'),
   danger: token('danger'),
   dangerBg: token('dangerBg'),
-  accent: token('accent'),
-  accentFill: token('accentFill')
+  chrome: token('chrome')
 };
 
 /** Every foreground/background pair the screens render. */
 const pairs: ReadonlyArray<readonly [string, string, string, number]> = [
-  // Core surfaces
+  // Neutral core surfaces
   ['body text on card', c.textSecondary, c.surface, 4.5],
   ['heading on card', c.textPrimary, c.surface, 4.5],
   ['body text on canvas', c.textSecondary, c.canvas, 4.5],
   ['heading on canvas', c.textPrimary, c.canvas, 4.5],
-  ['hint / caption text', c.textSecondary, c.surface, 4.5],
-  ['field label', c.textPrimary, c.surface, 4.5],
-  ['input text on field fill', c.textPrimary, c.subtle, 4.5],
-  ['country prefix', c.textSecondary, c.subtle, 4.5],
-  // Deep-green brand surfaces
+  ['input text on field fill', c.textPrimary, c.surface, 4.5],
+  ['text on sunken block', c.textPrimary, c.subtle, 4.5],
+  ['secondary text on sunken block', c.textSecondary, c.subtle, 4.5],
+  // The one brand hue
   ['primary button label', c.textOnBrand, c.brand, 4.5],
-  ['primary button label, pressed', c.textOnBrand, '#0f2f20', 4.5],
-  ['header title on app bar', c.textOnBrand, c.brand, 4.5],
-  ['booking status pill label', c.textOnBrand, c.brand, 4.5],
+  ['primary button label, pressed', c.textOnBrand, c.brandPressed, 4.5],
+  ['header title on app bar', c.textOnBrand, c.chrome, 4.5],
   ['active tab label', c.textOnBrand, c.brand, 4.5],
-  // Disabled states
-  ['disabled primary label', c.textPrimary, c.border, 4.5],
-  ['disabled submit label', c.textSecondary, c.border, 4.5],
-  // Turmeric accents (light surfaces only)
-  ['turmeric accent on canvas', c.accent, c.canvas, 4.5],
-  ['turmeric accent on card', c.accent, c.surface, 4.5],
-  ['turmeric accent on subtle', c.accent, c.subtle, 4.5],
-  ['ink label on turmeric fill', c.textPrimary, c.accentFill, 4.5],
-  // Green tints
-  ['role bar text on green tint', c.textPrimary, c.brandSoft, 4.5],
-  ['preview chip label on green tint', c.safe, c.brandSoft, 4.5],
-  ['secondary button label', c.textPrimary, c.surface, 4.5],
-  ['nested notice body', c.textSecondary, c.subtle, 4.5],
-  ['neutral banner text', c.textPrimary, c.subtle, 4.5],
-  // Status semantics on their tints and the canvas
+  ['brand link on canvas', c.brand, c.canvas, 4.5],
+  ['brand link on surface', c.brand, c.surface, 4.5],
+  // Status colours — only on real statuses/warnings
   ['success chip label', c.safe, c.safeBg, 4.5],
+  ['success text on surface', c.safe, c.surface, 4.5],
   ['success text on canvas', c.safe, c.canvas, 4.5],
-  ['error text on error fill', c.danger, c.dangerBg, 4.5],
   ['warning banner text', c.warn, c.warnBg, 4.5],
-  // Booking cards
+  ['warning text on surface', c.warn, c.surface, 4.5],
+  ['error text on error fill', c.danger, c.dangerBg, 4.5],
+  ['error text on surface', c.danger, c.surface, 4.5],
+  // Neutral status pill (awaiting states) and booking cards
+  ['neutral status pill label', c.textPrimary, c.subtle, 4.5],
   ['booking title on booking card', c.textPrimary, c.subtle, 4.5],
-  ['booking venue text on booking card', c.textSecondary, c.subtle, 4.5]
+  ['booking venue text on booking card', c.textSecondary, c.subtle, 4.5],
+  ['secondary button label', c.textPrimary, c.surface, 4.5],
+  // Interactive control borders are UI components: ≥3:1 against their field
+  ['control border on surface', c.borderStrong, c.surface, 3]
 ];
 
 describe('sign-in contrast (WCAG 2.2 AA)', () => {
@@ -109,8 +103,9 @@ describe('sign-in contrast (WCAG 2.2 AA)', () => {
     });
   }
 
-  it('the old ivory-on-grey disabled label would have failed', () => {
-    // Pins the defect: if someone reverts to ivory on the disabled fill, this documents why not.
+  it('the historical disabled-label defect stays dead', () => {
+    // Pins the defect: primary text on the light disabled fill must keep failing — that
+    // combination is exactly why disabled states use faded neutral text, not brand text.
     const ratio = contrast(c.textOnBrand, c.border);
     assert.ok(ratio < 3, `expected the reverted pair to fail, got ${ratio.toFixed(2)}:1`);
   });

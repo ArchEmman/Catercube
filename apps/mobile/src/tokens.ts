@@ -1,16 +1,23 @@
 /**
- * CaterCube native semantic design tokens — "modern Indian hospitality with precise event
- * operations" (owner art direction, 2026-12).
+ * CaterCube native semantic design tokens — "modern Indian hospitality with operational
+ * precision" (owner art direction, 2026-12, reset after the rejected preview).
  *
- * Deep green carries the brand (app bar, primary actions, progress), warm ivory is the
- * canvas and paper surfaces, and restrained turmeric/amber marks emphasis (prices, the
- * current stage, small fills) — never large text backgrounds. Every semantic status colour
- * is tuned to the same warm ground and re-verified for WCAG AA in
- * `src/signin-contrast.test.ts`; safety colours remain semantics, not art direction.
+ * Semantic layers, in order:
+ *   1. Neutrals carry the app: canvas, surfaces, text, borders. No warm ivory wash, no
+ *      beige card fills, no tinted role bars — the hospitality warmth comes from type and
+ *      imagery, not from colouring the chrome.
+ *   2. ONE primary brand hue: deep green `brand` — primary actions, the active tab, the
+ *      current-stage dot, focus. Nothing decorative wears it.
+ *   3. Status colours (safe/warn/danger) appear only on real statuses and warnings, as
+ *      light chips with text — never as decoration, never colour-alone.
  *
- * Type pairing (OFL, bundled locally, no runtime CDN):
- *   Fraunces (display)    — hospitality warmth for dates, titles, totals
- *   IBM Plex Sans (body)  — operational precision for controls, lists, data
+ * Near-black chrome (header) stays per the approved cube-logo identity; it is neutral
+ * text colour, not a second hue. Every text pair is WCAG AA-verified in
+ * `src/signin-contrast.test.ts`; control borders are ≥3:1 on surface.
+ *
+ * Type pairing (OFL, bundled locally, no runtime CDN) — the specified system:
+ *   display / screenTitle / sectionTitle → Fraunces (hospitality character)
+ *   body / supporting / control / numeric → IBM Plex Sans (operational legibility)
  *
  * One token set, resolved once at module load: there is no theme switch to get wrong.
  * Nothing here changes product behaviour — presentation only.
@@ -21,20 +28,24 @@ export interface TypeRole {
   readonly fontSize: number;
   readonly lineHeight: number;
   readonly fontWeight: '400' | '500' | '600' | '700';
+  /** Numeric roles use tabular figures so counts and money align in columns. */
+  readonly fontVariant?: readonly ['tabular-nums'];
 }
 
 export interface TokenSet {
   readonly colors: {
     readonly canvas: string;
     readonly surface: string;
+    /** Sunken neutral fill: role bars, nested blocks, selected rows. */
     readonly subtle: string;
+    /** The one primary brand hue — primary actions, active tab, current stage. */
     readonly brand: string;
-    /** Soft green fill — active nav, selected rows, quiet positive panels. */
-    readonly brandSoft: string;
+    readonly brandPressed: string;
     readonly textPrimary: string;
     readonly textSecondary: string;
     readonly textOnBrand: string;
     readonly border: string;
+    /** Interactive control borders — ≥3:1 on surface (AA for UI components). */
     readonly borderStrong: string;
     readonly safe: string;
     readonly safeBg: string;
@@ -42,15 +53,15 @@ export interface TokenSet {
     readonly warnBg: string;
     readonly danger: string;
     readonly dangerBg: string;
-    /** Restrained turmeric text accent (light surfaces only, AA-verified). */
-    readonly accent: string;
-    /** Turmeric fill for markers, chips and progress emphasis (pair with ink text). */
-    readonly accentFill: string;
+    /** Near-black chrome for the app header (approved logo identity). */
+    readonly chrome: string;
+    /** Neutral pressed overlay for secondary/ghost controls. */
+    readonly pressOverlay: string;
   };
   readonly radius: { readonly sm: number; readonly md: number; readonly lg: number; readonly pill: number };
   readonly spacing: { readonly xs: number; readonly sm: number; readonly md: number; readonly lg: number };
   readonly touchTargetMin: number;
-  readonly fonts: { readonly display: string; readonly body: string };
+  readonly fonts: { readonly display: string; readonly body: string; readonly bodyStrong: string };
   readonly type: {
     readonly display: TypeRole;
     readonly title: TypeRole;
@@ -59,47 +70,56 @@ export interface TokenSet {
     readonly bodyStrong: TypeRole;
     readonly caption: TypeRole;
     readonly label: TypeRole;
+    readonly control: TypeRole;
+    readonly numeric: TypeRole;
   };
 }
 
-/** Semantic status colours — shared by every surface; tuned to the warm ivory ground. */
-const statusColors = {
-  brand: '#17432e', // deep green — app bar, primary actions, active nav
-  textPrimary: '#18291f', // green-cast ink (13.7:1 on canvas)
-  textSecondary: '#4d5a51', // (6.5:1 on canvas)
-  textOnBrand: '#f6f1e1', // warm ivory on green (9.9:1)
-  borderStrong: '#18291f',
-  safe: '#14532d', // (8.2:1 on canvas)
-  safeBg: '#e3f0e4',
-  warn: '#8a5200', // turmeric-dark (5.7:1 on canvas)
-  warnBg: '#fbeecb',
-  danger: '#9b2c1f', // (6.8:1 on canvas)
-  dangerBg: '#fbe8e3'
-} as const;
-
 const palette: TokenSet = {
   colors: {
-    canvas: '#f8f2e3', // warm ivory ground
-    surface: '#fffdf7', // paper card
-    subtle: '#f0e7d2', // sand fill (12.4:1 ink)
-    ...statusColors,
-    border: '#e3d9c2', // warm hairline
-    brandSoft: '#e6eee7', // quiet green tint
-    accent: '#8a5200', // turmeric text — 5.72 canvas / 6.28 surface / 5.19 subtle
-    accentFill: '#e8a33d' // turmeric fill — ink text on it 7.08:1
+    canvas: '#f7f7f8', // neutral ground (16.6:1 ink)
+    surface: '#ffffff',
+    subtle: '#f0f0f2', // sunken neutral (15.6:1 ink)
+    brand: '#14532d', // deep green — 9.11:1 white on it, 8.51:1 on canvas
+    brandPressed: '#0f3d24', // 12.3:1 white
+    textPrimary: '#17181c', // 16.6:1 canvas / 17.7:1 surface
+    textSecondary: '#565a63', // 6.5:1 canvas / 6.9:1 surface
+    textOnBrand: '#ffffff',
+    border: '#e3e3e6', // decorative hairlines
+    borderStrong: '#8b8f97', // inputs, steppers, secondary buttons — 3.24:1 on surface
+    safe: '#155e33', // status only — 7.8:1 on surface
+    safeBg: '#e9f4ec',
+    warn: '#8a5200', // status only — 6.4:1 on surface
+    warnBg: '#fdf3e1',
+    danger: '#9b2c1f', // status only — 7.6:1 on surface
+    dangerBg: '#fbeceb',
+    chrome: '#101114', // header — white text 18.9:1
+    pressOverlay: 'rgba(23, 24, 28, 0.06)'
   },
   radius: { sm: 8, md: 10, lg: 14, pill: 999 },
   spacing: { xs: 6, sm: 10, md: 16, lg: 22 },
   touchTargetMin: 44,
-  fonts: { display: 'Fraunces_600SemiBold', body: 'IBMPlexSans_400Regular' },
+  fonts: {
+    display: 'Fraunces_600SemiBold',
+    body: 'IBMPlexSans_400Regular',
+    bodyStrong: 'IBMPlexSans_600SemiBold'
+  },
   type: {
-    display: { fontFamily: 'Fraunces_600SemiBold', fontSize: 26, lineHeight: 32, fontWeight: '600' },
+    display: { fontFamily: 'Fraunces_600SemiBold', fontSize: 28, lineHeight: 34, fontWeight: '600' },
     title: { fontFamily: 'Fraunces_600SemiBold', fontSize: 20, lineHeight: 26, fontWeight: '600' },
-    section: { fontFamily: 'IBMPlexSans_600SemiBold', fontSize: 15, lineHeight: 20, fontWeight: '600' },
-    body: { fontFamily: 'IBMPlexSans_400Regular', fontSize: 15, lineHeight: 22, fontWeight: '400' },
-    bodyStrong: { fontFamily: 'IBMPlexSans_600SemiBold', fontSize: 15, lineHeight: 22, fontWeight: '600' },
+    section: { fontFamily: 'Fraunces_600SemiBold', fontSize: 17, lineHeight: 22, fontWeight: '600' },
+    body: { fontFamily: 'IBMPlexSans_400Regular', fontSize: 15, lineHeight: 21, fontWeight: '400' },
+    bodyStrong: { fontFamily: 'IBMPlexSans_600SemiBold', fontSize: 15, lineHeight: 21, fontWeight: '600' },
     caption: { fontFamily: 'IBMPlexSans_400Regular', fontSize: 13, lineHeight: 18, fontWeight: '400' },
-    label: { fontFamily: 'IBMPlexSans_600SemiBold', fontSize: 12, lineHeight: 16, fontWeight: '600' }
+    label: { fontFamily: 'IBMPlexSans_600SemiBold', fontSize: 12, lineHeight: 16, fontWeight: '600' },
+    control: { fontFamily: 'IBMPlexSans_600SemiBold', fontSize: 15, lineHeight: 20, fontWeight: '600' },
+    numeric: {
+      fontFamily: 'IBMPlexSans_600SemiBold',
+      fontSize: 15,
+      lineHeight: 20,
+      fontWeight: '600',
+      fontVariant: ['tabular-nums']
+    }
   }
 };
 

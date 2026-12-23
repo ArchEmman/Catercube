@@ -1,5 +1,11 @@
 # CaterCube visual direction note — two treatments for owner approval
 
+**SUPERSEDED (Session 34, 2026-12-14):** the owner reset the approach after rejecting
+the Session-33 preview. The current candidate system is **neutral surfaces + ONE deep
+green brand hue + status colours only on statuses**, specified in
+`docs/UX_SCREEN_AUDIT.md` (screen-by-screen) with tokens in `apps/mobile/src/tokens.ts`.
+This note remains as the palette-derivation history for both earlier treatments.
+
 **Thesis: “CaterCube — hospitality with operational confidence.”**
 Warm enough to belong to food and events; structured enough to trust with safety, money and
 supervised service. Status: **PROPOSED — awaiting owner approval.**

@@ -1,5 +1,54 @@
 # CaterCube session handoff
 
+**Update (Session 34, 2026-12-14 — VISUAL RESET: neutral single-hue system replaces the
+rejected green/ivory/turmeric preview; audit-first; all gates green; NO APK/EAS; PR #3
+untouched; awaiting owner approval of the live preview):** the owner rejected the
+Session-33 preview and reset the direction: modern Indian hospitality with operational
+precision, semantic tokens first (neutral canvas/surfaces/text/borders, ONE primary
+brand hue, status colours only on real statuses), decorative green/amber/beige removed,
+imagery only where it earns space. **Delivered before code:** screen-by-screen audit
+`docs/UX_SCREEN_AUDIT.md` (reference shows / borrow / don't copy / defect / fix for all
+12 surfaces, from all 11 owner screenshots). **New system:** `tokens.ts` — canvas
+`#f7f7f8`, surface `#fff`, sunken `#f0f0f2`, ink `#17181c`/`#565a63`, border `#e3e3e6`,
+interactive `borderStrong #8b8f97` (3.24:1), brand `#14532d`/pressed `#0f3d24` (white
+9.11/12.26), status safe `#155e33`/`#e9f4ec`, warn `#8a5200`/`#fdf3e1`, danger
+`#9b2c1f`/`#fbeceb`, chrome `#101114` (approved logo identity); named type roles
+(display/screenTitle/section Fraunces, body/supporting/control/numeric IBM Plex with
+tabular figures); View-drawn icon family `src/icon.tsx` (check/chevron/plus/minus/
+ring/dot/bang — no icon-font or SVG dep). **Screens:** welcome (accent rule removed,
+serif display, neutral journey numerals); overview (food thumbs REMOVED, quote
+collapsed to numeric line + notice, safety in a sunken block, equipment demoted under
+quote, neutral status chip with tone from `statusToneFor`, tracker = check/dot/ring);
+ribbon + vertical timeline + welcome strip share the check/dot/ring vocabulary with
+aria state per stage; planner (dish rows = divided list + selection check + emblems,
+**GuestCountControl**: tap-to-type exact count (numeric keypad) + ±1 primary + ±10
+secondary clamped to vendor bounds — quote untouched, safety review in a careful
+sunken frame with warn bang icon on critical); caterer Orders (brief-before-ack kept,
+one primary per card); **My Kitchen rebuilt as a presentable profile** (synthetic demo
+emblem + identity + check-marked verification + declared menu + demoted privacy box);
+Caters browse rows get emblems; estimator uses the same guest control (bounds 30–250);
+status pills tone-mapped (safe/danger/neutral via shared `statusToneFor`); crew/
+supervisor now see the existing timeline too; pressed/disabled/error states on the
+neutral system. **Imagery:** overview photos removed; dish-step photos kept (choice
+context); 2 illustrated synthetic vendor emblems (`assets/vendor/*.png`, 256², 8–12
+KB, no text/photos/proof; fixture "(Synthetic Fixture)" copy unchanged); cube logo
+untouched. **Harness:** contrast.mjs neutral palette + ui-border kind (27/27),
+smoke 126/126 (overview has 0 food imgs, dish step ≥4, ≥2 emblem pngs on caterers,
+guest −1/+10 driven, computed-style checks: chrome header, Fraunces sections, brand
+active tab, no amber fill), render hooks dispatch vendor emblems, signin-contrast
+rewritten (26 pairs), 2 source-regex pins updated (next-step wrapper, timeline
+condition `!== 'vendor'`). **Gates:** typecheck 0; tests **949/949**; smoke 126/126;
+contrast 27/27; mode-check + 4 render scripts exit 0; `npm audit` 0; rasters at 320
+(all 853 px — no overflow) + 360/390 exact; before/after set in `docs/ux-audit/` with
+`README.md`. **Evidence honesty:** the image-display pipeline was wedged this session
+(every workspace image read returned an owner reference screenshot instead — verified
+across many attempts/fresh names); after-rasters were verified by pixel/region/DOM
+probes, NOT eyeballed by the agent — the owner's live-preview review is the
+authoritative visual pass (disclosed in `docs/ux-audit/README.md`). Device checklist
+(TalkBack/zoom/gestures/font-scale on device) remains PENDING; no build authorized.
+Preview rebuilt and serving (`catercube-live-preview-6b042b95`, 0.0.0.0:8080,
+`/live.html` — live.js carries 4 dish jpgs + 2 emblems + icon as data URLs).
+
 **Update (Session 33, 2026-12-23 — SUBSTANTIAL SINGLE-SYSTEM VISUAL REDESIGN SHIPPED for
 owner review; all gates green; preview rebuilt; NO APK/EAS; PR #3 integration `4566971`
 untouched; direction NOT yet owner-approved):** the owner rejected the Session-32

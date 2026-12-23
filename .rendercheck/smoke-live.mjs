@@ -142,8 +142,30 @@ check(
   Boolean(window.document.querySelector('[aria-label^="Journey: Plan complete"]'))
 );
 check(
-  'food-led menu imagery on the overview',
-  [...window.document.querySelectorAll('img')].filter((n) => (n.getAttribute('src') ?? '').startsWith('data:image/jpeg')).length >= 4
+  'overview carries no food photos (owner: imagery off the overview)',
+  [...window.document.querySelectorAll('img')].filter((n) => (n.getAttribute('src') ?? '').startsWith('data:image/jpeg')).length === 0
+);
+
+// — Neutral single-hue system (owner reset): computed styles in the real bundle —
+const chromeEls = [...window.document.querySelectorAll('div')].filter(
+  (n) => window.getComputedStyle(n).backgroundColor === 'rgb(16, 17, 20)'
+);
+check('header chrome is near-black (approved identity)', chromeEls.length >= 1, `found ${chromeEls.length}`);
+const sectionEl = [...window.document.querySelectorAll('div,span')].find(
+  (n) => (n.textContent ?? '').trim() === 'Menu for this event'
+);
+const sectionFont = sectionEl ? window.getComputedStyle(sectionEl).fontFamily : '';
+check('section titles set in Fraunces', sectionFont.includes('Fraunces'), sectionFont.slice(0, 60));
+const activeTab = [...window.document.querySelectorAll('[role="tab"],div')].find(
+  (n) => n.getAttribute('role') === 'tab' && (n.textContent ?? '').trim() === 'Overview'
+);
+const activeTabBg = activeTab ? window.getComputedStyle(activeTab).backgroundColor : '';
+check('active tab wears the one brand hue', activeTabBg === 'rgb(20, 83, 45)', activeTabBg);
+check(
+  'no decorative amber rule on the welcome screen',
+  ![...window.document.querySelectorAll('div')].some(
+    (n) => window.getComputedStyle(n).backgroundColor === 'rgb(232, 163, 61)'
+  )
 );
 
 check('switch role clickable', clickByText('Switch role'));
@@ -168,6 +190,10 @@ check('host workspace again', text().includes('Active as Priya Sharma'));
 check('caterers tab navigates', clickByText('Caterers'));
 await sleep(120);
 check('discover renders', text().includes('Verified Pilot Caterers'));
+check(
+  'vendor identity emblems render on the caterers tab',
+  [...window.document.querySelectorAll('img')].filter((n) => (n.getAttribute('src') ?? '').startsWith('data:image/png')).length >= 2
+);
 check('caterers orientation hint renders', text().includes('To plan an event, use Plan an event on the Overview tab'));
 check('no planner on the caterers tab', !text().includes('Choose the caterer'));
 
@@ -183,6 +209,33 @@ check('builder step 1 renders', text().includes('Choose the caterer'));
 check('caterer radio clickable', clickByLabelPrefix('Choose '));
 await sleep(120);
 check('builder dish step renders', text().includes('Pick the dishes'));
+check(
+  'dish-selection step carries the food imagery (where it earns its space)',
+  [...window.document.querySelectorAll('img')].filter((n) => (n.getAttribute('src') ?? '').startsWith('data:image/jpeg')).length >= 4
+);
+// Guest count: precision (type the exact number) + speed (±1 small, ±10 secondary).
+const guestField = [...window.document.querySelectorAll('[aria-label]')].find((n) =>
+  (n.getAttribute('aria-label') ?? '').startsWith('Guest count, ')
+);
+check('guest count field invites exact entry', Boolean(guestField));
+check('guest ±10 quick adjust works', clickByLabelPrefix('Increase guest count by 10'));
+await sleep(60);
+const guestFieldAfterStep = [...window.document.querySelectorAll('[aria-label]')].find((n) =>
+  (n.getAttribute('aria-label') ?? '').startsWith('Guest count, ')
+);
+check(
+  'guest +10 moved 80 → 90',
+  (guestFieldAfterStep?.getAttribute('aria-label') ?? '').startsWith('Guest count, 90')
+);
+check('guest ±1 nudge works', clickByLabelPrefix('Decrease guest count by 1'));
+await sleep(60);
+const guestFieldAfterNudge = [...window.document.querySelectorAll('[aria-label]')].find((n) =>
+  (n.getAttribute('aria-label') ?? '').startsWith('Guest count, ')
+);
+check(
+  'guest −1 moved 90 → 89',
+  (guestFieldAfterNudge?.getAttribute('aria-label') ?? '').startsWith('Guest count, 89')
+);
 check('builder safety step renders', text().includes('Allergies and dietary needs'));
 check('builder quote step renders', text().includes('Quote (estimate, not a bill)'));
 check('dish selectable', clickByLabelPrefix('Select '));

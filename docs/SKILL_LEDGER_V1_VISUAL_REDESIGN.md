@@ -51,3 +51,21 @@ claims); `interaction-and-motion.md` → no new motion; `product-and-session-wor
 Owner-supplied guidance now also includes **required food/event visual emphasis**
 (supersedes the earlier imagery note) — implemented as 4 generated dish photos matched by
 `src/dish-images.ts`, unknown dishes render no thumbnail rather than a wrong one.
+
+## Session 34 addendum (2026-12-14) — neutral single-hue reset
+
+Owner rejected the Session-33 preview; playbooks re-applied audit-first:
+`visual-review-and-anti-slop.md` → the screen-by-screen audit
+(`docs/UX_SCREEN_AUDIT.md`) was produced BEFORE any code, ranking reference lessons vs
+defects per screen; anti-slop redlines enforced harder (one hue, no decorative
+amber/green/beige, no wall-of-cards). `design-system-and-frontend.md` → semantic
+tokens defined first and contrast-measured in python before the first edit; single
+source of truth kept (`tokens.ts`); specified type roles (not "use a serif") and a
+View-drawn icon family with zero new dependencies. `responsive-and-accessible-ui.md` →
+320/360/390 width probes, computed-style DOM assertions, contrast pairs (27 + 26),
+meaning-never-colour-alone (text + glyph on every status/progress state);
+`security-and-privacy.md` → synthetic-boundary kept: vendor emblems are illustrations
+labelled by the fixtures' own "(Synthetic Fixture)" copy, no proof/verification claims
+added; `product-and-session-workflow.md` → records synced, owner-approval pause kept.
+Image-display tooling was wedged (disclosed in `docs/ux-audit/README.md`) — the
+verification plan fell back to pixel/region/DOM probes rather than agent eyeballing.

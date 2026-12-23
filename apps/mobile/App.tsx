@@ -38,7 +38,8 @@ import {
   defaultDemoPrincipal,
   eventOverviewModel,
   humanStatus,
-  nextStepGuidance
+  nextStepGuidance,
+  statusToneFor
 } from './src/first-journey';
 import { EventOverviewCard, PreviewChip, WelcomeScreen } from './src/first-journey-screens';
 import {
@@ -64,6 +65,9 @@ import {
 import { getAppDestinationsForRole } from './src/navigation';
 import { backActionFor, pushTabHistory } from './src/android-back';
 import { tokens } from './src/tokens';
+import { Icon } from './src/icon';
+import { GuestCountControl } from './src/guest-count-control';
+import { vendorEmblemFor } from './src/vendor-identities';
 import { useBrandFonts } from './src/font-loader';
 import {
   readFirstRunSeen,
@@ -899,13 +903,11 @@ export default function App({
                           </View>
                           {/* Decorative affordance: hidden from screen readers on both platforms,
                               because the accessible name already describes the action. */}
-                          <Text
-                            style={styles.identityChevron}
-                            accessibilityElementsHidden
-                            importantForAccessibility="no"
-                          >
-                            ›
-                          </Text>
+                                                      <Icon
+                              name="chevron"
+                              size={16}
+                              color={tokens.colors.textSecondary}
+                            />
                         </Pressable>
                       );
                     })}
@@ -958,17 +960,35 @@ export default function App({
                     Only caterers with recorded verification evidence appear here. Unverified draft
                     kitchens are hidden.
                   </Text>
-                  {verifiedVendors.map((v) => (
-                    <View key={v.id} style={styles.nestedCard}>
-                      <Text style={styles.cardHeading}>{v.displayName}</Text>
-                      <Text style={styles.bodySecondary}>
-                        {v.cuisines.join(' · ')} · {v.minGuests}–{v.maxGuests} guests
-                      </Text>
-                      <View style={[styles.pillSafe, { alignSelf: 'flex-start', marginTop: 6 }]}>
-                        <Text style={styles.pillSafeText}>{v.verificationStatus}</Text>
+                  {verifiedVendors.map((v) => {
+                    const emblem = vendorEmblemFor(v.id) ?? vendorEmblemFor(v.displayName);
+                    return (
+                      <View key={v.id} style={styles.vendorRow}>
+                        {emblem ? (
+                          <Image
+                            source={emblem.source}
+                            accessibilityLabel={emblem.label}
+                            style={styles.vendorEmblem}
+                          />
+                        ) : null}
+                        <View style={styles.vendorIdentity}>
+                          <Text style={styles.cardHeading}>{v.displayName}</Text>
+                          <Text style={styles.bodySecondary}>
+                            {v.cuisines.join(' · ')} · {v.minGuests}–{v.maxGuests} guests
+                          </Text>
+                          <View style={[styles.pillSafe, { alignSelf: 'flex-start', marginTop: 6 }]}>
+                            <Icon
+                              name="check"
+                              size={11}
+                              color={tokens.colors.safe}
+                              style={{ marginRight: 4 }}
+                            />
+                            <Text style={styles.pillSafeText}>{v.verificationStatus}</Text>
+                          </View>
+                        </View>
                       </View>
-                    </View>
-                  ))}
+                    );
+                  })}
                   <Text style={styles.caption}>
                     To plan an event, use Plan an event on the Overview tab — this tab stays
                     focused on browsing.
@@ -977,25 +997,13 @@ export default function App({
 
                 <View style={styles.card}>
                   <Text style={styles.sectionTitle}>Transparent Hybrid Quote Estimator</Text>
-                  <View style={styles.guestStepperRow}>
-                    <Pressable
-                      accessibilityRole="button"
-                      accessibilityLabel="Decrease guest count by 10"
-                      onPress={() => setGuestCount((g) => Math.max(30, g - 10))}
-                      style={styles.secondaryBtn}
-                    >
-                      <Text style={styles.secondaryBtnText}>− 10 Guests</Text>
-                    </Pressable>
-                    <Text style={styles.cardHeading}>{guestCount} Guests</Text>
-                    <Pressable
-                      accessibilityRole="button"
-                      accessibilityLabel="Increase guest count by 10"
-                      onPress={() => setGuestCount((g) => Math.min(250, g + 10))}
-                      style={styles.secondaryBtn}
-                    >
-                      <Text style={styles.secondaryBtnText}>+ 10 Guests</Text>
-                    </Pressable>
-                  </View>
+                  <GuestCountControl
+                    value={guestCount}
+                    min={30}
+                    max={250}
+                    onChange={setGuestCount}
+                    accessibilityLabelPrefix="Estimator guest count"
+                  />
 
                   <View style={{ gap: 6, marginTop: tokens.spacing.sm }}>
                     <Text style={styles.bodyPrimary}>
@@ -1070,8 +1078,10 @@ export default function App({
                           {b.guestCount} Guests ·{' '}
                           {(b.venueSummary.split(',')[0] ?? '').split(' (')[0] ?? ''}
                         </Text>
-                        <View style={styles.pillDark}>
-                          <Text style={styles.pillDarkText}>{humanStatus(b.status)}</Text>
+                        <View style={statusPillStyles(b.status).box}>
+                          <Text style={statusPillStyles(b.status).text}>
+                            {humanStatus(b.status)}
+                          </Text>
                         </View>
                       </View>
 
@@ -1079,7 +1089,9 @@ export default function App({
 
                       {/* Simulated request timeline (S29 event-builder slice): stages follow the
                           core's own transition table; client-facing only. */}
-                      {principal.role === 'client' ? <EventTimeline status={b.status} /> : null}
+                      {/* The progress tracker is existing state presented to every role that
+                          works the event (host tracks, crew/supervisor see where the job is). */}
+                      {principal.role !== 'vendor' ? <EventTimeline status={b.status} /> : null}
 
                       <View style={styles.nestedCard}>
                         <Text style={styles.cardHeading}>Allergy &amp; Dietary Safety Brief</Text>
@@ -1236,7 +1248,7 @@ export default function App({
                                   'Allergy brief acknowledged — you can now accept the order.'
                                 )
                               }
-                              style={styles.primaryBtn}
+                              style={({ pressed }) => [styles.primaryBtn, pressed && styles.primaryBtnPressed]}
                             >
                               <Text style={styles.primaryBtnText}>
                                 1. Acknowledge Allergy Brief
@@ -1261,7 +1273,7 @@ export default function App({
                                   'Order marked VENDOR_ACCEPTED.'
                                 )
                               }
-                              style={styles.primaryBtn}
+                              style={({ pressed }) => [styles.primaryBtn, pressed && styles.primaryBtnPressed]}
                             >
                               <Text style={styles.primaryBtnText}>Accept Catering Order</Text>
                             </Pressable>
@@ -1291,7 +1303,7 @@ export default function App({
                                   'Recorded PICKUP_COMPLETED.'
                                 )
                               }
-                              style={styles.primaryBtn}
+                              style={({ pressed }) => [styles.primaryBtn, pressed && styles.primaryBtnPressed]}
                             >
                               <Text style={styles.primaryBtnText}>
                                 Record Pickup &amp; Utensil Load
@@ -1318,7 +1330,7 @@ export default function App({
                                   'Recorded ARRIVED_AT_VENUE.'
                                 )
                               }
-                              style={styles.primaryBtn}
+                              style={({ pressed }) => [styles.primaryBtn, pressed && styles.primaryBtnPressed]}
                             >
                               <Text style={styles.primaryBtnText}>Record Venue Arrival</Text>
                             </Pressable>
@@ -1345,7 +1357,7 @@ export default function App({
                                   'Field safety brief read-confirmed.'
                                 )
                               }
-                              style={styles.secondaryBtn}
+                              style={({ pressed }) => [styles.secondaryBtn, pressed && styles.secondaryBtnPressed]}
                             >
                               <Text style={styles.secondaryBtnText}>
                                 Confirm Safety Brief Read
@@ -1372,7 +1384,7 @@ export default function App({
                                   'Recorded SERVING_STARTED.'
                                 )
                               }
-                              style={styles.primaryBtn}
+                              style={({ pressed }) => [styles.primaryBtn, pressed && styles.primaryBtnPressed]}
                             >
                               <Text style={styles.primaryBtnText}>Start Guest Serving</Text>
                             </Pressable>
@@ -1439,7 +1451,7 @@ export default function App({
                                   'Supervisor closed event (CLOSED).'
                                 )
                               }
-                              style={styles.primaryBtn}
+                              style={({ pressed }) => [styles.primaryBtn, pressed && styles.primaryBtnPressed]}
                             >
                               <Text style={styles.primaryBtnText}>Supervisor Closeout Sign-Off</Text>
                             </Pressable>
@@ -1465,15 +1477,43 @@ export default function App({
                   {destinations.find((d) => d.id === 'catalog')?.description}
                 </Text>
                 {vendorCatalog ? (
-                  <View style={styles.nestedCard}>
-                    <Text style={styles.cardHeading}>{vendorCatalog.displayName}</Text>
-                    <Text style={styles.bodySecondary}>
-                      {vendorCatalog.cuisines.join(' · ')} · {vendorCatalog.minGuests}–
-                      {vendorCatalog.maxGuests} guests
-                    </Text>
-                    <View style={[styles.pillSafe, { alignSelf: 'flex-start', marginTop: 6 }]}>
-                      <Text style={styles.pillSafeText}>{vendorCatalog.verificationStatus}</Text>
+                  <>
+                    {/* Presentable profile: synthetic demo emblem + identity + verification
+                        (fixture string, check glyph — never an invented badge or photo). */}
+                    <View style={styles.profileHeader}>
+                      {(() => {
+                        const emblem =
+                          vendorEmblemFor(vendorCatalog.id) ??
+                          vendorEmblemFor(vendorCatalog.displayName);
+                        return emblem ? (
+                          <Image
+                            source={emblem.source}
+                            accessibilityLabel={emblem.label}
+                            style={styles.profileEmblem}
+                          />
+                        ) : null;
+                      })()}
+                      <View style={styles.vendorIdentity}>
+                        <Text style={styles.sectionTitle}>{vendorCatalog.displayName}</Text>
+                        <Text style={styles.bodySecondary}>
+                          {vendorCatalog.cuisines.join(' · ')} · {vendorCatalog.minGuests}–
+                          {vendorCatalog.maxGuests} guests
+                        </Text>
+                        <View style={[styles.pillSafe, { alignSelf: 'flex-start', marginTop: 4 }]}>
+                          <Icon
+                            name="check"
+                            size={11}
+                            color={tokens.colors.safe}
+                            style={{ marginRight: 4 }}
+                          />
+                          <Text style={styles.pillSafeText}>
+                            {vendorCatalog.verificationStatus}
+                          </Text>
+                        </View>
+                      </View>
                     </View>
+                    <View style={styles.nestedCard}>
+                    <Text style={styles.cardHeading}>Declared menu &amp; allergens</Text>
                     {vendorCatalog.menuItems.map((item) => (
                       <View key={item.id} style={{ gap: 2, marginTop: 8 }}>
                         <Text style={styles.bodyPrimary}>
@@ -1496,7 +1536,8 @@ export default function App({
                         ) : null}
                       </View>
                     ))}
-                  </View>
+                    </View>
+                  </>
                 ) : (
                   <Text style={styles.bodySecondary}>
                     No caterer catalog is attached to this persona in the pilot fixtures.
@@ -1658,7 +1699,8 @@ const styles = StyleSheet.create({
     backgroundColor: tokens.colors.canvas
   },
   header: {
-    backgroundColor: tokens.colors.brand,
+    // Near-black chrome per the approved cube-logo identity — neutral, not a second hue.
+    backgroundColor: tokens.colors.chrome,
     paddingHorizontal: tokens.spacing.md,
     paddingVertical: 12,
     flexDirection: 'row',
@@ -1683,9 +1725,7 @@ const styles = StyleSheet.create({
     borderRadius: 8
   },
   headerTitle: {
-    ...tokens.type.display,
-    fontSize: 17,
-    lineHeight: 22,
+    ...tokens.type.section,
     color: tokens.colors.textOnBrand
   },
   headerSubtitle: {
@@ -1706,8 +1746,8 @@ const styles = StyleSheet.create({
     alignItems: 'center'
   },
   switchBtnPressed: {
-    // Uses the warm ivory at low opacity: no layout shift, clearly perceivable against deep green.
-    backgroundColor: 'rgba(246, 241, 225, 0.18)'
+    // White at low opacity: perceivable on the near-black header without a layout shift.
+    backgroundColor: 'rgba(255, 255, 255, 0.16)'
   },
   switchBtnText: {
     color: tokens.colors.textOnBrand,
@@ -1719,8 +1759,9 @@ const styles = StyleSheet.create({
     gap: tokens.spacing.md
   },
   subtleBar: {
-    // Role orientation bar: quiet green tint so "Active as …" reads as chrome, not event data.
-    backgroundColor: tokens.colors.brandSoft,
+    // Role orientation bar: neutral sunken fill — orientation chrome, not event data,
+    // and not a decorative green wash.
+    backgroundColor: tokens.colors.subtle,
     padding: 10,
     borderRadius: tokens.radius.sm,
     borderWidth: 1,
@@ -1780,12 +1821,12 @@ const styles = StyleSheet.create({
   },
   identityGroupLabel: {
     // Group headers orient the list; the accessible name carries the same text, so this is
-    // redundant visual labelling rather than the only cue. Deep green = brand structure.
+    // redundant visual labelling rather than the only cue. Neutral — structure, not status.
     fontSize: 11,
     fontWeight: '700',
     letterSpacing: 0.6,
     textTransform: 'uppercase',
-    color: tokens.colors.brand
+    color: tokens.colors.textSecondary
   },
   identityGroupTask: {
     // What the persona does, in one line — the missing orientation the owner asked for.
@@ -1833,12 +1874,7 @@ const styles = StyleSheet.create({
     fontSize: 12,
     color: tokens.colors.textSecondary
   },
-  identityChevron: {
-    fontSize: 20,
-    lineHeight: 22,
-    color: tokens.colors.accent, // turmeric chevron — quiet hospitality accent
-    paddingHorizontal: 2
-  },
+
   rowBetween: {
     flexDirection: 'row',
     justifyContent: 'space-between',
@@ -1870,6 +1906,12 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     fontSize: 14
   },
+  primaryBtnPressed: {
+    backgroundColor: tokens.colors.brandPressed
+  },
+  secondaryBtnPressed: {
+    backgroundColor: tokens.colors.pressOverlay
+  },
   secondaryBtn: {
     minHeight: tokens.touchTargetMin,
     backgroundColor: tokens.colors.surface,
@@ -1886,21 +1928,75 @@ const styles = StyleSheet.create({
     fontSize: 13
   },
   pillDark: {
-    backgroundColor: tokens.colors.brand,
+    // Status pill (neutral): the status words carry the meaning; colour is reserved for
+    // genuinely safe/dangerous states via pillSafe/pillDanger below.
+    backgroundColor: tokens.colors.subtle,
+    borderColor: tokens.colors.border,
+    borderWidth: 1,
     paddingHorizontal: 10,
     paddingVertical: 4,
     borderRadius: tokens.radius.pill
   },
   pillDarkText: {
-    color: tokens.colors.textOnBrand,
+    color: tokens.colors.textPrimary,
+    fontSize: 11,
+    fontWeight: '700'
+  },
+  pillDanger: {
+    backgroundColor: tokens.colors.dangerBg,
+    borderColor: tokens.colors.danger,
+    borderWidth: 1,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: tokens.radius.pill
+  },
+  pillDangerText: {
+    color: tokens.colors.danger,
     fontSize: 11,
     fontWeight: '700'
   },
   pillSafe: {
+    // Real status/verification only — check glyph + text, never colour alone.
+    flexDirection: 'row',
+    alignItems: 'center',
     backgroundColor: tokens.colors.safeBg,
     paddingHorizontal: 10,
     paddingVertical: 4,
     borderRadius: tokens.radius.pill
+  },
+  vendorRow: {
+    // Vendor presentation: emblem + identity, one row — imagery where it earns its space.
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: tokens.spacing.sm,
+    backgroundColor: tokens.colors.subtle,
+    borderRadius: tokens.radius.md,
+    padding: tokens.spacing.sm,
+    marginTop: 6
+  },
+  vendorEmblem: {
+    width: 56,
+    height: 56,
+    borderRadius: tokens.radius.sm,
+    borderColor: tokens.colors.border,
+    borderWidth: 1
+  },
+  vendorIdentity: {
+    flex: 1,
+    gap: 2
+  },
+  profileHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: tokens.spacing.sm,
+    marginBottom: tokens.spacing.xs
+  },
+  profileEmblem: {
+    width: 64,
+    height: 64,
+    borderRadius: tokens.radius.md,
+    borderColor: tokens.colors.border,
+    borderWidth: 1
   },
   pillSafeText: {
     color: tokens.colors.safe,
@@ -1932,20 +2028,11 @@ const styles = StyleSheet.create({
     marginTop: tokens.spacing.xs
   },
   nextStepHint: {
-    // "What happens next / who acts next" (V1 audit): a boxed, quiet line so the next mover
-    // is unmistakable without shouting over the event facts. Turmeric left rule = guidance.
+    // "What happens next / who acts next": a quiet sunken block — structure, no coloured
+    // decorative rule (amber accents removed by the neutral reset).
     backgroundColor: tokens.colors.subtle,
-    borderLeftColor: tokens.colors.accentFill,
-    borderLeftWidth: 3,
-    borderColor: tokens.colors.border,
-    borderBottomColor: tokens.colors.border,
-    borderBottomWidth: 1,
-    borderRightColor: tokens.colors.border,
-    borderRightWidth: 1,
-    borderTopColor: tokens.colors.border,
-    borderTopWidth: 1,
     borderRadius: tokens.radius.md,
-    color: tokens.colors.textSecondary,
+    color: tokens.colors.textPrimary,
     fontSize: 13,
     lineHeight: 19,
     padding: 10
@@ -1987,3 +2074,15 @@ const styles = StyleSheet.create({
     color: tokens.colors.textOnBrand
   }
 });
+
+/**
+ * Status pill tone: colour only where the status IS the meaning — accepted/completed/
+ * confirmed/progress stages earn the safe chip, rejected/cancelled the danger chip, and
+ * everything else (awaiting, in review) stays neutral. The words are always present.
+ */
+function statusPillStyles(status: string): { box: object[]; text: object[] } {
+  const tone = statusToneFor(status);
+  if (tone === 'danger') return { box: [styles.pillDanger], text: [styles.pillDangerText] };
+  if (tone === 'safe') return { box: [styles.pillSafe], text: [styles.pillSafeText] };
+  return { box: [styles.pillDark], text: [styles.pillDarkText] };
+}

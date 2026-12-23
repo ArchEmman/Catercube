@@ -47,6 +47,9 @@ import { eventTimelineModel } from './event-builder';
 import { dishImageFor } from './dish-images';
 import { formatEventDate } from './first-journey';
 import { tokens } from './tokens';
+import { Icon } from './icon';
+import { GuestCountControl } from './guest-count-control';
+import { vendorEmblemFor } from './vendor-identities';
 
 /**
  * S29 event-builder screens (see `docs/SKILL_LEDGER_S29_EVENT_BUILDER.md`).
@@ -367,6 +370,17 @@ export function PlanEventCard({
               pressed && builderStyles.chipPressed
             ]}
           >
+            {(() => {
+              const emblem =
+                vendorEmblemFor(option.id) ?? vendorEmblemFor(option.displayName);
+              return emblem ? (
+                <Image
+                  source={emblem.source}
+                  accessibilityLabel={emblem.label}
+                  style={builderStyles.vendorEmblem}
+                />
+              ) : null;
+            })()}
             <View style={builderStyles.vendorText}>
               <Text
                 style={[
@@ -380,6 +394,11 @@ export function PlanEventCard({
                 {option.cuisines.join(' · ')} · serves {option.minGuests}–{option.maxGuests} guests
               </Text>
             </View>
+            {draft.vendorId === option.id ? (
+              <View accessibilityElementsHidden importantForAccessibility="no">
+                <Icon name="check" size={18} color={tokens.colors.textPrimary} />
+              </View>
+            ) : null}
           </Pressable>
         ))}
       </View>
@@ -394,8 +413,9 @@ export function PlanEventCard({
             <Text style={builderStyles.body}>
               Per-plate price and allergen information come from the caterer's declared menu.
             </Text>
-            {vendor.menuItems.map((item) => {
+            {vendor.menuItems.map((item, itemIndex) => {
               const selected = draft.selectedItemIds.includes(item.id);
+              const isLastDish = itemIndex === vendor.menuItems.length - 1;
               return (
                 <React.Fragment key={item.id}>
                 <Pressable
@@ -411,6 +431,7 @@ export function PlanEventCard({
                   }
                   style={({ pressed }) => [
                     builderStyles.dishRow,
+                    isLastDish && builderStyles.dishRowLast,
                     selected && builderStyles.dishRowSelected,
                     pressed && builderStyles.chipPressed
                   ]}
@@ -447,6 +468,11 @@ export function PlanEventCard({
                       </Text>
                     ) : null}
                   </View>
+                  {selected ? (
+                    <View style={builderStyles.dishCheck} accessibilityElementsHidden importantForAccessibility="no">
+                      <Icon name="check" size={18} color={tokens.colors.textPrimary} />
+                    </View>
+                  ) : null}
                 </Pressable>
                 {selected ? (
                   <View style={builderStyles.customizationBlock}>
@@ -505,29 +531,14 @@ export function PlanEventCard({
 
           <View ref={setSectionRef('guests')} style={builderStyles.section}>
             <Text style={builderStyles.sectionTitle}>3 · Guests and day</Text>
-            <View style={builderStyles.stepperRow}>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Decrease guest count by 10"
-                onPress={() =>
-                  handleDraft({ guestCount: Math.max(vendor.minGuests, draft.guestCount - 10) })
-                }
-                style={builderStyles.stepperButton}
-              >
-                <Text style={builderStyles.stepperButtonText}>− 10</Text>
-              </Pressable>
-              <Text style={builderStyles.stepperValue}>{draft.guestCount} guests</Text>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Increase guest count by 10"
-                onPress={() =>
-                  handleDraft({ guestCount: Math.min(vendor.maxGuests, draft.guestCount + 10) })
-                }
-                style={builderStyles.stepperButton}
-              >
-                <Text style={builderStyles.stepperButtonText}>+ 10</Text>
-              </Pressable>
-            </View>
+            {/* Precision + speed: type the exact count (numeric keypad), ±1 for nudges,
+                secondary ±10 for big moves — clamped to this vendor's real bounds. */}
+            <GuestCountControl
+              value={draft.guestCount}
+              min={vendor.minGuests}
+              max={vendor.maxGuests}
+              onChange={(guestCount) => handleDraft({ guestCount })}
+            />
             <View style={builderStyles.stepperRow}>
               <Pressable
                 accessibilityRole="button"
@@ -769,27 +780,33 @@ export function PlanEventCard({
                 request.
               </Text>
             ) : (
-              review.flags.map((flag: SafetyFlag) => (
-                <View key={flag.id} style={builderStyles.flagRow}>
-                  <Text style={builderStyles.flagText}>
-                    {flag.severity === 'critical' ? '⚠ ' : ''}
-                    {flag.message}
-                  </Text>
-                  {flag.requiresClientAcknowledgement ? (
-                    <Chip
-                      label="I have read this"
-                      selected={draft.acknowledgedFlagIds.includes(flag.id)}
-                      onPress={() =>
-                        handleDraft({
-                          acknowledgedFlagIds: draft.acknowledgedFlagIds.includes(flag.id)
-                            ? draft.acknowledgedFlagIds.filter((id) => id !== flag.id)
-                            : [...draft.acknowledgedFlagIds, flag.id]
-                        })
-                      }
-                    />
-                  ) : null}
-                </View>
-              ))
+              <View style={builderStyles.safetyFrame}>
+                {review.flags.map((flag: SafetyFlag) => (
+                  <View key={flag.id} style={builderStyles.flagRow}>
+                    {flag.severity === 'critical' ? (
+                      <View style={builderStyles.flagIcon} accessibilityElementsHidden importantForAccessibility="no">
+                        <Icon name="bang" size={14} color={tokens.colors.warn} />
+                      </View>
+                    ) : null}
+                    <View style={builderStyles.flagCol}>
+                      <Text style={builderStyles.flagText}>{flag.message}</Text>
+                      {flag.requiresClientAcknowledgement ? (
+                        <Chip
+                          label="I have read this"
+                          selected={draft.acknowledgedFlagIds.includes(flag.id)}
+                          onPress={() =>
+                            handleDraft({
+                              acknowledgedFlagIds: draft.acknowledgedFlagIds.includes(flag.id)
+                                ? draft.acknowledgedFlagIds.filter((id) => id !== flag.id)
+                                : [...draft.acknowledgedFlagIds, flag.id]
+                            })
+                          }
+                        />
+                      ) : null}
+                    </View>
+                  </View>
+                ))}
+              </View>
             )}
             <FieldError message={fieldErrors?.safetyAcknowledgement} />
           </View>
@@ -896,17 +913,24 @@ export function EventTimeline({ status }: { status: string }): React.JSX.Element
     >
       {stages.map((stage, index) => (
         <View key={stage.status} style={builderStyles.timelineRow}>
-          <Text
-            style={[
-              builderStyles.timelineDot,
-              stage.state === 'done' && builderStyles.timelineDotDone,
-              stage.state === 'current' && builderStyles.timelineDotCurrent
-            ]}
+          <View
+            style={builderStyles.timelineDot}
             accessibilityElementsHidden
             importantForAccessibility="no"
           >
-            {stage.state === 'done' ? '✓' : stage.state === 'current' ? '●' : '○'}
-          </Text>
+            <Icon
+              name={stage.state === 'done' ? 'check' : stage.state === 'current' ? 'dot' : 'ring'}
+              size={stage.state === 'current' ? 11 : 13}
+              strokeWidth={2}
+              color={
+                stage.state === 'done'
+                  ? tokens.colors.safe
+                  : stage.state === 'current'
+                    ? tokens.colors.brand
+                    : tokens.colors.borderStrong
+              }
+            />
+          </View>
           <Text
             style={[
               builderStyles.timelineLabel,
@@ -965,10 +989,8 @@ const builderStyles = StyleSheet.create({
     paddingTop: tokens.spacing.sm
   },
   sectionTitle: {
-    // Serif step headings (hospitality voice); operational copy stays Plex.
-    ...tokens.type.title,
-    fontSize: 15,
-    lineHeight: 20,
+    // Section role: Fraunces 17/22 — hospitality voice on structure; data stays Plex.
+    ...tokens.type.section,
     color: tokens.colors.textPrimary
   },
   vendorRow: {
@@ -998,21 +1020,33 @@ const builderStyles = StyleSheet.create({
   vendorNameSelected: {
     fontWeight: '700' // IBM Plex Sans tops out at 700 — pair weight with a real face
   },
-  dishRow: {
-    alignItems: 'center',
+  vendorEmblem: {
+    width: 48,
+    height: 48,
+    borderRadius: tokens.radius.sm,
     borderColor: tokens.colors.border,
-    borderRadius: tokens.radius.md,
-    borderWidth: 1,
+    borderWidth: 1
+  },
+  dishRow: {
+    // Grouped list row, not a card per dish: dividers do the separating (owner: no wall
+    // of identical outlined cards). Selection = sunken fill + check glyph, never colour alone.
+    alignItems: 'center',
+    borderBottomColor: tokens.colors.border,
+    borderBottomWidth: 1,
     flexDirection: 'row',
     gap: tokens.spacing.sm,
     minHeight: tokens.touchTargetMin,
-    paddingHorizontal: tokens.spacing.sm,
-    paddingVertical: tokens.spacing.xs
+    paddingVertical: tokens.spacing.sm
+  },
+  dishRowLast: {
+    borderBottomWidth: 0
   },
   dishRowSelected: {
-    borderColor: tokens.colors.borderStrong,
     backgroundColor: tokens.colors.subtle,
-    borderWidth: 2
+    borderBottomColor: tokens.colors.borderStrong
+  },
+  dishCheck: {
+    marginLeft: 'auto'
   },
   dishThumb: {
     // Food-led dish browsing: photo first, operational details beside it.
@@ -1062,8 +1096,8 @@ const builderStyles = StyleSheet.create({
     textAlign: 'center'
   },
   input: {
-    backgroundColor: tokens.colors.subtle,
-    borderColor: tokens.colors.border,
+    backgroundColor: tokens.colors.surface,
+    borderColor: tokens.colors.borderStrong,
     borderRadius: tokens.radius.md,
     borderWidth: 1,
     color: tokens.colors.textPrimary,
@@ -1106,7 +1140,23 @@ const builderStyles = StyleSheet.create({
     fontWeight: '700'
   },
   flagRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: tokens.spacing.sm
+  },
+  flagIcon: {
+    marginTop: 2
+  },
+  flagCol: {
+    flex: 1,
     gap: tokens.spacing.xs
+  },
+  safetyFrame: {
+    // Careful, not alarming: a sunken review block (no red wash unless a real flag says so).
+    backgroundColor: tokens.colors.subtle,
+    borderRadius: tokens.radius.md,
+    gap: tokens.spacing.sm,
+    padding: tokens.spacing.sm
   },
   flagText: {
     color: tokens.colors.textPrimary,
@@ -1114,9 +1164,11 @@ const builderStyles = StyleSheet.create({
     lineHeight: 18
   },
   quoteTotal: {
-    color: tokens.colors.textPrimary,
-    fontSize: 16,
-    fontWeight: '700'
+    // Money: numeric role — Plex semibold, tabular figures.
+    ...tokens.type.numeric,
+    fontSize: 17,
+    lineHeight: 22,
+    color: tokens.colors.textPrimary
   },
   termsText: {
     color: tokens.colors.textSecondary,
@@ -1271,10 +1323,9 @@ const builderStyles = StyleSheet.create({
     fontWeight: '700'
   },
   stepValue: {
+    ...tokens.type.numeric,
     color: tokens.colors.textPrimary,
-    fontSize: 14,
-    fontWeight: '700',
-    minWidth: 34,
+    minWidth: 40,
     textAlign: 'center'
   },
   /* ---- User-reported entries + validation summary (V1 findings round 2) ---- */
@@ -1347,16 +1398,9 @@ const builderStyles = StyleSheet.create({
     gap: tokens.spacing.sm
   },
   timelineDot: {
-    color: tokens.colors.textSecondary,
-    fontSize: 13,
-    lineHeight: 20,
-    width: 16
-  },
-  timelineDotDone: {
-    color: tokens.colors.safe
-  },
-  timelineDotCurrent: {
-    color: tokens.colors.textPrimary
+    alignItems: 'center',
+    justifyContent: 'center',
+    width: 18
   },
   timelineLabel: {
     color: tokens.colors.textPrimary,
@@ -1551,7 +1595,7 @@ export function EquipmentReturnCard({
                           group.decrementDisabled && builderStyles.stepButtonDisabled
                         ]}
                       >
-                        <Text style={builderStyles.stepButtonText}>−</Text>
+                        <Icon name="minus" size={16} color={tokens.colors.textPrimary} />
                       </Pressable>
                       <Text
                         style={builderStyles.stepValue}
@@ -1573,7 +1617,7 @@ export function EquipmentReturnCard({
                           group.incrementDisabled && builderStyles.stepButtonDisabled
                         ]}
                       >
-                        <Text style={builderStyles.stepButtonText}>+</Text>
+                        <Icon name="plus" size={16} color={tokens.colors.textPrimary} />
                       </Pressable>
                     </View>
                   </View>

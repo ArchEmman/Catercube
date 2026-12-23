@@ -44,6 +44,8 @@ globalThis.__rnRequire = (id) => {
   if (s.includes('avial-appam')) return { uri: __asset('../apps/mobile/assets/menu/avial-appam.jpg', 'image/jpeg') };
   if (s.includes('dal-pulao')) return { uri: __asset('../apps/mobile/assets/menu/dal-pulao.jpg', 'image/jpeg') };
   if (s.includes('coconut-payasam')) return { uri: __asset('../apps/mobile/assets/menu/coconut-payasam.jpg', 'image/jpeg') };
+  if (s.includes('dakshin-hearth')) return { uri: __asset('../apps/mobile/assets/vendor/dakshin-hearth.png', 'image/png') };
+  if (s.includes('konkan-leaf')) return { uri: __asset('../apps/mobile/assets/vendor/konkan-leaf.png', 'image/png') };
   if (s.includes('catercube-icon')) return { uri: __asset('../apps/mobile/assets/brand/catercube-icon.png', 'image/png') };
   return { uri: __transparent };
 };
