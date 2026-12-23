@@ -30,6 +30,12 @@ deferred until after owner approval; larger-text/gesture/safe-area/device checks
 with the device checklist (no APK built or authorized). **Open decision (blocks any rebuild):**
 owner picks Treatment A vs B and approves the visual direction in the live preview; ledger
 `docs/SKILL_LEDGER_V1_VISUAL_REDESIGN.md`, direction note `docs/UX_REDESIGN_DIRECTION.md` §status.
+**CI audit gate:** the push-triggered `npm audit --audit-level=high` gate started failing on
+`plist <5.0.1` (GHSA-rwwr-mcmf-whxp) through expo → config-plugins → xcode → simple-plist, with
+no non-breaking upstream fix (simple-plist still pins `plist ^3`; `npm audit fix --force` would
+install expo@46). Fixed with a root `overrides: { "plist": "^5.0.1" }` — plist 5 is ESM-only but
+loads fine through simple-plist on Node ≥22 (`require(esm)`), audit now **0 vulnerabilities**;
+typecheck/tests/smoke/rendercheck re-verified green after the full lock re-resolve.
 
 **Update (Session 31 round 20, 2026-12-14 — TWO PR #3 REVIEW BLOCKERS FIXED; gates green;
 NO build; PR #3 kept OPEN for review):** (1) **Custom-only allergy** — submitting with only
