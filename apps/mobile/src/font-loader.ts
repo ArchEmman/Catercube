@@ -1,47 +1,34 @@
 /**
- * Brand font loading for the two review treatments (OFL fonts bundled via npm — no runtime
- * CDN, no telemetry).
+ * Brand font loading (OFL fonts bundled via npm — no runtime CDN, no telemetry).
  *
- * Web (Arena preview and expo web): grouped @font-face rules so inherited text resolves the
- * right weight (400–800) instead of synthesising bold from a single face; the per-face family
- * names used by `tokens.type.*` are registered too. Native: expo-font registers each face
- * family exactly as named in the tokens — the full native body-text pass happens only after
- * the owner approves a direction.
+ * Pairing: Fraunces (display: dates, titles, totals) + IBM Plex Sans (UI/body: controls,
+ * lists, data). Web (Arena preview and expo web): grouped @font-face rules so inherited
+ * text resolves the right weight (400–700) instead of synthesising bold from a single
+ * face; the per-face family names used by `tokens.type.*` are registered too. Native:
+ * expo-font registers each face family exactly as named in the tokens — the full native
+ * body-text pass happens after the owner approves the direction.
  *
  * Harness notes: `.rendercheck/build-live.mjs` stubs `expo-font` and loads `.ttf` as file
- * assets; the node SSR harness never runs effects, so the dynamic native require is inert there.
+ * assets; the node SSR harness never runs effects, so the dynamic native require is inert
+ * there.
  */
 import { useEffect } from 'react';
 import { Platform } from 'react-native';
-import { activeTreatmentId, type TreatmentId } from './tokens';
 
 interface FontFace {
   readonly family: string;
-  readonly weight: 400 | 500 | 600 | 700 | 800;
+  readonly weight: 400 | 500 | 600 | 700;
   readonly file: unknown;
 }
 
-function facesFor(treatment: TreatmentId): readonly FontFace[] {
-  if (treatment === 'B') {
-    return [
-      { family: 'Archivo_600SemiBold', weight: 600, file: require('@expo-google-fonts/archivo/600SemiBold/Archivo_600SemiBold.ttf') },
-      { family: 'Archivo_700Bold', weight: 700, file: require('@expo-google-fonts/archivo/700Bold/Archivo_700Bold.ttf') },
-      { family: 'IBMPlexSans_400Regular', weight: 400, file: require('@expo-google-fonts/ibm-plex-sans/400Regular/IBMPlexSans_400Regular.ttf') },
-      { family: 'IBMPlexSans_500Medium', weight: 500, file: require('@expo-google-fonts/ibm-plex-sans/500Medium/IBMPlexSans_500Medium.ttf') },
-      { family: 'IBMPlexSans_600SemiBold', weight: 600, file: require('@expo-google-fonts/ibm-plex-sans/600SemiBold/IBMPlexSans_600SemiBold.ttf') },
-      { family: 'IBMPlexSans_700Bold', weight: 700, file: require('@expo-google-fonts/ibm-plex-sans/700Bold/IBMPlexSans_700Bold.ttf') }
-    ];
-  }
-  return [
-    { family: 'Fraunces_600SemiBold', weight: 600, file: require('@expo-google-fonts/fraunces/600SemiBold/Fraunces_600SemiBold.ttf') },
-    { family: 'Fraunces_700Bold', weight: 700, file: require('@expo-google-fonts/fraunces/700Bold/Fraunces_700Bold.ttf') },
-    { family: 'Inter_400Regular', weight: 400, file: require('@expo-google-fonts/inter/400Regular/Inter_400Regular.ttf') },
-    { family: 'Inter_500Medium', weight: 500, file: require('@expo-google-fonts/inter/500Medium/Inter_500Medium.ttf') },
-    { family: 'Inter_600SemiBold', weight: 600, file: require('@expo-google-fonts/inter/600SemiBold/Inter_600SemiBold.ttf') },
-    { family: 'Inter_700Bold', weight: 700, file: require('@expo-google-fonts/inter/700Bold/Inter_700Bold.ttf') },
-    { family: 'Inter_800ExtraBold', weight: 800 as unknown as 700, file: require('@expo-google-fonts/inter/800ExtraBold/Inter_800ExtraBold.ttf') }
-  ];
-}
+const FACES: readonly FontFace[] = [
+  { family: 'Fraunces_600SemiBold', weight: 600, file: require('@expo-google-fonts/fraunces/600SemiBold/Fraunces_600SemiBold.ttf') },
+  { family: 'Fraunces_700Bold', weight: 700, file: require('@expo-google-fonts/fraunces/700Bold/Fraunces_700Bold.ttf') },
+  { family: 'IBMPlexSans_400Regular', weight: 400, file: require('@expo-google-fonts/ibm-plex-sans/400Regular/IBMPlexSans_400Regular.ttf') },
+  { family: 'IBMPlexSans_500Medium', weight: 500, file: require('@expo-google-fonts/ibm-plex-sans/500Medium/IBMPlexSans_500Medium.ttf') },
+  { family: 'IBMPlexSans_600SemiBold', weight: 600, file: require('@expo-google-fonts/ibm-plex-sans/600SemiBold/IBMPlexSans_600SemiBold.ttf') },
+  { family: 'IBMPlexSans_700Bold', weight: 700, file: require('@expo-google-fonts/ibm-plex-sans/700Bold/IBMPlexSans_700Bold.ttf') }
+];
 
 /** Metro/esbuild hand back a URL string or an asset descriptor; anything else is skipped. */
 function assetUrl(file: unknown): string | null {
@@ -67,12 +54,12 @@ function groupedCss(group: string, faces: readonly FontFace[], urls: readonly st
 }
 
 /**
- * Load the active treatment's faces. One effect, platform-branched inside — hook order is
- * identical on every platform.
+ * Load the brand faces. One effect, platform-branched inside — hook order is identical
+ * on every platform.
  */
 export function useBrandFonts(): void {
   useEffect(() => {
-    const faces = facesFor(activeTreatmentId);
+    const faces = FACES;
     if (Platform.OS === 'web') {
       const g = globalThis as {
         document?: {
@@ -90,10 +77,10 @@ export function useBrandFonts(): void {
       const rules = faces
         .map((f, i) => faceCss(f.family, f.weight, urls[i]!))
         .join('');
-      const bodyGroup = activeTreatmentId === 'B' ? 'CaterCubeBodyB' : 'CaterCubeBodyA';
-      const displayGroup = activeTreatmentId === 'B' ? 'CaterCubeDisplayB' : 'CaterCubeDisplayA';
-      const bodyFaces = faces.filter((f) => f.family.startsWith('Inter_') || f.family.startsWith('IBMPlexSans_'));
-      const displayFaces = faces.filter((f) => f.family.startsWith('Fraunces_') || f.family.startsWith('Archivo_'));
+      const bodyGroup = 'CaterCubeBody';
+      const displayGroup = 'CaterCubeDisplay';
+      const bodyFaces = faces.filter((f) => f.family.startsWith('IBMPlexSans_'));
+      const displayFaces = faces.filter((f) => f.family.startsWith('Fraunces_'));
       const bodyUrls = bodyFaces.map((f) => assetUrl(f.file)).filter((u): u is string => u !== null);
       const displayUrls = displayFaces.map((f) => assetUrl(f.file)).filter((u): u is string => u !== null);
       const style = doc.createElement('style');

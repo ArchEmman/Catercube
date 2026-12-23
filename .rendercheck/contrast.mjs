@@ -10,10 +10,11 @@ const ratio = (a, b) => {
   return (l1 + 0.05) / (l2 + 0.05);
 };
 const T = {
-  canvas: '#faf9f6', surface: '#ffffff', subtle: '#f4f1ea', brand: '#0d0d0b',
-  textPrimary: '#141413', textSecondary: '#4a4a44', textOnBrand: '#f4f1ea',
-  border: '#dfd9cd', borderStrong: '#141413', safe: '#14532d', safeBg: '#dcfce7',
-  warn: '#92400e', warnBg: '#fef3c7', danger: '#991b1b', dangerBg: '#fee2e2'
+  canvas: '#f8f2e3', surface: '#fffdf7', subtle: '#f0e7d2', brand: '#17432e',
+  brandSoft: '#e6eee7', textPrimary: '#18291f', textSecondary: '#4d5a51',
+  textOnBrand: '#f6f1e1', border: '#e3d9c2', borderStrong: '#18291f',
+  safe: '#14532d', safeBg: '#e3f0e4', warn: '#8a5200', warnBg: '#fbeecb',
+  danger: '#9b2c1f', dangerBg: '#fbe8e3', accent: '#8a5200', accentFill: '#e8a33d'
 };
 const pairs = [
   ['body text on card', T.textSecondary, T.surface, 13, 'normal'],
@@ -22,7 +23,10 @@ const pairs = [
   ['error text on error bg', T.danger, T.dangerBg, 13, 'normal'],
   ['warn banner text', T.warn, T.warnBg, 13, 'normal'],
   ['primary button label', T.textOnBrand, T.brand, 15, 'normal'],
-  ['primary button label (pressed)', T.textOnBrand, '#2b2b26', 15, 'normal'],
+  ['primary button label (pressed)', T.textOnBrand, '#0f2f20', 15, 'normal'],
+  ['turmeric accent on card', T.accent, T.surface, 13, 'normal'],
+  ['ink label on turmeric fill', T.textPrimary, T.accentFill, 13, 'normal'],
+  ['preview chip on green tint', T.safe, T.brandSoft, 12, 'normal'],
   ['disabled button label', T.textPrimary, T.border, 15, 'normal'],
   ['field label on card', T.textPrimary, T.surface, 13, 'normal'],
   ['input text on subtle field', T.textPrimary, T.subtle, 16, 'normal'],

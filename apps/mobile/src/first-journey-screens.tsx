@@ -23,7 +23,8 @@ import {
   createReducedMotionTracker,
   type MotionPreferenceState
 } from './motion-preference';
-import { activeTreatmentId, tokens } from './tokens';
+import { tokens } from './tokens';
+import { dishImageFor } from './dish-images';
 
 /**
  * Presentational surfaces for the redesigned pilot first journey.
@@ -47,9 +48,8 @@ export function PreviewChip(): React.JSX.Element {
 
 /**
  * The product journey as a quiet strip on the welcome screen — the four stages the pilot walk
- * through, told with type and rules only (no imagery, no animation, no press targets). Both
- * treatments render the same content; the tokens carry the art direction (A: serif numerals
- * over hairlines, B: accent numerals on a firmer rail).
+ * through, told with type and rules only (no imagery, no animation, no press targets):
+ * turmeric serif numerals over hairlines — hospitality warmth, operational clarity.
  */
 const JOURNEY_STAGES = [
   { n: '01', label: 'Plan', hint: 'caterer, dishes, guests, venue' },
@@ -228,6 +228,7 @@ export function WelcomeScreen({ onAck }: { onAck: () => void }): React.JSX.Eleme
           { transform: [{ rotate: roll.interpolate({ inputRange: [-14, 14], outputRange: ['-14deg', '14deg'] }) }, { scale }] }
         ]}
       />
+      <View style={welcomeStyles.accentRule} accessible={false} />
       <Animated.Text style={[welcomeStyles.headline, welcomeStyles.copyAnim, { opacity: copy }]}>
         {FIRST_RUN_HEADLINE}
       </Animated.Text>
@@ -279,14 +280,26 @@ export function EventOverviewCard({ model }: { model: EventOverviewModel }): Rea
 
       <View style={overviewStyles.section}>
         <Text style={overviewStyles.sectionTitle}>Menu for this event</Text>
-        {model.menuHighlights.map((item) => (
-          <View key={item.key} style={overviewStyles.menuRow}>
-            <Text style={overviewStyles.menuName}>
-              {item.name} <Text style={overviewStyles.menuCategory}>({item.category})</Text>
-            </Text>
-            <Text style={overviewStyles.menuMeta}>{item.allergenNote}</Text>
-          </View>
-        ))}
+        {model.menuHighlights.map((item) => {
+          const image = dishImageFor(item.name);
+          return (
+            <View key={item.key} style={overviewStyles.menuRow}>
+              {image ? (
+                <Image
+                  source={image}
+                  accessibilityLabel={`${item.name} — illustrative photo`}
+                  style={overviewStyles.menuThumb}
+                />
+              ) : null}
+              <View style={overviewStyles.menuTextCol}>
+                <Text style={overviewStyles.menuName}>
+                  {item.name} <Text style={overviewStyles.menuCategory}>({item.category})</Text>
+                </Text>
+                <Text style={overviewStyles.menuMeta}>{item.allergenNote}</Text>
+              </View>
+            </View>
+          );
+        })}
       </View>
 
       <View style={overviewStyles.section}>
@@ -326,13 +339,15 @@ const previewStyles = StyleSheet.create({
   },
   chip: {
     alignSelf: 'flex-start',
-    backgroundColor: tokens.colors.subtle,
+    backgroundColor: tokens.colors.brandSoft,
+    borderColor: tokens.colors.border,
+    borderWidth: 1,
     borderRadius: tokens.radius.pill,
     paddingHorizontal: 10,
     paddingVertical: 3
   },
   chipText: {
-    color: tokens.colors.textSecondary,
+    color: tokens.colors.safe, // green disclosure chip — quiet, on-palette (7.7:1)
     fontSize: 12,
     fontWeight: '600'
   }
@@ -358,9 +373,16 @@ const overviewStyles = StyleSheet.create({
   nextStep: {
     // Guidance box: quiet but boxed so it reads as "the next move", not event facts.
     backgroundColor: tokens.colors.subtle,
+    borderLeftColor: tokens.colors.accentFill,
+    borderLeftWidth: 3,
     borderColor: tokens.colors.border,
+    borderBottomColor: tokens.colors.border,
+    borderBottomWidth: 1,
+    borderRightColor: tokens.colors.border,
+    borderRightWidth: 1,
+    borderTopColor: tokens.colors.border,
+    borderTopWidth: 1,
     borderRadius: tokens.radius.md,
-    borderWidth: 1,
     color: tokens.colors.textSecondary,
     fontSize: 13,
     lineHeight: 19,
@@ -390,12 +412,29 @@ const overviewStyles = StyleSheet.create({
     paddingTop: tokens.spacing.sm
   },
   sectionTitle: {
+    // Serif section headings carry the hospitality voice; body stays operational Plex.
+    ...tokens.type.title,
+    fontSize: 15,
+    lineHeight: 20,
     color: tokens.colors.textPrimary,
-    fontSize: 14,
-    fontWeight: '700',
     marginBottom: 2
   },
   menuRow: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    gap: tokens.spacing.sm,
+    marginTop: 4
+  },
+  menuThumb: {
+    // Food-led menu browsing: a real photo per dish, framed like a menu card.
+    borderColor: tokens.colors.border,
+    borderRadius: tokens.radius.sm,
+    borderWidth: 1,
+    height: 56,
+    width: 56
+  },
+  menuTextCol: {
+    flex: 1,
     gap: 1
   },
   menuName: {
@@ -412,9 +451,10 @@ const overviewStyles = StyleSheet.create({
     fontSize: 12
   },
   quoteTotal: {
-    color: tokens.colors.textPrimary,
-    fontSize: 16,
-    fontWeight: '700'
+    ...tokens.type.title,
+    fontSize: 17,
+    lineHeight: 22,
+    color: tokens.colors.textPrimary
   },
   rateNotice: {
     color: tokens.colors.textSecondary,
@@ -462,6 +502,13 @@ const welcomeStyles = StyleSheet.create({
     gap: tokens.spacing.sm,
     width: '100%'
   },
+  accentRule: {
+    // Static turmeric rule under the logo — hospitality warmth without animation or gradient.
+    backgroundColor: tokens.colors.accentFill,
+    borderRadius: 2,
+    height: 4,
+    width: 44
+  },
   copyAnim: {},
   cta: {
     backgroundColor: tokens.colors.brand,
@@ -472,7 +519,7 @@ const welcomeStyles = StyleSheet.create({
     width: '100%'
   },
   ctaPressed: {
-    backgroundColor: '#2b2b26'
+    backgroundColor: '#0f2f20' // pressed deep green (contrast.mjs pins this pair)
   },
   ctaText: {
     color: tokens.colors.textOnBrand,
@@ -508,7 +555,7 @@ const journeyStyles = StyleSheet.create({
     ...tokens.type.label,
     fontFamily: tokens.fonts.display,
     fontSize: 13,
-    color: activeTreatmentId === 'B' ? tokens.colors.accent : tokens.colors.textSecondary,
+    color: tokens.colors.accent, // turmeric serif numerals — AA on ivory (5.72:1)
     width: 22
   },
   step: {
@@ -559,12 +606,13 @@ const ribbonStyles = StyleSheet.create({
     backgroundColor: tokens.colors.surface
   },
   markerComplete: {
-    backgroundColor: tokens.colors.textSecondary,
-    borderColor: tokens.colors.textSecondary
+    // Completed stages read green (safe semantics), current reads turmeric.
+    backgroundColor: tokens.colors.safe,
+    borderColor: tokens.colors.safe
   },
   markerCurrent: {
-    backgroundColor: activeTreatmentId === 'B' ? tokens.colors.accent : tokens.colors.textPrimary,
-    borderColor: activeTreatmentId === 'B' ? tokens.colors.accent : tokens.colors.textPrimary,
+    backgroundColor: tokens.colors.accentFill,
+    borderColor: tokens.colors.accent,
     width: 9,
     height: 9,
     borderRadius: 5
@@ -578,7 +626,7 @@ const ribbonStyles = StyleSheet.create({
     color: tokens.colors.textPrimary
   },
   labelCurrent: {
-    color: activeTreatmentId === 'B' ? tokens.colors.accent : tokens.colors.textPrimary,
+    color: tokens.colors.accent,
     fontWeight: '700'
   },
 });

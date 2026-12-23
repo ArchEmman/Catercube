@@ -313,6 +313,13 @@ function layoutNode(node, container, inherited) {
     const mh = px(style['min-height']);
     if (box.height < mh) box.height = mh;
   }
+  // Explicit RN `height` must win when content gives the box nothing to measure (childless
+  // decorative rules/markers) — content taller than an explicit height keeps its height here
+  // (overflow is visible, matching RN).
+  if (style.height !== undefined && style.height !== 'auto') {
+    const eh = px(style.height);
+    if (isNum(eh) && eh > 0 && box.height < eh) box.height = eh;
+  }
   box.y = cursorY - marginTop;
   box.height += marginTop + marginBottom;
   return box;

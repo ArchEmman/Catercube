@@ -1,5 +1,54 @@
 # CaterCube session handoff
 
+**Update (Session 33, 2026-12-23 — SUBSTANTIAL SINGLE-SYSTEM VISUAL REDESIGN SHIPPED for
+owner review; all gates green; preview rebuilt; NO APK/EAS; PR #3 integration `4566971`
+untouched; direction NOT yet owner-approved):** the owner rejected the Session-32
+Editorial/Journal A/B toggle ("does not show a meaningful redesign") and required one
+substantial system applied across every V1 host/caterer/crew/supervisor screen, plus a
+food/event-visual-emphasis pass (explicitly superseding the earlier no-photography note).
+**New system (presentation only — zero booking/authorization/safety/demo behavior change):**
+single palette in `src/tokens.ts` — deep green `#17432e`, warm ivory `#f8f2e3` canvas /
+`#fffdf7` surface, restrained turmeric `#8a5200` accent / `#e8a33d` fill (ink 7.08:1),
+`brandSoft #e6eee7` role bars, pressed primary `#0f2f20` (onBrand 12.84:1), existing
+safe/warn/danger semantics unchanged (green-tint statuses on light surfaces);
+Fraunces (display/section/totals/numerals) + IBM Plex Sans (body) from bundled
+`@expo-google-fonts` — DirectionToggle and treatment resolver REMOVED
+(`review-shell.tsx` keeps persona/tab persistence); App header now green with serif
+title + preserved cube icon, serif section titles, brand group labels/chevrons,
+turmeric left-rule next-step hints, tab bar green active; welcome gets a turmeric
+accent rule + serif headline/journey numerals; overview event card gets food-led menu
+browsing (56px thumbnails via new `src/dish-images.ts` → 4 generated dish photos in
+`apps/mobile/assets/menu/*.jpg`, honest generic food styling, no stock-model claims),
+serif date/quote, ribbon current stage turmeric (non-colour cues kept: bold label +
+filled marker + SR text); planner dish rows get 60px thumbnails; catering/crew/
+supervisor screens inherit shell + section-title + pressed-state changes. **Harness:**
+`build-live.mjs` jpg/png asset plugin (mime by extension) so the live bundle embeds the
+dish photos as data URLs; render `__rnRequire` hooks dispatch dish jpg/icon/transparent;
+`smoke-live.mjs` dropped 2 obsolete direction checks + gained a food-imagery check (≥4
+`data:image/jpeg` imgs on overview); `contrast.mjs` palette + pressed + 3 new pairs;
+**rasterize.mjs fixed** to honour explicit RN `height` on childless boxes (the welcome
+accent rule measured 0 high before — harness-only bug, not app code). **QA/fix rounds:**
+restyle round (all screens) → renderer/palette verification round; rasters at 320 px
+(`.rendercheck/out/qa-*.png`, all 853px wide = no horizontal overflow vs prior audits;
+390 px welcome/host re-checked) and personally inspected: welcome, overview+menu
+thumbnails, planner dishes, host My Events (both stages), persona switcher, caterer
+Orders, crew/supervisor Assigned Jobs — hierarchy, serif titles, green shell, turmeric
+rules, food thumbs, intact safety briefs confirmed; equipment-return counters verified
+PROGRAMMATICALLY only (image delivery pipeline was partially wedged — see below).
+**Gates (all green after redesign):** typecheck **0**; tests **954/954** (single-palette
+contrast suite rewritten: 31 pairs incl. pressed/disabled/defect-pin 1.24); live smoke
+**115/115**; `.rendercheck/contrast.mjs` **28/28**; all render scripts exit 0; `npm audit
+--audit-level=high` **0 vulnerabilities**. **Preview:** `catercube-live-preview-6b042b95`
+(pid 3380, `0.0.0.0:8080`) serves the rebuilt bundle (`/live.html`, live.js contains the
+4 dish jpegs + Fraunces); rebuild with `node .rendercheck/build-live.mjs`. **Evidence
+honesty:** static rasters/jsdom/pixel probes only — no device, no TalkBack, no zoom/gesture
+verification; `read_file` image delivery was wedged mid-session (returned the same photo
+for every path) and recovered with lag/misordering — all quoted screen observations came
+from delivered images after recovery, the one undelivered screen (equipment counters) is
+flagged programmatic-only. **Open decision (blocks any rebuild/integration):** owner
+approves this single direction + inspects the live preview; ledger
+`docs/SKILL_LEDGER_V1_VISUAL_REDESIGN.md` + direction note `docs/UX_REDESIGN_DIRECTION.md`.
+
 **Update (Session 32, 2026-12-23 — V1 VISUAL REDESIGN IMPLEMENTED for owner review; gates green;
 NO APK/EAS; PR #3 integration `4566971` untouched; direction NOT yet owner-approved):**
 superseding the freeze for this reviewable slice only, the "hospitality with operational

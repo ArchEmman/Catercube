@@ -1,23 +1,20 @@
 /**
- * CaterCube native semantic design tokens — two owner-review art-direction treatments.
+ * CaterCube native semantic design tokens — "modern Indian hospitality with precise event
+ * operations" (owner art direction, 2026-12).
  *
- * Treatment A (default) mirrors `apps/admin/src/app/globals.css` exactly (the established
- * ivory/near-black system) plus the restrained clay accent; Treatment B is the cooler-paper
- * "Modern Service Journal" variant with a service-blue accent. Both keep the owner-supplied
- * brand mark colors (#0d0d0b near-black, #f4f1ea warm ivory) and every semantic status colour
- * unchanged — safety colours are not art direction.
+ * Deep green carries the brand (app bar, primary actions, progress), warm ivory is the
+ * canvas and paper surfaces, and restrained turmeric/amber marks emphasis (prices, the
+ * current stage, small fills) — never large text backgrounds. Every semantic status colour
+ * is tuned to the same warm ground and re-verified for WCAG AA in
+ * `src/signin-contrast.test.ts`; safety colours remain semantics, not art direction.
  *
  * Type pairing (OFL, bundled locally, no runtime CDN):
- *   A — Fraunces (display) + Inter (body)      "Hospitality Editorial"
- *   B — Archivo (display) + IBM Plex Sans      "Modern Service Journal"
+ *   Fraunces (display)    — hospitality warmth for dates, titles, totals
+ *   IBM Plex Sans (body)  — operational precision for controls, lists, data
  *
- * The active treatment is resolved ONCE at module load (web: ?direction= / sessionStorage;
- * everything else: A) so every StyleSheet in the app reads one consistent set — switching
- * treatments is a page reload, never a behaviour change. Nothing here is locked until the
- * owner approves a direction (see docs/UX_REDESIGN_DIRECTION.md).
+ * One token set, resolved once at module load: there is no theme switch to get wrong.
+ * Nothing here changes product behaviour — presentation only.
  */
-
-export type TreatmentId = 'A' | 'B';
 
 export interface TypeRole {
   readonly fontFamily: string;
@@ -32,6 +29,8 @@ export interface TokenSet {
     readonly surface: string;
     readonly subtle: string;
     readonly brand: string;
+    /** Soft green fill — active nav, selected rows, quiet positive panels. */
+    readonly brandSoft: string;
     readonly textPrimary: string;
     readonly textSecondary: string;
     readonly textOnBrand: string;
@@ -43,8 +42,10 @@ export interface TokenSet {
     readonly warnBg: string;
     readonly danger: string;
     readonly dangerBg: string;
-    /** Restrained action accent (treatment A clay / treatment B service blue). Light surfaces only. */
+    /** Restrained turmeric text accent (light surfaces only, AA-verified). */
     readonly accent: string;
+    /** Turmeric fill for markers, chips and progress emphasis (pair with ink text). */
+    readonly accentFill: string;
   };
   readonly radius: { readonly sm: number; readonly md: number; readonly lg: number; readonly pill: number };
   readonly spacing: { readonly xs: number; readonly sm: number; readonly md: number; readonly lg: number };
@@ -61,62 +62,39 @@ export interface TokenSet {
   };
 }
 
+/** Semantic status colours — shared by every surface; tuned to the warm ivory ground. */
 const statusColors = {
-  brand: '#0d0d0b',
-  textPrimary: '#141413',
-  textSecondary: '#4a4a44',
-  textOnBrand: '#f4f1ea',
-  borderStrong: '#141413',
-  safe: '#14532d',
-  safeBg: '#dcfce7',
-  warn: '#92400e',
-  warnBg: '#fef3c7',
-  danger: '#991b1b',
-  dangerBg: '#fee2e2'
+  brand: '#17432e', // deep green — app bar, primary actions, active nav
+  textPrimary: '#18291f', // green-cast ink (13.7:1 on canvas)
+  textSecondary: '#4d5a51', // (6.5:1 on canvas)
+  textOnBrand: '#f6f1e1', // warm ivory on green (9.9:1)
+  borderStrong: '#18291f',
+  safe: '#14532d', // (8.2:1 on canvas)
+  safeBg: '#e3f0e4',
+  warn: '#8a5200', // turmeric-dark (5.7:1 on canvas)
+  warnBg: '#fbeecb',
+  danger: '#9b2c1f', // (6.8:1 on canvas)
+  dangerBg: '#fbe8e3'
 } as const;
 
-/** Treatment A — Hospitality Editorial. Base palette is the established brand system. */
-const treatmentA: TokenSet = {
+const palette: TokenSet = {
   colors: {
-    canvas: '#faf9f6',
-    surface: '#ffffff',
-    subtle: '#f4f1ea',
+    canvas: '#f8f2e3', // warm ivory ground
+    surface: '#fffdf7', // paper card
+    subtle: '#f0e7d2', // sand fill (12.4:1 ink)
     ...statusColors,
-    border: '#dfd9cd',
-    accent: '#8f4b2e' // clay — 6.21:1 on canvas, 5.79:1 on subtle (computed, WCAG AA)
+    border: '#e3d9c2', // warm hairline
+    brandSoft: '#e6eee7', // quiet green tint
+    accent: '#8a5200', // turmeric text — 5.72 canvas / 6.28 surface / 5.19 subtle
+    accentFill: '#e8a33d' // turmeric fill — ink text on it 7.08:1
   },
   radius: { sm: 8, md: 10, lg: 14, pill: 999 },
   spacing: { xs: 6, sm: 10, md: 16, lg: 22 },
   touchTargetMin: 44,
-  fonts: { display: 'Fraunces_600SemiBold', body: 'Inter_400Regular' },
+  fonts: { display: 'Fraunces_600SemiBold', body: 'IBMPlexSans_400Regular' },
   type: {
     display: { fontFamily: 'Fraunces_600SemiBold', fontSize: 26, lineHeight: 32, fontWeight: '600' },
     title: { fontFamily: 'Fraunces_600SemiBold', fontSize: 20, lineHeight: 26, fontWeight: '600' },
-    section: { fontFamily: 'Inter_600SemiBold', fontSize: 15, lineHeight: 20, fontWeight: '600' },
-    body: { fontFamily: 'Inter_400Regular', fontSize: 15, lineHeight: 22, fontWeight: '400' },
-    bodyStrong: { fontFamily: 'Inter_600SemiBold', fontSize: 15, lineHeight: 22, fontWeight: '600' },
-    caption: { fontFamily: 'Inter_400Regular', fontSize: 13, lineHeight: 18, fontWeight: '400' },
-    label: { fontFamily: 'Inter_600SemiBold', fontSize: 12, lineHeight: 16, fontWeight: '600' }
-  }
-};
-
-/** Treatment B — Modern Service Journal. Same brand anchor, cooler paper, structured accent. */
-const treatmentB: TokenSet = {
-  colors: {
-    canvas: '#f7f6f2',
-    surface: '#ffffff',
-    subtle: '#efeee9',
-    ...statusColors,
-    border: '#d6d1c4',
-    accent: '#1e4e8c' // service blue — 7.90:1 on canvas, 7.38:1 on subtle (computed, WCAG AA)
-  },
-  radius: { sm: 8, md: 10, lg: 14, pill: 999 },
-  spacing: { xs: 6, sm: 10, md: 16, lg: 22 },
-  touchTargetMin: 44,
-  fonts: { display: 'Archivo_600SemiBold', body: 'IBMPlexSans_400Regular' },
-  type: {
-    display: { fontFamily: 'Archivo_600SemiBold', fontSize: 24, lineHeight: 30, fontWeight: '600' },
-    title: { fontFamily: 'Archivo_600SemiBold', fontSize: 20, lineHeight: 26, fontWeight: '600' },
     section: { fontFamily: 'IBMPlexSans_600SemiBold', fontSize: 15, lineHeight: 20, fontWeight: '600' },
     body: { fontFamily: 'IBMPlexSans_400Regular', fontSize: 15, lineHeight: 22, fontWeight: '400' },
     bodyStrong: { fontFamily: 'IBMPlexSans_600SemiBold', fontSize: 15, lineHeight: 22, fontWeight: '600' },
@@ -125,41 +103,5 @@ const treatmentB: TokenSet = {
   }
 };
 
-export const TREATMENTS: Readonly<Record<TreatmentId, TokenSet>> = {
-  A: treatmentA,
-  B: treatmentB
-};
-
-export const TREATMENT_LABELS: Readonly<Record<TreatmentId, string>> = {
-  A: 'Hospitality Editorial',
-  B: 'Modern Service Journal'
-};
-
-/**
- * Resolve the active treatment once per page load. Web-only inputs (?direction= wins and is
- * persisted; then sessionStorage); anything else — node tests, native — gets A until the owner
- * approves a direction. Never throws (private-mode storage, non-browser hosts).
- */
-export function resolveTreatment(): TreatmentId {
-  try {
-    const g = globalThis as {
-      location?: { search?: string };
-      sessionStorage?: { getItem(k: string): string | null; setItem(k: string, v: string): void };
-    };
-    const fromQuery = new URLSearchParams(g.location?.search ?? '').get('direction');
-    if (fromQuery === 'A' || fromQuery === 'B') {
-      g.sessionStorage?.setItem('cc-direction', fromQuery);
-      return fromQuery;
-    }
-    const stored = g.sessionStorage?.getItem('cc-direction');
-    if (stored === 'A' || stored === 'B') return stored;
-  } catch {
-    // fall through — default treatment
-  }
-  return 'A';
-}
-
-export const activeTreatmentId: TreatmentId = resolveTreatment();
-
-/** The active token set. Same shape for both treatments; importers never branch on treatment. */
-export const tokens: TokenSet = TREATMENTS[activeTreatmentId];
+/** The single token set. Importers never branch on art direction. */
+export const tokens: TokenSet = palette;

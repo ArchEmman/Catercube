@@ -1,9 +1,17 @@
 # CaterCube visual direction note — two treatments for owner approval
 
-**Thesis (both treatments): “CaterCube — hospitality with operational confidence.”**
+**Thesis: “CaterCube — hospitality with operational confidence.”**
 Warm enough to belong to food and events; structured enough to trust with safety, money and
-supervised service. Status: **PROPOSED — awaiting owner approval.** Nothing here is locked; the
-approved cube logo and near-black/ivory mark are preserved in both treatments.
+supervised service. Status: **PROPOSED — awaiting owner approval.**
+
+**Superseded by Session 33 (same thesis, one system):** the owner rejected the A/B
+Editorial/Journal toggle and required a single substantial system with deep green / warm
+ivory / restrained turmeric and food-led imagery, applied across every V1 screen. The
+implemented single system is described in `SESSION_HANDOFF.md` Session-33 and lives in
+`apps/mobile/src/tokens.ts` (green `#17432e`, ivory `#f8f2e3`, turmeric `#8a5200`/`#e8a33d`,
+Fraunces + IBM Plex Sans, `brandSoft` role surfaces, pressed `#0f2f20`). The two-treatment
+tables below are kept as the audit history of how the palette was derived; they are NOT the
+current candidate. The approved cube logo remains preserved with its clear space.
 
 ## Shared locks (identical in A and B)
 
@@ -83,31 +91,36 @@ no state machine touched. The toggle is a clearly-labelled **review control, web
 - Copying any Swiggy visual language — explicitly prohibited (D-020 A2).
 - Invented photography — no approved assets; would fabricate brand material.
 
-## Implementation & verification status (2026-12-23)
+## Implementation & verification status (2026-12-23, Session 33)
 
-Both treatments are implemented as one token/font swap (no behavior fork) behind the preview
-`Direction:` control on the welcome screen and workspace header. What the owner can do in the
-live preview: switch Editorial ⇄ Journal (welcome re-greets in the chosen treatment), click
-through host / caterer / field-crew / supervisor flows on synthetic data, and return to the same
-persona+tab after reload.
+The **single** Session-33 system is implemented across welcome, host (My Events, event
+overview, persona switcher, planner), caterer (Orders), field crew and supervisor screens:
+palette + Fraunces/Plex type roles in `tokens.ts` (DirectionToggle removed), App shell
+(green header, serif titles, brand labels, turmeric next-step rules, green active tabs),
+food thumbnails on menu rows and planner dish rows (4 generated dish photos, honest
+generic food styling, no stock-model claims), welcome accent rule + serif journey
+numerals, single-palette contrast suite rewritten.
 
-Gates at implementation: full typecheck 0; **955/955** tests (new pins: journey strip
-presentational + `journeyStageIndex` derivation; treatment-B and accent contrast pairs — all
-≥4.5:1); live smoke **116/116**; rendercheck (renders, contrast 25/25, mode-check) green;
-320 px rasters reviewed (`.rendercheck/out/audit-v1-{welcome,overview,persona}-320.png`).
+Gates after the redesign: typecheck **0**; tests **954/954** (contrast suite: 31 pairs,
+all ≥4.5:1, defect pin 1.24 < 3 held); live smoke **115/115** (incl. food-imagery check);
+rendercheck contrast **28/28**; all render scripts exit 0; `npm audit --audit-level=high`
+0 vulnerabilities; rasters at 320 px (all 853 px wide — no horizontal overflow) personally
+inspected for welcome, overview, dishes, My Events, switcher, caterer Orders, crew and
+supervisor views; 390 px welcome/host re-checked; equipment-return counters verified
+programmatically (image-delivery pipeline was partially wedged that session).
 
-Fidelity limits (stated, not hidden): the preview is an esbuild + react-native-web bundle of the
-same App sources — not Metro, not a native build; static rasters prove structure/copy/colour at
-phone width only; native body typography is system-font until the post-approval native pass;
-TalkBack, larger text, gestures, safe areas and every device-checklist item stay PENDING (no APK
-authorized this session). One web a11y gap was found and fixed: react-native-web ≥0.18 no longer
-derives `aria-checked`/`aria-selected` from `accessibilityState`, so screens now emit both
-channels (native semantics untouched).
+Fidelity limits (stated, not hidden): the preview is an esbuild + react-native-web bundle
+of the same App sources — not Metro, not a native build; static rasters prove
+structure/copy/colour at phone width only; native body typography is system-font until
+the post-approval native pass; TalkBack, larger text, gestures, safe areas and every
+device-checklist item stay PENDING (no APK authorized). The web a11y fix from Session 32
+(explicit `aria-checked`/`aria-selected` alongside `accessibilityState`) is retained.
 
 ## Open owner decisions
 
-1. Approve treatment **A** or **B** (or direct changes).
-2. Approve the OFL type pairing(s) for the product (Fraunces+Inter / Archivo+IBM Plex Sans).
-3. Whether to commission/approve any food-event imagery later (not required by either treatment).
+1. Approve **this single direction** (or direct changes) by inspecting the live preview.
+2. Approve the OFL type pairing **Fraunces + IBM Plex Sans** for the product.
+3. Ratify the food-imagery approach (generated dish photos in the sandbox demo, clearly
+   synthetic-fixture content; swap for commissioned photography later if desired).
 4. After approval: full native per-component type pass + any build preparation (separate
    authorization; versionCode > 4 would be required for any APK).

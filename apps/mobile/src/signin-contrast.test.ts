@@ -4,14 +4,17 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 /**
- * WCAG 2.2 AA contrast for the sign-in surfaces.
+ * WCAG 2.2 AA contrast for every text/background pair the app renders on its warm
+ * "modern Indian hospitality" surfaces (deep green / warm ivory / turmeric).
  *
- * No browser is available here, so contrast is computed from the token values the components
- * actually import. This caught a real defect: the disabled primary button drew ivory text on the
- * light grey `border` fill at **1.25:1** — effectively invisible. The label now switches to dark
- * text when the button is disabled (12.9:1), which is why the pair list below has both states.
+ * No browser is available here, so contrast is computed from the token values the
+ * components actually import. This file has caught real defects before: the disabled
+ * primary button once drew ivory text on the light `border` fill at 1.25:1. Each pair
+ * below is computed from `tokens.ts` with a first-match regex — keep the token names
+ * stable.
  *
- * Scope: colour contrast only. It does not prove rendered size, spacing or focus visibility.
+ * Scope: colour contrast only. It does not prove rendered size, spacing or focus
+ * visibility.
  */
 
 function relativeLuminance(hex: string): number {
@@ -39,71 +42,61 @@ const c = {
   surface: token('surface'),
   subtle: token('subtle'),
   brand: token('brand'),
+  brandSoft: token('brandSoft'),
   textPrimary: token('textPrimary'),
   textSecondary: token('textSecondary'),
   textOnBrand: token('textOnBrand'),
   border: token('border'),
+  safe: token('safe'),
+  safeBg: token('safeBg'),
   warn: token('warn'),
   warnBg: token('warnBg'),
   danger: token('danger'),
-  dangerBg: token('dangerBg')
+  dangerBg: token('dangerBg'),
+  accent: token('accent'),
+  accentFill: token('accentFill')
 };
 
-/** Every foreground/background pair the sign-in screens render. */
+/** Every foreground/background pair the screens render. */
 const pairs: ReadonlyArray<readonly [string, string, string, number]> = [
+  // Core surfaces
   ['body text on card', c.textSecondary, c.surface, 4.5],
   ['heading on card', c.textPrimary, c.surface, 4.5],
+  ['body text on canvas', c.textSecondary, c.canvas, 4.5],
+  ['heading on canvas', c.textPrimary, c.canvas, 4.5],
   ['hint / caption text', c.textSecondary, c.surface, 4.5],
   ['field label', c.textPrimary, c.surface, 4.5],
   ['input text on field fill', c.textPrimary, c.subtle, 4.5],
   ['country prefix', c.textSecondary, c.subtle, 4.5],
-  ['error text on error fill', c.danger, c.dangerBg, 4.5],
-  ['warning banner text', c.warn, c.warnBg, 4.5],
+  // Deep-green brand surfaces
   ['primary button label', c.textOnBrand, c.brand, 4.5],
-  ['primary button label, pressed', c.textOnBrand, '#2b2b26', 4.5],
-  // The regression this file was written for.
+  ['primary button label, pressed', c.textOnBrand, '#0f2f20', 4.5],
+  ['header title on app bar', c.textOnBrand, c.brand, 4.5],
+  ['booking status pill label', c.textOnBrand, c.brand, 4.5],
+  ['active tab label', c.textOnBrand, c.brand, 4.5],
+  // Disabled states
   ['disabled primary label', c.textPrimary, c.border, 4.5],
+  ['disabled submit label', c.textSecondary, c.border, 4.5],
+  // Turmeric accents (light surfaces only)
+  ['turmeric accent on canvas', c.accent, c.canvas, 4.5],
+  ['turmeric accent on card', c.accent, c.surface, 4.5],
+  ['turmeric accent on subtle', c.accent, c.subtle, 4.5],
+  ['ink label on turmeric fill', c.textPrimary, c.accentFill, 4.5],
+  // Green tints
+  ['role bar text on green tint', c.textPrimary, c.brandSoft, 4.5],
+  ['preview chip label on green tint', c.safe, c.brandSoft, 4.5],
   ['secondary button label', c.textPrimary, c.surface, 4.5],
   ['nested notice body', c.textSecondary, c.subtle, 4.5],
   ['neutral banner text', c.textPrimary, c.subtle, 4.5],
-  // Session 15/16 booking surfaces: the status pill and the booking card share the existing pairs.
-  ['booking status pill label', c.textOnBrand, c.brand, 4.5],
+  // Status semantics on their tints and the canvas
+  ['success chip label', c.safe, c.safeBg, 4.5],
+  ['success text on canvas', c.safe, c.canvas, 4.5],
+  ['error text on error fill', c.danger, c.dangerBg, 4.5],
+  ['warning banner text', c.warn, c.warnBg, 4.5],
+  // Booking cards
   ['booking title on booking card', c.textPrimary, c.subtle, 4.5],
   ['booking venue text on booking card', c.textSecondary, c.subtle, 4.5]
 ];
-
-/** Treatment B (Modern Service Journal) shares every semantic status colour with A; only the
- *  paper tones, border and accent differ — so the same pair list is evaluated on B's values,
- *  plus the restrained accent pairs both treatments introduce. */
-// Treatment B's palette block — parsed from the same source with the same regex discipline.
-const treatmentBStart = source.indexOf('const treatmentB');
-assert.ok(treatmentBStart > 0, 'treatment B must exist in tokens.ts');
-const treatmentBSource = source.slice(treatmentBStart);
-const tokenB = (name: string): string => {
-  // Prefer treatment B's own block; fall back to the shared status-colour constant that B
-  // spreads in (both treatments deliberately share every semantic status colour).
-  const match =
-    new RegExp(`\\b${name}:\\s*'(#[0-9a-fA-F]{6})'`).exec(treatmentBSource) ??
-    new RegExp(`\\b${name}:\\s*'(#[0-9a-fA-F]{6})'`).exec(source);
-  assert.ok(match, `token ${name} must exist in treatment B (or its shared status palette)`);
-  return match![1]!;
-};
-const cb = {
-  canvas: tokenB('canvas'),
-  surface: tokenB('surface'),
-  subtle: tokenB('subtle'),
-  brand: tokenB('brand'),
-  textPrimary: tokenB('textPrimary'),
-  textSecondary: tokenB('textSecondary'),
-  textOnBrand: tokenB('textOnBrand'),
-  border: tokenB('border'),
-  warn: tokenB('warn'),
-  warnBg: tokenB('warnBg'),
-  danger: tokenB('danger'),
-  dangerBg: tokenB('dangerBg'),
-  accent: tokenB('accent')
-};
-const ca = { ...c, accent: token('accent') };
 
 describe('sign-in contrast (WCAG 2.2 AA)', () => {
   for (const [name, fg, bg, minimum] of pairs) {
@@ -121,40 +114,4 @@ describe('sign-in contrast (WCAG 2.2 AA)', () => {
     const ratio = contrast(c.textOnBrand, c.border);
     assert.ok(ratio < 3, `expected the reverted pair to fail, got ${ratio.toFixed(2)}:1`);
   });
-});
-
-describe('treatment B contrast (WCAG 2.2 AA)', () => {
-  const pairsB: ReadonlyArray<readonly [string, string, string, number]> = [
-    ['B body text on card', cb.textSecondary, cb.surface, 4.5],
-    ['B heading on card', cb.textPrimary, cb.surface, 4.5],
-    ['B input text on field fill', cb.textPrimary, cb.subtle, 4.5],
-    ['B primary button label', cb.textOnBrand, cb.brand, 4.5],
-    ['B error text on error fill', cb.danger, cb.dangerBg, 4.5],
-    ['B warning banner text', cb.warn, cb.warnBg, 4.5],
-    ['B disabled primary label', cb.textPrimary, cb.border, 4.5],
-    ['B venue/secondary on subtle', cb.textSecondary, cb.subtle, 4.5]
-  ];
-  for (const [name, fg, bg, minimum] of pairsB) {
-    it(`${name} meets ${minimum}:1`, () => {
-      const ratio = contrast(fg, bg);
-      assert.ok(ratio >= minimum, `${name}: ${fg} on ${bg} is ${ratio.toFixed(2)}:1, below ${minimum}:1`);
-    });
-  }
-});
-
-describe('restrained action accents (both treatments)', () => {
-  const accentPairs: ReadonlyArray<readonly [string, string, string, number]> = [
-    ['A clay accent text on canvas', ca.accent, ca.canvas, 4.5],
-    ['A clay accent text on subtle', ca.accent, ca.subtle, 4.5],
-    ['A ivory text on clay fill', ca.textOnBrand, ca.accent, 4.5],
-    ['B service-blue accent text on canvas', cb.accent, cb.canvas, 4.5],
-    ['B service-blue accent text on subtle', cb.accent, cb.subtle, 4.5],
-    ['B ivory text on service-blue fill', cb.textOnBrand, cb.accent, 4.5]
-  ];
-  for (const [name, fg, bg, minimum] of accentPairs) {
-    it(`${name} meets ${minimum}:1`, () => {
-      const ratio = contrast(fg, bg);
-      assert.ok(ratio >= minimum, `${name}: ${fg} on ${bg} is ${ratio.toFixed(2)}:1, below ${minimum}:1`);
-    });
-  }
 });

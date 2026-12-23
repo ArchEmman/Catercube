@@ -33,9 +33,20 @@ globalThis.__DEV__ = true;
 const iconPng = readFileSync(
   fileURLToPath(new URL('../apps/mobile/assets/brand/catercube-icon.png', import.meta.url))
 );
-globalThis.__rnRequire = () => ({
-  uri: `data:image/png;base64,${iconPng.toString('base64')}`
-});
+import { readFileSync as __readAsset } from 'node:fs';
+const __asset = (rel, mime) =>
+  `data:${mime};base64,${__readAsset(new URL(rel, import.meta.url)).toString('base64')}`;
+const __transparent =
+  'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+globalThis.__rnRequire = (id) => {
+  const s = String(id);
+  if (s.includes('paneer-tikka')) return { uri: __asset('../apps/mobile/assets/menu/paneer-tikka.jpg', 'image/jpeg') };
+  if (s.includes('avial-appam')) return { uri: __asset('../apps/mobile/assets/menu/avial-appam.jpg', 'image/jpeg') };
+  if (s.includes('dal-pulao')) return { uri: __asset('../apps/mobile/assets/menu/dal-pulao.jpg', 'image/jpeg') };
+  if (s.includes('coconut-payasam')) return { uri: __asset('../apps/mobile/assets/menu/coconut-payasam.jpg', 'image/jpeg') };
+  if (s.includes('catercube-icon')) return { uri: __asset('../apps/mobile/assets/brand/catercube-icon.png', 'image/png') };
+  return { uri: __transparent };
+};
 
 import { register } from 'node:module';
 register('./rn-alias.mjs', import.meta.url);

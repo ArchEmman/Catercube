@@ -746,7 +746,7 @@ const styles = StyleSheet.create({
     fontSize: 15
   },
   primaryBtnPressed: {
-    backgroundColor: '#2b2b26'
+    backgroundColor: '#0f2f20' // pressed deep green (contrast.mjs pins this pair)
   },
   primaryBtnText: {
     color: tokens.colors.textOnBrand,

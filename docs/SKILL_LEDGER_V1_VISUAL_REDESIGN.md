@@ -31,3 +31,23 @@ badges/decorative motion; hierarchy by task), product-and-session-workflow (audi
 note before code; behavior/safety pins held byte-identical), responsive/accessibility (320 px
 fits verified; TalkBack/larger-text honestly deferred to device). Owner approval of treatment
 A vs B remains the open gate; shadcn stayed inapplicable (native UI + plain RNW preview).
+
+## Session 33 addendum (2026-12-23) — single-system restyle
+
+The owner rejected the A/B treatment pair, so the playbooks were re-applied to ONE
+substantial system instead of two:
+`design-system-and-frontend.md` → single token source of truth kept (one palette in
+`tokens.ts`, AA computed before use; anti-slop redlines held: no gradients/glow/badges,
+status colours only for status); `responsive-and-accessible-ui.md` → verification plan
+executed as 320/390 rasters + pixel probes + personal image inspection of 8 screens
+(equipment counters programmatic-only, disclosed), touch/contrast/risk pairs pinned in
+tests; `visual-review-and-anti-slop.md` → review against actual renders after each fix
+round, hierarchy fixes (serif section titles, turmeric next-step rules, green shell)
+ranked by owner-audit severity; `security-and-privacy.md` → behaviour/authz/safety copy
+untouched, food images are local generated assets (no CDN/telemetry, no stock-model
+claims); `interaction-and-motion.md` → no new motion; `product-and-session-workflow.md`
+→ records synced at session end, owner-approval pause preserved before any build.
+`components-and-shadcn-workflow.md` remains inapplicable (React Native / RNW stack).
+Owner-supplied guidance now also includes **required food/event visual emphasis**
+(supersedes the earlier imagery note) — implemented as 4 generated dish photos matched by
+`src/dish-images.ts`, unknown dishes render no thumbnail rather than a wrong one.

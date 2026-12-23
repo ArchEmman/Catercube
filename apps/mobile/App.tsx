@@ -66,7 +66,6 @@ import { backActionFor, pushTabHistory } from './src/android-back';
 import { tokens } from './src/tokens';
 import { useBrandFonts } from './src/font-loader';
 import {
-  DirectionToggle,
   readFirstRunSeen,
   readSurface,
   reviewControlsAvailable,
@@ -712,8 +711,6 @@ export default function App({
       <SafeAreaView style={styles.safeArea}>
         <StatusBar style="dark" />
         <WelcomeScreen onAck={() => setFirstRunSeen(true)} />
-        {/* Review control (web session only): switch art direction from the first screen. */}
-        <DirectionToggle />
       </SafeAreaView>
     );
   }
@@ -755,7 +752,6 @@ export default function App({
           replaces the repeating full-width sandbox walls; the unmistakable one-time first-run
           explanation and honest copy carry the rest. */}
       {auth.mode.kind === 'demo_only' ? <PreviewChip /> : null}
-      {auth.mode.kind === 'demo_only' ? <DirectionToggle /> : null}
 
       {/* Feedback sits ABOVE the scroll area (V1 remediation): after an action the confirmation
           or error must be visible without scrolling back to the top of the list. */}
@@ -1710,8 +1706,8 @@ const styles = StyleSheet.create({
     alignItems: 'center'
   },
   switchBtnPressed: {
-    // Uses the warm ivory at low opacity: no layout shift, clearly perceivable against near-black.
-    backgroundColor: 'rgba(244, 241, 234, 0.18)'
+    // Uses the warm ivory at low opacity: no layout shift, clearly perceivable against deep green.
+    backgroundColor: 'rgba(246, 241, 225, 0.18)'
   },
   switchBtnText: {
     color: tokens.colors.textOnBrand,
@@ -1723,7 +1719,8 @@ const styles = StyleSheet.create({
     gap: tokens.spacing.md
   },
   subtleBar: {
-    backgroundColor: tokens.colors.subtle,
+    // Role orientation bar: quiet green tint so "Active as …" reads as chrome, not event data.
+    backgroundColor: tokens.colors.brandSoft,
     padding: 10,
     borderRadius: tokens.radius.sm,
     borderWidth: 1,
@@ -1750,8 +1747,10 @@ const styles = StyleSheet.create({
     gap: 4
   },
   sectionTitle: {
+    // Serif card/section headings — the hospitality voice; data and controls stay Plex.
+    ...tokens.type.title,
     fontSize: 17,
-    fontWeight: '700',
+    lineHeight: 22,
     color: tokens.colors.textPrimary
   },
   cardHeading: {
@@ -1781,12 +1780,12 @@ const styles = StyleSheet.create({
   },
   identityGroupLabel: {
     // Group headers orient the list; the accessible name carries the same text, so this is
-    // redundant visual labelling rather than the only cue.
+    // redundant visual labelling rather than the only cue. Deep green = brand structure.
     fontSize: 11,
     fontWeight: '700',
     letterSpacing: 0.6,
     textTransform: 'uppercase',
-    color: tokens.colors.textSecondary
+    color: tokens.colors.brand
   },
   identityGroupTask: {
     // What the persona does, in one line — the missing orientation the owner asked for.
@@ -1837,7 +1836,7 @@ const styles = StyleSheet.create({
   identityChevron: {
     fontSize: 20,
     lineHeight: 22,
-    color: tokens.colors.textSecondary,
+    color: tokens.colors.accent, // turmeric chevron — quiet hospitality accent
     paddingHorizontal: 2
   },
   rowBetween: {
@@ -1934,11 +1933,18 @@ const styles = StyleSheet.create({
   },
   nextStepHint: {
     // "What happens next / who acts next" (V1 audit): a boxed, quiet line so the next mover
-    // is unmistakable without shouting over the event facts.
+    // is unmistakable without shouting over the event facts. Turmeric left rule = guidance.
     backgroundColor: tokens.colors.subtle,
+    borderLeftColor: tokens.colors.accentFill,
+    borderLeftWidth: 3,
     borderColor: tokens.colors.border,
+    borderBottomColor: tokens.colors.border,
+    borderBottomWidth: 1,
+    borderRightColor: tokens.colors.border,
+    borderRightWidth: 1,
+    borderTopColor: tokens.colors.border,
+    borderTopWidth: 1,
     borderRadius: tokens.radius.md,
-    borderWidth: 1,
     color: tokens.colors.textSecondary,
     fontSize: 13,
     lineHeight: 19,

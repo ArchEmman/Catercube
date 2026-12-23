@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { findNodeHandle, StyleSheet, Text, TextInput, View, Pressable } from 'react-native';
+import { findNodeHandle, Image, StyleSheet, Text, TextInput, View, Pressable } from 'react-native';
 import {
   formatInrFromPaise,
   type BookingRecord,
@@ -44,6 +44,7 @@ import {
   type EventBuilderDraft
 } from './event-builder';
 import { eventTimelineModel } from './event-builder';
+import { dishImageFor } from './dish-images';
 import { formatEventDate } from './first-journey';
 import { tokens } from './tokens';
 
@@ -414,6 +415,13 @@ export function PlanEventCard({
                     pressed && builderStyles.chipPressed
                   ]}
                 >
+                  {dishImageFor(item.name) ? (
+                    <Image
+                      source={dishImageFor(item.name)!}
+                      accessibilityLabel={`${item.name} — illustrative photo`}
+                      style={builderStyles.dishThumb}
+                    />
+                  ) : null}
                   <View style={builderStyles.dishText}>
                     <Text
                       style={[
@@ -957,9 +965,11 @@ const builderStyles = StyleSheet.create({
     paddingTop: tokens.spacing.sm
   },
   sectionTitle: {
-    color: tokens.colors.textPrimary,
+    // Serif step headings (hospitality voice); operational copy stays Plex.
+    ...tokens.type.title,
     fontSize: 15,
-    fontWeight: '700'
+    lineHeight: 20,
+    color: tokens.colors.textPrimary
   },
   vendorRow: {
     alignItems: 'center',
@@ -986,7 +996,7 @@ const builderStyles = StyleSheet.create({
     fontWeight: '700'
   },
   vendorNameSelected: {
-    fontWeight: '800'
+    fontWeight: '700' // IBM Plex Sans tops out at 700 — pair weight with a real face
   },
   dishRow: {
     alignItems: 'center',
@@ -1003,6 +1013,14 @@ const builderStyles = StyleSheet.create({
     borderColor: tokens.colors.borderStrong,
     backgroundColor: tokens.colors.subtle,
     borderWidth: 2
+  },
+  dishThumb: {
+    // Food-led dish browsing: photo first, operational details beside it.
+    borderColor: tokens.colors.border,
+    borderRadius: tokens.radius.sm,
+    borderWidth: 1,
+    height: 60,
+    width: 60
   },
   dishText: {
     flex: 1

@@ -5,7 +5,7 @@
  * Aliases/stubs are infrastructure-only:
  *  - react-native → react-native-web (official web implementation of the RN primitives);
  *  - expo-status-bar → a no-op (a status bar is meaningless in a browser page);
- *  - .png assets → `{ uri: dataURL }` modules, matching what Metro returns to `Image`.
+ *  - .png/.jpg assets → `{ uri: dataURL }` modules, matching what Metro returns to `Image`.
  * The sandbox environment is pinned by defines: __DEV__ true, demo identities allowed, and no
  * provider URL/key/flag — so the app resolves to `demo_only` and every call stays local.
  */
@@ -87,12 +87,13 @@ await build({
       }
     },
     {
-      name: 'png-asset-modules',
+      name: 'image-asset-modules',
       setup(build) {
-        build.onLoad({ filter: /\.png$/ }, (args) => {
+        build.onLoad({ filter: /\.(png|jpg|jpeg)$/ }, (args) => {
           const data = readFileSync(args.path).toString('base64');
+          const mime = args.path.toLowerCase().endsWith('.png') ? 'png' : 'jpeg';
           return {
-            contents: `module.exports = { uri: "data:image/png;base64,${data}" };`,
+            contents: `module.exports = { uri: "data:image/${mime};base64,${data}" };`,
             loader: 'js'
           };
         });
