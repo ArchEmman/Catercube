@@ -13,7 +13,7 @@ import { JSDOM } from 'jsdom';
 const html = readFileSync(
   fileURLToPath(new URL('./out/live.html', import.meta.url)),
   'utf8'
-).replace('<script src="live.js"></script>', '');
+).replace(/<script src="live\.js(\?v=[^"]*)?"><\/script>/, '');
 
 const dom = new JSDOM(html, {
   url: 'http://localhost:8080/live.html',

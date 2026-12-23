@@ -30,10 +30,17 @@ createServer(async (req, res) => {
       return;
     }
     const body = await readFile(file);
-    res.writeHead(200, { 'content-type': mime[extname(file)] ?? 'application/octet-stream' });
+    // The preview URL is fixed, so the browser and any intermediary must re-fetch on every
+    // load — otherwise an owner sees the previous build after a redesign ships.
+    res.writeHead(200, {
+      'content-type': mime[extname(file)] ?? 'application/octet-stream',
+      'cache-control': 'no-store, no-cache, must-revalidate, max-age=0',
+      pragma: 'no-cache',
+      expires: '0'
+    });
     res.end(body);
   } catch {
-    res.writeHead(404, { 'content-type': 'text/plain' }).end('not found');
+    res.writeHead(404, { 'content-type': 'text/plain', 'cache-control': 'no-store' }).end('not found');
   }
 }).listen(8080, '0.0.0.0', () => {
   console.log('CaterCube live preview serving on 0.0.0.0:8080 (/, /gallery)');
