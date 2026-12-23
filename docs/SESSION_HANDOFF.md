@@ -1,5 +1,36 @@
 # CaterCube session handoff
 
+**Update (Session 32, 2026-12-23 — V1 VISUAL REDESIGN IMPLEMENTED for owner review; gates green;
+NO APK/EAS; PR #3 integration `4566971` untouched; direction NOT yet owner-approved):**
+superseding the freeze for this reviewable slice only, the "hospitality with operational
+confidence" direction is now live in a clickable preview. **What shipped (presentation only —
+zero booking/authorization/safety/demo behavior change):** dual-treatment token system
+(`src/tokens.ts`: A Hospitality Editorial ivory+clay, B Modern Service Journal paper+service-blue,
+shared status colours + radius/spacing/touch-target tokens, `?direction=`/sessionStorage resolver);
+bundled licensed fonts (`src/font-loader.ts`: Fraunces+Inter for A, Archivo+IBM Plex Sans for B —
+web grouped @font-face, native `expo-font` loadAsync); first-screen `JourneyStrip` (4 stages,
+welcome) + event-card `StageRibbon` (derived `journeyStageIndex: 3` — stored bookings are
+post-send, non-colour current-stage cue + full SR label); display/title typography roles on
+headline/event title/builder title/header; `DirectionToggle` (Editorial/Journal chips on welcome +
+workspace, web-session-only, clears first-run so the welcome greets in the new treatment, reloads —
+`src/review-shell.tsx`); surface persistence (`cc-surface` persona+tab) so reload returns to the
+same screen; **a11y fix:** RNW ≥0.18 stopped deriving `aria-checked`/`aria-selected` from
+`accessibilityState` (proven empirically against 0.17.6/0.18.10/0.19.13/0.21.4) — source now emits
+explicit `aria-checked`/`aria-selected`/`aria-busy` alongside the untouched RN `accessibilityState`
+(native semantics unchanged; test pins byte-kept). **Harness:** `build-live.mjs` gained an
+`expo-font` stub + `.ttf` asset loader; new `serve-live.mjs` binds `0.0.0.0:8080` (same-origin,
+no external calls). **Gates:** full typecheck **0**; tests **955/955** (incl. new journey/ribbon
+pins + treatment-B contrast pairs + accent pairs); live smoke **116/116** (jsdom through the real
+bundle: welcome journey, direction toggle, stage ribbon, send/ack flow); all rendercheck scripts
+exit 0 (renders, contrast **25/25**, mode-check); reviewed rasters at 320 px
+(`.rendercheck/out/audit-v1-{welcome,overview,persona}-320.png` — welcome fits, ribbon fits).
+**Evidence honesty:** rasters = structure/copy/colour at phone width (not device, not TalkBack);
+live preview = esbuild+RNW bundle of the same sources (not Metro/native); native body-font pass
+deferred until after owner approval; larger-text/gesture/safe-area/device checks remain PENDING
+with the device checklist (no APK built or authorized). **Open decision (blocks any rebuild):**
+owner picks Treatment A vs B and approves the visual direction in the live preview; ledger
+`docs/SKILL_LEDGER_V1_VISUAL_REDESIGN.md`, direction note `docs/UX_REDESIGN_DIRECTION.md` §status.
+
 **Update (Session 31 round 20, 2026-12-14 — TWO PR #3 REVIEW BLOCKERS FIXED; gates green;
 NO build; PR #3 kept OPEN for review):** (1) **Custom-only allergy** — submitting with only
 user-reported entries no longer forces a known-allergen tick. Custom entries remain separate
@@ -134,6 +165,10 @@ contributors anyway. If the defect persists on the rebuild, a real device screen
   - Exercise `/api/v1/auth/me` locally (Session 14 recipe): build a real ES256 keypair + JWKS, mint a token for a fixture subject (`sb-user-client-1`), then start the server with `CATERCUBE_IDENTITY_PROVIDER=supabase CATERCUBE_SUPABASE_JWT_ISSUER=<issuer> CATERCUBE_SUPABASE_JWKS=<jwks> CATERCUBE_ALLOW_FIXTURE_DIRECTORY=true CATERCUBE_ALLOW_SANDBOX_AUTH=true` and `curl -H "Authorization: Bearer <token>" localhost:3000/api/v1/auth/me`. `CATERCUBE_ALLOW_FIXTURE_DIRECTORY=true` is required (else 503 `DIRECTORY_NOT_CONFIGURED`) and is refused on declared-production deployments. **Never set it on Production.**
 
 ## Decisions only the owner can make (blocking, in priority order)
+
+**Session-level (immediate):** pick **Treatment A vs B** in the live preview and approve (or
+reject) the V1 visual direction — no rebuild/build proceeds before that.
+
 | # | Decision | Why it blocks | Cost / lead time |
 | --- | --- | --- | --- |
 | 1 | **Complete provider prerequisites** (`D-012`) — owner **already approved the path**; what is outstanding is the **account, DLT header/template, and legal/terms**, done directly with the providers | No real OTP can be sent or tested until these exist; the integration stays mock-only | Supabase Pro $25/mo; DLT ≈₹5,900; ≈₹0.20–0.30/OTP |

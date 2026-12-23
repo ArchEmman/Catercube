@@ -37,6 +37,8 @@ await build({
   alias: {
     'react-native': 'react-native-web'
   },
+  // Font files become sibling asset URLs in out/ (the font-loader injects @font-face from them).
+  loader: { '.ttf': 'file' },
   plugins: [
     {
       name: 'expo-status-bar-stub',
@@ -64,6 +66,22 @@ await build({
         }));
         build.onLoad({ filter: /.*/, namespace: 'stub' }, () => ({
           contents: `export default {}; export const getItemAsync = () => Promise.reject(new Error('unavailable in live preview')); export const setItemAsync = () => Promise.reject(new Error('unavailable in live preview')); export const deleteItemAsync = () => Promise.reject(new Error('unavailable in live preview')); export const WHEN_UNLOCKED = 0;`,
+          loader: 'js'
+        }));
+      }
+    },
+    {
+      // expo-font is only required inside the native branch of font-loader's effect; the web
+      // branch injects grouped @font-face CSS instead. Stub keeps expo-modules-core out of the
+      // browser bundle (same rationale as the expo-secure-store stub above).
+      name: 'expo-font-stub',
+      setup(build) {
+        build.onResolve({ filter: /^expo-font$/ }, () => ({
+          path: 'expo-font',
+          namespace: 'stub'
+        }));
+        build.onLoad({ filter: /.*/, namespace: 'stub' }, () => ({
+          contents: `export const loadAsync = () => Promise.resolve(); export const useFonts = () => [true, null]; export const isLoaded = () => true; export default {};`,
           loader: 'js'
         }));
       }

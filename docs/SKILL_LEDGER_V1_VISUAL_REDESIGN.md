@@ -20,3 +20,14 @@ of this task.
 
 **Session-end check:** every applicable playbook above was read before the first edit; the one
 skill named by the owner that has no local file is recorded as a limitation, not silently skipped.
+
+## Outcome (2026-12-23)
+
+Implemented and gated as recorded in `docs/SESSION_HANDOFF.md` (Session 32): typecheck 0,
+955/955 tests, live smoke 116/116, rendercheck green, 320 px rasters reviewed. Skills that
+changed the outcome most: design-system (dual-treatment token discipline + explicit ARIA because
+RNW dropped the translation — test-first pins added), visual-review/anti-template (no gradients/
+badges/decorative motion; hierarchy by task), product-and-session-workflow (audit + direction
+note before code; behavior/safety pins held byte-identical), responsive/accessibility (320 px
+fits verified; TalkBack/larger-text honestly deferred to device). Owner approval of treatment
+A vs B remains the open gate; shadcn stayed inapplicable (native UI + plain RNW preview).

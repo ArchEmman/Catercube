@@ -64,6 +64,15 @@ import {
 import { getAppDestinationsForRole } from './src/navigation';
 import { backActionFor, pushTabHistory } from './src/android-back';
 import { tokens } from './src/tokens';
+import { useBrandFonts } from './src/font-loader';
+import {
+  DirectionToggle,
+  readFirstRunSeen,
+  readSurface,
+  reviewControlsAvailable,
+  writeFirstRunSeen,
+  writeSurface
+} from './src/review-shell';
 import {
   initialSessionPhase,
   initialSignInState,
@@ -151,21 +160,34 @@ export default function App({
   initialBookings
 }: AppProps = {}) {
   const auth = useAuthRuntime();
+  // Brand fonts for the active art-direction treatment (web review shell + native alike).
+  useBrandFonts();
   /**
    * S29 polish — the demo session starts as the event host on the event workspace, so the first
    * screen is a working event, not an identity chooser. The persona switcher remains reachable as
    * a secondary control (header sign-out returns to it); it grants nothing but local state, exactly
    * as before.
    */
-  const [principal, setPrincipal] = useState<Principal | null>(
-    initialDemoPrincipal === undefined ? defaultDemoPrincipal() : initialDemoPrincipal
-  );
+  const restoredSurface = readSurface(); // web review shell only; null on native/node
+  const [principal, setPrincipal] = useState<Principal | null>(() => {
+    if (initialDemoPrincipal !== undefined) return initialDemoPrincipal;
+    if (restoredSurface && restoredSurface.principalId === null) return null; // back to the switcher
+    const storedId = restoredSurface?.principalId;
+    const stored = storedId ? MOBILE_PRINCIPALS.find((p) => p.id === storedId) : undefined;
+    return stored ?? defaultDemoPrincipal();
+  });
   /**
    * Welcome gate (S29 polish): one full-screen explanation per launch — the honest stand-in for
    * sign-in, since this build has no real accounts. After it, the app behaves like a product:
    * straight into the event workspace as the demo host, switcher secondary in the header.
    */
-  const [firstRunSeen, setFirstRunSeen] = useState<boolean>(initialFirstRunSeen ?? false);
+  const [firstRunSeen, setFirstRunSeenState] = useState<boolean>(
+    initialFirstRunSeen ?? readFirstRunSeen()
+  );
+  const setFirstRunSeen = (seen: boolean): void => {
+    setFirstRunSeenState(seen);
+    if (seen) writeFirstRunSeen();
+  };
   const [bookings, setBookings] = useState<readonly BookingRecord[]>(() =>
     initialBookings ?? createInitialDemoBookings()
   );
@@ -184,7 +206,9 @@ export default function App({
   const [builderValidationNonce, setBuilderValidationNonce] = useState<number>(0);
   /** The content ScrollView — the planner scrolls sections into view after a failed send. */
   const scrollRef = useRef<React.ElementRef<typeof ScrollView> | null>(null);
-  const [activeTabId, setActiveTabId] = useState<string>(initialTabId ?? '');
+  const [activeTabId, setActiveTabId] = useState<string>(
+    initialTabId ?? restoredSurface?.tabId ?? ''
+  );
   /**
    * Android Back context (V1 usability remediation): tabs visited before the current one within
    * the current role, and the session left behind when the persona switcher was opened — so Back
@@ -195,6 +219,11 @@ export default function App({
   const [switcherReturn, setSwitcherReturn] = useState<{ principal: Principal; tabId: string } | null>(
     null
   );
+  // Review-shell persistence: remember persona + tab across direction reloads (web demo only).
+  useEffect(() => {
+    if (auth.mode.kind !== 'demo_only' || !reviewControlsAvailable()) return;
+    writeSurface(principal?.id ?? null, activeTabId);
+  }, [auth.mode.kind, principal, activeTabId]);
   const [guestCount, setGuestCount] = useState<number>(60);
   const [bannerMessage, setBannerMessage] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -683,6 +712,8 @@ export default function App({
       <SafeAreaView style={styles.safeArea}>
         <StatusBar style="dark" />
         <WelcomeScreen onAck={() => setFirstRunSeen(true)} />
+        {/* Review control (web session only): switch art direction from the first screen. */}
+        <DirectionToggle />
       </SafeAreaView>
     );
   }
@@ -724,6 +755,7 @@ export default function App({
           replaces the repeating full-width sandbox walls; the unmistakable one-time first-run
           explanation and honest copy carry the rest. */}
       {auth.mode.kind === 'demo_only' ? <PreviewChip /> : null}
+      {auth.mode.kind === 'demo_only' ? <DirectionToggle /> : null}
 
       {/* Feedback sits ABOVE the scroll area (V1 remediation): after an action the confirmation
           or error must be visible without scrolling back to the top of the list. */}
@@ -1607,6 +1639,7 @@ export default function App({
                 key={tab.id}
                 accessibilityRole="tab"
                 accessibilityState={{ selected: active }}
+                aria-selected={active}
                 accessibilityLabel={tab.label}
                 onPress={() => selectTab(tab.id)}
                 style={[styles.tabItem, active ? styles.tabItemActive : null]}
@@ -1654,9 +1687,10 @@ const styles = StyleSheet.create({
     borderRadius: 8
   },
   headerTitle: {
-    color: tokens.colors.textOnBrand,
+    ...tokens.type.display,
     fontSize: 17,
-    fontWeight: '700'
+    lineHeight: 22,
+    color: tokens.colors.textOnBrand
   },
   headerSubtitle: {
     color: tokens.colors.textOnBrand,

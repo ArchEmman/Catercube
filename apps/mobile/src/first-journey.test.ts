@@ -157,6 +157,33 @@ describe('first journey: disclosure copy', () => {
   });
 });
 
+describe('first journey: product-journey presentation (visual redesign)', () => {
+  const screens = readFileSync(
+    fileURLToPath(new URL('./first-journey-screens.tsx', import.meta.url)),
+    'utf8'
+  );
+
+  it('the welcome screen shows the four-stage journey alongside the pinned disclosure copy', () => {
+    assert.match(screens, /export function JourneyStrip/);
+    assert.match(screens, /One event, start to finish/);
+    assert.match(screens, /simulated — nothing leaves this device/);
+    // The strip is presentational: no press targets inside it.
+    const strip = screens.slice(screens.indexOf('export function JourneyStrip'), screens.indexOf('export function StageRibbon'));
+    assert.doesNotMatch(strip, /Pressable/, 'the journey strip must not add interactive elements');
+  });
+
+  it('stage progress derives from the record (every stored booking is post-send)', () => {
+    const fixture = createInitialDemoBookings()[0];
+    assert.ok(fixture);
+    const model = eventOverviewModel(fixture!);
+    assert.equal(model.journeyStageIndex, 3, 'stages 01-03 complete, 04 Track current');
+    assert.match(screens, /export function StageRibbon/);
+    // Non-colour cue for the current stage (bold label + larger marker), plus a full SR label.
+    assert.match(screens, /labelCurrent/);
+    assert.match(screens, /Journey: \$\{stages/);
+  });
+});
+
 describe('first journey: welcome reduced-motion guard (V1 delivery)', () => {
   const screensSource = readFileSync(
     fileURLToPath(new URL('./first-journey-screens.tsx', import.meta.url)),

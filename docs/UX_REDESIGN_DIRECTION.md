@@ -83,6 +83,27 @@ no state machine touched. The toggle is a clearly-labelled **review control, web
 - Copying any Swiggy visual language — explicitly prohibited (D-020 A2).
 - Invented photography — no approved assets; would fabricate brand material.
 
+## Implementation & verification status (2026-12-23)
+
+Both treatments are implemented as one token/font swap (no behavior fork) behind the preview
+`Direction:` control on the welcome screen and workspace header. What the owner can do in the
+live preview: switch Editorial ⇄ Journal (welcome re-greets in the chosen treatment), click
+through host / caterer / field-crew / supervisor flows on synthetic data, and return to the same
+persona+tab after reload.
+
+Gates at implementation: full typecheck 0; **955/955** tests (new pins: journey strip
+presentational + `journeyStageIndex` derivation; treatment-B and accent contrast pairs — all
+≥4.5:1); live smoke **116/116**; rendercheck (renders, contrast 25/25, mode-check) green;
+320 px rasters reviewed (`.rendercheck/out/audit-v1-{welcome,overview,persona}-320.png`).
+
+Fidelity limits (stated, not hidden): the preview is an esbuild + react-native-web bundle of the
+same App sources — not Metro, not a native build; static rasters prove structure/copy/colour at
+phone width only; native body typography is system-font until the post-approval native pass;
+TalkBack, larger text, gestures, safe areas and every device-checklist item stay PENDING (no APK
+authorized this session). One web a11y gap was found and fixed: react-native-web ≥0.18 no longer
+derives `aria-checked`/`aria-selected` from `accessibilityState`, so screens now emit both
+channels (native semantics untouched).
+
 ## Open owner decisions
 
 1. Approve treatment **A** or **B** (or direct changes).

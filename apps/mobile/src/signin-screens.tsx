@@ -95,6 +95,7 @@ export function EmailEntry({
         accessibilityLabel={view.sendLabel}
         accessibilityHint="Sends a one-time code to the address entered above"
         accessibilityState={{ disabled: !view.canSend, busy: state.busy }}
+        aria-busy={state.busy}
         disabled={!view.canSend}
         onPress={onSend}
         style={({ pressed }) => [
@@ -173,6 +174,7 @@ export function CodeEntry({
         accessibilityRole="button"
         accessibilityLabel="Verify and sign in"
         accessibilityState={{ disabled: !view.canVerify, busy: state.busy }}
+        aria-busy={state.busy}
         disabled={!view.canVerify}
         onPress={onVerify}
         style={({ pressed }) => [
@@ -199,6 +201,7 @@ export function CodeEntry({
           accessibilityLabel={resendCount > 1 ? 'Send another code' : 'Send a new code'}
           accessibilityHint={`Requests a fresh email to ${formatEmail(pending)}`}
           accessibilityState={{ disabled: !view.canResend, busy: state.busy }}
+          aria-busy={state.busy}
           disabled={!view.canResend}
           onPress={onResend}
           style={({ pressed }) => [
@@ -214,6 +217,7 @@ export function CodeEntry({
           accessibilityLabel="Use a different email"
           accessibilityHint="Discards the current code and returns to the email entry screen"
           accessibilityState={{ disabled: state.busy }}
+          aria-busy={state.busy}
           disabled={state.busy}
           onPress={onEditEmail}
           style={({ pressed }) => [styles.linkBtn, pressed && styles.linkBtnPressed]}
@@ -505,6 +509,7 @@ export function AssignedBookings({
                       accessibilityRole="button"
                       accessibilityLabel={`${candidate.label} for booking ${booking.id}`}
                       accessibilityState={buttonState}
+                      aria-busy={buttonState.busy}
                       disabled={buttonState.disabled}
                       onPress={() => onSubmitAction(booking.id, candidate.payload)}
                       style={({ pressed }) => [

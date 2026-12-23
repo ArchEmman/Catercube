@@ -72,6 +72,39 @@ const pairs: ReadonlyArray<readonly [string, string, string, number]> = [
   ['booking venue text on booking card', c.textSecondary, c.subtle, 4.5]
 ];
 
+/** Treatment B (Modern Service Journal) shares every semantic status colour with A; only the
+ *  paper tones, border and accent differ — so the same pair list is evaluated on B's values,
+ *  plus the restrained accent pairs both treatments introduce. */
+// Treatment B's palette block — parsed from the same source with the same regex discipline.
+const treatmentBStart = source.indexOf('const treatmentB');
+assert.ok(treatmentBStart > 0, 'treatment B must exist in tokens.ts');
+const treatmentBSource = source.slice(treatmentBStart);
+const tokenB = (name: string): string => {
+  // Prefer treatment B's own block; fall back to the shared status-colour constant that B
+  // spreads in (both treatments deliberately share every semantic status colour).
+  const match =
+    new RegExp(`\\b${name}:\\s*'(#[0-9a-fA-F]{6})'`).exec(treatmentBSource) ??
+    new RegExp(`\\b${name}:\\s*'(#[0-9a-fA-F]{6})'`).exec(source);
+  assert.ok(match, `token ${name} must exist in treatment B (or its shared status palette)`);
+  return match![1]!;
+};
+const cb = {
+  canvas: tokenB('canvas'),
+  surface: tokenB('surface'),
+  subtle: tokenB('subtle'),
+  brand: tokenB('brand'),
+  textPrimary: tokenB('textPrimary'),
+  textSecondary: tokenB('textSecondary'),
+  textOnBrand: tokenB('textOnBrand'),
+  border: tokenB('border'),
+  warn: tokenB('warn'),
+  warnBg: tokenB('warnBg'),
+  danger: tokenB('danger'),
+  dangerBg: tokenB('dangerBg'),
+  accent: tokenB('accent')
+};
+const ca = { ...c, accent: token('accent') };
+
 describe('sign-in contrast (WCAG 2.2 AA)', () => {
   for (const [name, fg, bg, minimum] of pairs) {
     it(`${name} meets ${minimum}:1`, () => {
@@ -88,4 +121,40 @@ describe('sign-in contrast (WCAG 2.2 AA)', () => {
     const ratio = contrast(c.textOnBrand, c.border);
     assert.ok(ratio < 3, `expected the reverted pair to fail, got ${ratio.toFixed(2)}:1`);
   });
+});
+
+describe('treatment B contrast (WCAG 2.2 AA)', () => {
+  const pairsB: ReadonlyArray<readonly [string, string, string, number]> = [
+    ['B body text on card', cb.textSecondary, cb.surface, 4.5],
+    ['B heading on card', cb.textPrimary, cb.surface, 4.5],
+    ['B input text on field fill', cb.textPrimary, cb.subtle, 4.5],
+    ['B primary button label', cb.textOnBrand, cb.brand, 4.5],
+    ['B error text on error fill', cb.danger, cb.dangerBg, 4.5],
+    ['B warning banner text', cb.warn, cb.warnBg, 4.5],
+    ['B disabled primary label', cb.textPrimary, cb.border, 4.5],
+    ['B venue/secondary on subtle', cb.textSecondary, cb.subtle, 4.5]
+  ];
+  for (const [name, fg, bg, minimum] of pairsB) {
+    it(`${name} meets ${minimum}:1`, () => {
+      const ratio = contrast(fg, bg);
+      assert.ok(ratio >= minimum, `${name}: ${fg} on ${bg} is ${ratio.toFixed(2)}:1, below ${minimum}:1`);
+    });
+  }
+});
+
+describe('restrained action accents (both treatments)', () => {
+  const accentPairs: ReadonlyArray<readonly [string, string, string, number]> = [
+    ['A clay accent text on canvas', ca.accent, ca.canvas, 4.5],
+    ['A clay accent text on subtle', ca.accent, ca.subtle, 4.5],
+    ['A ivory text on clay fill', ca.textOnBrand, ca.accent, 4.5],
+    ['B service-blue accent text on canvas', cb.accent, cb.canvas, 4.5],
+    ['B service-blue accent text on subtle', cb.accent, cb.subtle, 4.5],
+    ['B ivory text on service-blue fill', cb.textOnBrand, cb.accent, 4.5]
+  ];
+  for (const [name, fg, bg, minimum] of accentPairs) {
+    it(`${name} meets ${minimum}:1`, () => {
+      const ratio = contrast(fg, bg);
+      assert.ok(ratio >= minimum, `${name}: ${fg} on ${bg} is ${ratio.toFixed(2)}:1, below ${minimum}:1`);
+    });
+  }
 });

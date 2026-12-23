@@ -23,7 +23,7 @@ import {
   createReducedMotionTracker,
   type MotionPreferenceState
 } from './motion-preference';
-import { tokens } from './tokens';
+import { activeTreatmentId, tokens } from './tokens';
 
 /**
  * Presentational surfaces for the redesigned pilot first journey.
@@ -41,6 +41,82 @@ export function PreviewChip(): React.JSX.Element {
       <View style={previewStyles.chip}>
         <Text style={previewStyles.chipText}>{PREVIEW_MARKER}</Text>
       </View>
+    </View>
+  );
+}
+
+/**
+ * The product journey as a quiet strip on the welcome screen — the four stages the pilot walk
+ * through, told with type and rules only (no imagery, no animation, no press targets). Both
+ * treatments render the same content; the tokens carry the art direction (A: serif numerals
+ * over hairlines, B: accent numerals on a firmer rail).
+ */
+const JOURNEY_STAGES = [
+  { n: '01', label: 'Plan', hint: 'caterer, dishes, guests, venue' },
+  { n: '02', label: 'Safety review', hint: 'allergies acknowledged' },
+  { n: '03', label: 'Send', hint: 'simulated — nothing leaves this device' },
+  { n: '04', label: 'Track', hint: 'stages through equipment return' }
+] as const;
+
+export function JourneyStrip(): React.JSX.Element {
+  return (
+    <View style={journeyStyles.strip} accessibilityLabel="The pilot journey: plan, safety review, simulated send, track.">
+      <Text style={journeyStyles.heading}>One event, start to finish</Text>
+      {JOURNEY_STAGES.map((stage) => (
+        <View key={stage.n} style={journeyStyles.row}>
+          <Text style={journeyStyles.num}>{stage.n}</Text>
+          <Text style={journeyStyles.step}>
+            <Text style={journeyStyles.stepLabel}>{stage.label}</Text>
+            <Text style={journeyStyles.stepHint}> — {stage.hint}</Text>
+          </Text>
+        </View>
+      ))}
+    </View>
+  );
+}
+
+/**
+ * Compact stage progress for an event card: every stored booking has already been sent
+ * (createBookingRequest only persists REQUESTED and later), so stages 01–03 are complete and
+ * 04 Track is current — the status chip carries the sub-state. Non-colour cues: the current
+ * stage is bold with a filled marker; complete stages are plain. Presentation only.
+ */
+export function StageRibbon({ stageIndex }: { stageIndex: number }): React.JSX.Element {
+  const stages = ['Plan', 'Safety', 'Send', 'Track'];
+  return (
+    <View
+      style={ribbonStyles.rail}
+      accessibilityLabel={`Journey: ${stages
+        .map((label, i) => (i < stageIndex ? `${label} complete` : i === stageIndex ? `${label} current` : label))
+        .join(', ')}.`}
+    >
+      {stages.map((label, i) => {
+        const complete = i < stageIndex;
+        const current = i === stageIndex;
+        return (
+          <View key={label} style={ribbonStyles.cellGroup}>
+            {i > 0 ? <View style={ribbonStyles.separator} /> : null}
+            <View style={ribbonStyles.cell}>
+              <View
+                style={[
+                  ribbonStyles.marker,
+                  complete && ribbonStyles.markerComplete,
+                  current && ribbonStyles.markerCurrent
+                ]}
+              />
+              <Text
+                style={[
+                  ribbonStyles.label,
+                  (complete || current) && ribbonStyles.labelEmphasis,
+                  current && ribbonStyles.labelCurrent
+                ]}
+              >
+                {label}
+              </Text>
+            </View>
+          </View>
+        );
+      })}
     </View>
   );
 }
@@ -158,6 +234,9 @@ export function WelcomeScreen({ onAck }: { onAck: () => void }): React.JSX.Eleme
       <Animated.Text style={[welcomeStyles.body, welcomeStyles.copyAnim, { opacity: copy }]}>
         {FIRST_RUN_BODY}
       </Animated.Text>
+      <Animated.View style={[welcomeStyles.copyAnim, { opacity: copy }]} accessible={false}>
+        <JourneyStrip />
+      </Animated.View>
       <Animated.View
         style={[welcomeStyles.ctaWrap, { opacity: cta, transform: [{ translateY: cta.interpolate({ inputRange: [0, 1], outputRange: [12, 0] }) }] }]}
       >
@@ -189,6 +268,7 @@ export function EventOverviewCard({ model }: { model: EventOverviewModel }): Rea
           <Text style={overviewStyles.statusChipText}>{model.statusLabel}</Text>
         </View>
       </View>
+      <StageRibbon stageIndex={model.journeyStageIndex} />
 
       {/* State-specific "what happens next / who acts next" (V1 audit friction): after
           acceptance this is the host's reminder to record the simulated dispatch before the
@@ -267,9 +347,8 @@ const overviewStyles = StyleSheet.create({
     padding: tokens.spacing.md
   },
   eventTitle: {
-    color: tokens.colors.textPrimary,
-    fontSize: 20,
-    fontWeight: '700'
+    ...tokens.type.title,
+    color: tokens.colors.textPrimary
   },
   eventSub: {
     color: tokens.colors.textSecondary,
@@ -368,9 +447,8 @@ const welcomeStyles = StyleSheet.create({
     width: 120
   },
   headline: {
+    ...tokens.type.display,
     color: tokens.colors.textPrimary,
-    fontSize: 22,
-    fontWeight: '700',
     textAlign: 'center'
   },
   body: {
@@ -408,4 +486,99 @@ const welcomeStyles = StyleSheet.create({
     lineHeight: 17,
     textAlign: 'center'
   }
+});
+
+const journeyStyles = StyleSheet.create({
+  strip: {
+    marginTop: tokens.spacing.sm,
+    marginBottom: tokens.spacing.xs
+  },
+  heading: {
+    ...tokens.type.section,
+    color: tokens.colors.textPrimary,
+    marginBottom: tokens.spacing.xs
+  },
+  row: {
+    flexDirection: 'row',
+    gap: tokens.spacing.sm,
+    paddingVertical: 3,
+    alignItems: 'baseline'
+  },
+  num: {
+    ...tokens.type.label,
+    fontFamily: tokens.fonts.display,
+    fontSize: 13,
+    color: activeTreatmentId === 'B' ? tokens.colors.accent : tokens.colors.textSecondary,
+    width: 22
+  },
+  step: {
+    flex: 1
+  },
+  stepLabel: {
+    ...tokens.type.bodyStrong,
+    fontSize: 13,
+    lineHeight: 18,
+    color: tokens.colors.textPrimary
+  },
+  stepHint: {
+    ...tokens.type.caption,
+    color: tokens.colors.textSecondary
+  },
+});
+
+const ribbonStyles = StyleSheet.create({
+  rail: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginTop: tokens.spacing.sm
+  },
+  cellGroup: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center'
+  },
+  cell: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 4
+  },
+  separator: {
+    height: 1,
+    backgroundColor: tokens.colors.border,
+    flex: 0.6,
+    marginBottom: 8
+  },
+  marker: {
+    width: 7,
+    height: 7,
+    borderRadius: 4,
+    borderWidth: 1,
+    borderColor: tokens.colors.border,
+    backgroundColor: tokens.colors.surface
+  },
+  markerComplete: {
+    backgroundColor: tokens.colors.textSecondary,
+    borderColor: tokens.colors.textSecondary
+  },
+  markerCurrent: {
+    backgroundColor: activeTreatmentId === 'B' ? tokens.colors.accent : tokens.colors.textPrimary,
+    borderColor: activeTreatmentId === 'B' ? tokens.colors.accent : tokens.colors.textPrimary,
+    width: 9,
+    height: 9,
+    borderRadius: 5
+  },
+  label: {
+    ...tokens.type.label,
+    fontSize: 11,
+    color: tokens.colors.textSecondary
+  },
+  labelEmphasis: {
+    color: tokens.colors.textPrimary
+  },
+  labelCurrent: {
+    color: activeTreatmentId === 'B' ? tokens.colors.accent : tokens.colors.textPrimary,
+    fontWeight: '700'
+  },
 });

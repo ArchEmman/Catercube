@@ -127,6 +127,8 @@ check('boot: no thrown error screen', !text().includes('not configured'), 'demo 
 check('welcome headline renders', text().includes('A working preview of CaterCube'));
 check('welcome CTA renders', text().includes('Explore the preview'));
 check('honest small print renders', text().includes('No sign-in in this pilot build'));
+check('journey strip renders on the first screen', text().includes('One event, start to finish') && text().includes('Safety review'));
+check('direction review control present', text().includes('Direction:'));
 
 const clicked = clickByText('Explore the preview');
 check('CTA clickable', clicked);
@@ -136,6 +138,11 @@ check('workspace event renders after CTA', text().includes('Fri, 18 Dec, 2026'))
 check('no fixture IDs as content', !text().includes('demo_client_1') && !text().includes('DEMO-BK-101'));
 check('status in product language', text().includes('Crew assigned — prep under way'));
 check('overview tab present', text().includes('Overview'));
+check(
+  'stage ribbon marks Track as current',
+  Boolean(window.document.querySelector('[aria-label^="Journey: Plan complete"]'))
+);
+check('direction control persists on workspace', text().includes('Direction:'));
 
 check('switch role clickable', clickByText('Switch role'));
 await sleep(120);

@@ -157,6 +157,13 @@ export interface EventOverviewModel {
   readonly equipmentLine: string;
   /** State-specific "what happens next / who acts next" line, or null when nothing is pending. */
   readonly nextStep: string | null;
+  /**
+   * Journey-stage progress shown by the overview card's stage ribbon. Every stored booking has
+   * already been sent (createBookingRequest only persists REQUESTED and later), so stages
+   * 01 Plan / 02 Safety review / 03 Send are complete and 04 Track is current — the status chip
+   * carries the sub-state. Derived from the record, never invented.
+   */
+  readonly journeyStageIndex: number;
 }
 
 /**
@@ -242,6 +249,8 @@ export function eventOverviewModel(
       ? 'Field team read the brief'
       : 'Field team has not read the brief yet',
     equipmentLine: `${booking.equipment.chafingDishesSent} chafing dishes · ${booking.equipment.platesSent} plates · ${booking.equipment.servingUtensilsSent} serving utensils dispatched`,
-    nextStep: nextStepGuidance(booking.status, 'client')
+    nextStep: nextStepGuidance(booking.status, 'client'),
+    // Stored bookings are always post-send (see the field docs) — stages 01–03 complete, 04 current.
+    journeyStageIndex: 3
   };
 }

@@ -78,6 +78,9 @@ function Chip({
     <Pressable
       accessibilityRole="checkbox"
       accessibilityState={{ checked: selected }}
+      /* RNW ≥0.18 no longer derives aria-checked from accessibilityState; native RN maps
+         aria-checked back onto the same state, so both channels stay truthful. */
+      aria-checked={selected}
       accessibilityLabel={label}
       onPress={onPress}
       style={({ pressed }) => [
@@ -354,6 +357,7 @@ export function PlanEventCard({
             key={option.id}
             accessibilityRole="radio"
             accessibilityState={{ selected: draft.vendorId === option.id }}
+            aria-selected={draft.vendorId === option.id}
             accessibilityLabel={`Choose ${option.displayName.replace(' (Synthetic Fixture)', '')}`}
             onPress={() => handleDraft({ vendorId: option.id })}
             style={({ pressed }) => [
@@ -396,6 +400,7 @@ export function PlanEventCard({
                 <Pressable
                   accessibilityRole="checkbox"
                   accessibilityState={{ checked: selected }}
+                  aria-checked={selected}
                   accessibilityLabel={`Select ${item.name}`}
                   onPress={() =>
                     handleDraft({
@@ -927,9 +932,10 @@ const builderStyles = StyleSheet.create({
     padding: tokens.spacing.md
   },
   title: {
-    color: tokens.colors.textPrimary,
+    ...tokens.type.title,
     fontSize: 18,
-    fontWeight: '700'
+    lineHeight: 22,
+    color: tokens.colors.textPrimary
   },
   titleRow: {
     // Title + Close planner on one line: the close affordance is visible from step 1.
