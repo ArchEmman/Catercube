@@ -1,5 +1,37 @@
 # CaterCube progress log
 
+## Current snapshot - session date 2026-12-04 (Session 30 round 24 - sandbox reset RECOVERED (HEAD restored to origin 8b03fb4, gates green); V2-B paused; redesign review posture ARMED (read-only, 5 focus areas); no redesign deliverable yet; no build)
+
+- **Directive round 24:** V2-B remains paused. Once UX provides the redesigned live preview or a
+  separate PR, review it READ-ONLY for preservation of V1 behavior, authorization, synthetic/demo
+  disclosure, allergy acknowledgements, and truthful simulated states. No parallel UI
+  implementation, no merging of the redesign, no EAS. Report concrete issues with evidence.
+- **Sandbox reset RECOVERED (transparent record):** the workspace was re-created as a fresh clone
+  (reflog: clone -> checkout at the branch-point commit `9a028f9`) with the session snapshot
+  restored on top as 138 dirty files (36 modified vs the base + 102 untracked-vs-base). Diagnosis:
+  the restored content was the session's committed state with HEAD/index left at the base, so
+  `git diff <tip>` mis-read restored-untracked files as deletions (index-invisibility). Recovery:
+  verified origin first (`origin/arena/93c462e8-catercube` = `8b03fb4`, the last pushed CI-green
+  tip), then `git reset 8b03fb4` (mixed) -> **working tree CLEAN, HEAD = `8b03fb4`**; nothing was
+  lost (the last two turns had ended with clean trees and pushed commits). Environment rebuilt
+  (npm ci + jsdom/esbuild/react-native-web harness extras). **Gates certified identical to
+  pre-reset: typecheck 0; core 105/105; admin 403/403; mobile 431/431; smoke 112/112.**
+- **Redesign review posture (ARMED, not yet needed):** no redesigned live preview or PR exists on
+  the remote (PR list: only the standing docs PR #1; no new branches; the UX branch was cleaned up
+  after PR #3 merged). When it arrives, this session reviews READ-ONLY against the five owner
+  focus areas, concretely: (1) V1 behavior preserved - full suite + smoke + journey parity, no
+  renamed/removed guarantees; (2) authorization - core authz untouched, projections/deny-by-default
+  intact, admin still out of the switcher; (3) synthetic/demo disclosure - byte-preserved
+  disclosure sentence, demo framing on every new control, no real-ops implications; (4) allergy
+  acknowledgements - the unverified-report and dish-request acks still required and recorded,
+  canonical gate unchanged; (5) truthful simulated states - no agreed/guaranteed language for
+  pending items, statuses match the engine, no fixture IDs in copy. Report = concrete issues +
+  file/test evidence; no merge, no V2-B start, no EAS.
+- **Unchanged:** V2-B PAUSED; D-012 OPEN; `productionAuthReady=false`; the delivered vc-4 APK
+  (`40de354f`, source `21eba77`, sha256 `8644ef3f...e2a4`) remains the latest artifact; device
+  checks untested until performed; the record push's auto-triggered gated run is cancelled
+  unapproved.
+
 ## Current snapshot - session date 2026-12-04 (Session 30 round 23 - versionCode-4 build DELIVERED on owner authorization: candidate 21eba77 verified exact, run resumed, gate approved, build FINISHED, no payment prompt; not submitted/released; V2-B paused; D-012 OPEN)
 
 - **Directive round 23:** build the vc-4 candidate at

@@ -1117,7 +1117,14 @@ milestone label "V1 — 25%" lives in the release notes, per the round-10 correc
   its cumulative base (D-029 addendum). **V2-B stays paused** until (a) the UX remediation PR is
   reviewed and integrated and (b) the V1 usability fixes are verified on-device; the agent must not
   edit app files concurrently with the UX branch and must not trigger a V2 or remediation APK
-  build. **Round 23 - versionCode-4 BUILD DELIVERED (owner authorized).** Candidate `21eba77...` verified
+  build. **Round 24 - sandbox reset recovered; redesign review armed.** The workspace re-created as a
+  fresh clone (HEAD at branch point) with the snapshot restored as untracked/modified files;
+  verified origin first (8b03fb4 = last pushed tip), reset (mixed) to it -> clean tree, gates
+  re-certified identical (0 / 105 / 403 / 431 / 112). No redesign preview/PR exists yet; when it
+  lands: READ-ONLY review against the owner's five focus areas (V1 behavior, authorization,
+  synthetic/demo disclosure, allergy acknowledgements, truthful simulated states) with concrete
+  evidence; no merge, no V2-B, no EAS. **Round 23 - versionCode-4 BUILD DELIVERED (owner
+  authorized).** Candidate `21eba77...` verified
   exact (run headSha == candidate == tip; vc 4 in tree); cancelled run `50398118284` resumed by
   rerun (no new commits); owner approved the gate; **EAS build `40de354f-52b4-45c9-887e-af076a1e0a59`
   FINISHED - versionName 0.2.0 / versionCode 4, APK sha256 `8644ef3f...e2a4`** (full record:
