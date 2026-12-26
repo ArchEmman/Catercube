@@ -117,6 +117,15 @@ const liveHtml = `<!doctype html><html lang="en"><head><meta charset="utf-8">
   #root{position:relative;height:100%;flex:1;min-height:0}
   #root > div{height:100%;min-height:0;display:flex;flex-direction:column}
   #root > div > div{flex:1;min-height:0}
+  /* Phones: drop the desktop frame and let the document itself scroll. Even if a native-browser
+     quirk defeats the inner RN-web scroll container, every row stays reachable. */
+  @media (max-width:499px){
+    html,body{height:auto}
+    #phone{height:auto;min-height:100dvh;overflow:visible;max-width:none;border-radius:0;box-shadow:none}
+    #root{height:auto;min-height:0}
+    #root > div{height:auto;min-height:0}
+    #root > div > div{height:auto;min-height:0;flex:1 0 auto}
+  }
   @media (min-width:500px){
     body{padding:16px 0}
     #phone{height:calc(100% - 32px);height:calc(100dvh - 32px);border-radius:24px;box-shadow:0 24px 70px rgba(0,0,0,.55)}
