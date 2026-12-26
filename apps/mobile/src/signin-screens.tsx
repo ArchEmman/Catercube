@@ -285,7 +285,7 @@ export function SignedInPendingRole({
   return (
     <View style={styles.card}>
       <Text style={styles.sectionTitle} accessibilityRole="header">
-        {unassigned ? 'Signed in · not yet enrolled' : 'Signed in'}
+        {unassigned ? 'Signed in, not yet enrolled' : 'Signed in'}
       </Text>
       <Text style={styles.bodySecondary}>
         Your session is established and stored securely on this device.
@@ -495,7 +495,7 @@ export function AssignedBookings({
               }>
                 <View style={styles.rowBetween}>
                   <Text style={styles.cardHeading}>
-                    {booking.id} · {booking.guestCount} guests
+                    {booking.id}, {booking.guestCount} guests
                   </Text>
                   <View style={styles.pillDark}>
                     <Text style={styles.pillDarkText}>{booking.status}</Text>

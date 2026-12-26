@@ -9,14 +9,7 @@ import {
   View,
   Pressable
 } from 'react-native';
-import {
-  FIRST_RUN_ACK,
-  FIRST_RUN_BODY,
-  FIRST_RUN_HEADLINE,
-  FIRST_RUN_SMALLPRINT,
-  PREVIEW_MARKER,
-  type EventOverviewModel
-} from './first-journey';
+import { FIRST_RUN_ACK, FIRST_RUN_BODY, FIRST_RUN_HEADLINE, FIRST_RUN_SMALLPRINT, PREVIEW_MARKER, displayNextStep, type EventOverviewModel } from './first-journey';
 import {
   accessibilityReducedMotionSource,
   createReducedMotionTracker,
@@ -31,24 +24,27 @@ import { Icon } from './icon';
  * Pure components: props in, JSX out, zero side effects and zero data access. `App.tsx` wires them
  * to real fixture state; `.rendercheck/render-firstjourney.mjs` renders the SAME components with the
  * SAME fixture-derived models for visual evidence — so what the owner approves is what ships.
- * All colours come from the existing brand tokens; no gradients, no glow, no invented palette.
+ *
+ * Design contract (Session 35):
+ *   • One job per block, one primary action per screen.
+ *   • Surfaces earn their border; sections are separated by space and a heading, not by cards.
+ *   • Restrained cool neutrals + the single brand hue; status colour only on real statuses, always
+ *     with words and a glyph beside it.
+ *   • No gradient, no glow, no decorative shape, no uppercase eyebrow, no `·` metadata row.
  */
 
-/** The quiet, persistent disclosure marker. Visible on every demo screen, never more than a chip. */
+/** The quiet, persistent disclosure marker. A caption strip, not a badge. */
 export function PreviewChip(): React.JSX.Element {
   return (
     <View style={previewStyles.bar}>
-      <View style={previewStyles.chip}>
-        <Text style={previewStyles.chipText}>{PREVIEW_MARKER}</Text>
-      </View>
+      <Text style={previewStyles.text}>{PREVIEW_MARKER}</Text>
     </View>
   );
 }
 
 /**
- * The product journey as a quiet strip on the welcome screen — the four stages the pilot walk
- * through, told with type and rules only (no imagery, no animation, no press targets):
- * turmeric serif numerals over hairlines — hospitality warmth, operational clarity.
+ * The pilot journey as a strip on the welcome screen: four real stages, numbered because they are
+ * a sequence, each with the one line that says what happens. Presentational only.
  */
 const JOURNEY_STAGES = [
   { n: '01', label: 'Plan', hint: 'caterer, dishes, guests, venue' },
@@ -59,15 +55,21 @@ const JOURNEY_STAGES = [
 
 export function JourneyStrip(): React.JSX.Element {
   return (
-    <View style={journeyStyles.strip} accessibilityLabel="The pilot journey: plan, safety review, simulated send, track.">
+    <View
+      style={journeyStyles.strip}
+      accessibilityLabel="The pilot journey: plan, safety review, simulated send, track."
+    >
       <Text style={journeyStyles.heading}>One event, start to finish</Text>
-      {JOURNEY_STAGES.map((stage) => (
-        <View key={stage.n} style={journeyStyles.row}>
+      {JOURNEY_STAGES.map((stage, index) => (
+        <View
+          key={stage.n}
+          style={[journeyStyles.row, index === JOURNEY_STAGES.length - 1 && journeyStyles.rowLast]}
+        >
           <Text style={journeyStyles.num}>{stage.n}</Text>
-          <Text style={journeyStyles.step}>
+          <View style={journeyStyles.textCol}>
             <Text style={journeyStyles.stepLabel}>{stage.label}</Text>
-            <Text style={journeyStyles.stepHint}> — {stage.hint}</Text>
-          </Text>
+            <Text style={journeyStyles.stepHint}>{stage.hint}</Text>
+          </View>
         </View>
       ))}
     </View>
@@ -75,10 +77,9 @@ export function JourneyStrip(): React.JSX.Element {
 }
 
 /**
- * Compact stage progress for an event card: every stored booking has already been sent
- * (createBookingRequest only persists REQUESTED and later), so stages 01–03 are complete and
- * 04 Track is current — the status chip carries the sub-state. Non-colour cues: the current
- * stage is bold with a filled marker; complete stages are plain. Presentation only.
+ * Compact stage progress for an event: completed stages carry an explicit check, the current stage
+ * a filled brand marker and a "Now" caption, future stages an open ring. The state is in the words
+ * and the accessible label as well as the glyph, so nothing depends on colour.
  */
 export function StageRibbon({ stageIndex }: { stageIndex: number }): React.JSX.Element {
   const stages = ['Plan', 'Safety', 'Send', 'Track'];
@@ -86,38 +87,48 @@ export function StageRibbon({ stageIndex }: { stageIndex: number }): React.JSX.E
     <View
       style={ribbonStyles.rail}
       accessibilityLabel={`Journey: ${stages
-        .map((label, i) => (i < stageIndex ? `${label} complete` : i === stageIndex ? `${label} current` : label))
+        .map((label, i) => (i < stageIndex ? `${label} complete` : i === stageIndex ? `${label} current` : `${label} not started`))
         .join(', ')}.`}
     >
       {stages.map((label, i) => {
         const complete = i < stageIndex;
         const current = i === stageIndex;
         return (
-          <View key={label} style={ribbonStyles.cellGroup}>
-            {i > 0 ? <View style={ribbonStyles.separator} /> : null}
-            <View style={ribbonStyles.cell}>
-              <Icon
-                name={complete ? 'check' : current ? 'dot' : 'ring'}
-                size={complete ? 12 : 10}
-                strokeWidth={2}
-                color={
-                  complete
-                    ? tokens.colors.safe
-                    : current
-                      ? tokens.colors.brand
-                      : tokens.colors.borderStrong
-                }
-              />
-              <Text
+          <View key={label} style={ribbonStyles.cell}>
+            <View style={ribbonStyles.markerRow}>
+              {i > 0 ? (
+                <View style={[ribbonStyles.connector, complete || current ? ribbonStyles.connectorDone : null]} />
+              ) : (
+                <View style={ribbonStyles.connectorSpacer} />
+              )}
+              <View style={ribbonStyles.markerSpacer} />
+              <View
                 style={[
-                  ribbonStyles.label,
-                  (complete || current) && ribbonStyles.labelEmphasis,
-                  current && ribbonStyles.labelCurrent
+                  ribbonStyles.marker,
+                  complete && ribbonStyles.markerComplete,
+                  current && ribbonStyles.markerCurrent
                 ]}
               >
-                {label}
-              </Text>
+                {complete ? (
+                  <Icon name="check" size={10} strokeWidth={2.4} color={tokens.colors.brand} />
+                ) : current ? (
+                  <View style={ribbonStyles.markerCore} />
+                ) : null}
+              </View>
+              <View style={ribbonStyles.markerSpacer} />
+              {i < stages.length - 1 ? (
+                <View style={[ribbonStyles.connector, complete ? ribbonStyles.connectorDone : null]} />
+              ) : (
+                <View style={ribbonStyles.connectorSpacer} />
+              )}
             </View>
+            <Text
+              style={[ribbonStyles.label, complete && ribbonStyles.labelDone, current && ribbonStyles.labelCurrent]}
+              numberOfLines={1}
+            >
+              {label}
+            </Text>
+            {current ? <Text style={ribbonStyles.nowTag}>Now</Text> : null}
           </View>
         );
       })}
@@ -125,40 +136,20 @@ export function StageRibbon({ stageIndex }: { stageIndex: number }): React.JSX.E
   );
 }
 
-/**
- * Full-screen welcome step (the honest stand-in for sign-in): this pilot build has no real
- * accounts, so the app opens on a branded explanation — what is real, what is simulated — and one
- * primary action into the event workspace. No fake credentials, no dead buttons.
- */
-/**
- * Welcome entrance (S29 polish): the cube rolls in and settles with a spring, then keeps a gentle
- * rocking idle — playful, but built only on RN's own `Animated`, so no new native module touches
- * the one allowed EAS build. Copy and CTA fade up in a short stagger after the logo lands.
- * Animated values start at their FINAL state so static evidence renders show the resting screen.
- *
- * Motion plays only when BOTH are true: the platform preference is KNOWN and allows motion
- * (see `motion-preference.ts` — until `AccessibilityInfo.isReduceMotionEnabled` answers, the
- * screen stays static, so the entrance can never race ahead of the OS/browser setting; a
- * `prefers-reduced-motion` request or its native equivalent keeps the screen static permanently),
- * and this is not the LIVE browser preview bundle (which defines __CATERCUBE_LIVE_PREVIEW__ and
- * skips the entrance because the headless smoke environment cannot exercise RN's Animated
- * teardown). Devices with motion enabled play the full entrance and idle rocking; devices (or
- * browsers) with reduced motion requested see the complete resting screen with no motion.
- */
 declare const __CATERCUBE_LIVE_PREVIEW__: boolean | undefined;
 
+/**
+ * Welcome entrance — the honest stand-in for sign-in in a build with no accounts.
+ *
+ * Motion: one brief settle (copy and action rise 12 dp and fade in), skipped entirely unless the
+ * platform preference is KNOWN and allows motion (see `motion-preference.ts`), and skipped in the
+ * live browser bundle where the headless smoke environment cannot exercise RN's Animated teardown.
+ * Animated values start at their FINAL state so static evidence renders show the resting screen.
+ */
 export function WelcomeScreen({ onAck }: { onAck: () => void }): React.JSX.Element {
-  // Final-state initial values (SSR/evidence renders show the resting screen).
-  const roll = useRef(new Animated.Value(0)).current;
-  const scale = useRef(new Animated.Value(1)).current;
   const copy = useRef(new Animated.Value(1)).current;
   const cta = useRef(new Animated.Value(1)).current;
 
-  // Reduced motion, race-free (V1 delivery fix): motion starts only after the OS/browser
-  // preference is KNOWN and allows it. The tracker starts 'unknown' — which blocks all motion —
-  // and resolves to 'full'/'reduced' when AccessibilityInfo answers (native; web resolves the same
-  // API from the prefers-reduced-motion media query). Until then, and on any 'reduced' answer,
-  // the complete resting screen shows with no motion.
   const [motionState, setMotionState] = useState<MotionPreferenceState>('unknown');
   useEffect(() => {
     const tracker = createReducedMotionTracker(accessibilityReducedMotionSource(AccessibilityInfo));
@@ -175,74 +166,53 @@ export function WelcomeScreen({ onAck }: { onAck: () => void }): React.JSX.Eleme
 
   useEffect(() => {
     if (!animate) return;
-    // The web implementation of Animated has no native driver; the JS driver is the supported
-    // path there (and identically smooth at this scale). Native keeps useNativeDriver: true.
     const useNativeDriver = Platform.OS !== 'web';
-    // Only animations that are actually running get stopped on unmount — stopping a finished
-    // animation detaches nodes that the style bookkeeping already removed.
     const running: Array<{ stop: () => void }> = [];
     let alive = true;
-    roll.setValue(-14);
-    scale.setValue(0.55);
     copy.setValue(0);
     cta.setValue(0);
-    const entrance = Animated.parallel([
-      Animated.spring(roll, { toValue: 0, useNativeDriver, friction: 5, tension: 120 }),
-      Animated.spring(scale, { toValue: 1, useNativeDriver, friction: 4, tension: 140 })
-    ]);
-    running.push(entrance);
-    entrance.start(({ finished }) => {
-      if (!finished || !alive) return;
-      const idle = Animated.loop(
-        Animated.sequence([
-          Animated.timing(roll, { toValue: -3, duration: 900, easing: Easing.inOut(Easing.quad), useNativeDriver }),
-          Animated.timing(roll, { toValue: 3, duration: 900, easing: Easing.inOut(Easing.quad), useNativeDriver }),
-          Animated.timing(roll, { toValue: 0, duration: 700, easing: Easing.inOut(Easing.quad), useNativeDriver })
-        ])
-      );
-      running.push(idle);
-      idle.start();
-    });
     const copyIn = Animated.sequence([
-      Animated.delay(180),
-      Animated.timing(copy, { toValue: 1, duration: 420, useNativeDriver })
+      Animated.delay(90),
+      Animated.timing(copy, { toValue: 1, duration: 260, easing: Easing.out(Easing.quad), useNativeDriver })
     ]);
     const ctaIn = Animated.sequence([
-      Animated.delay(320),
-      Animated.timing(cta, { toValue: 1, duration: 420, useNativeDriver })
+      Animated.delay(170),
+      Animated.timing(cta, { toValue: 1, duration: 260, easing: Easing.out(Easing.quad), useNativeDriver })
     ]);
     running.push(copyIn, ctaIn);
     copyIn.start();
     ctaIn.start();
-    // Leaving the welcome stops only the animations that are still attached, so the unmounting
-    // node detaches cleanly (stopping a finished animation would double-detach on web).
     return () => {
       alive = false;
+      void alive;
       for (const anim of running) anim.stop();
     };
-  }, [animate, copy, cta, roll, scale]);
+  }, [animate, copy, cta]);
 
   return (
     <View style={welcomeStyles.screen}>
-      <Animated.Image
-        source={require('../assets/brand/catercube-icon.png')}
-        accessibilityLabel="CaterCube logo mark"
-        style={[
-          welcomeStyles.logo,
-          { transform: [{ rotate: roll.interpolate({ inputRange: [-14, 14], outputRange: ['-14deg', '14deg'] }) }, { scale }] }
-        ]}
-      />
-      <Animated.Text style={[welcomeStyles.headline, welcomeStyles.copyAnim, { opacity: copy }]}>
-        {FIRST_RUN_HEADLINE}
-      </Animated.Text>
-      <Animated.Text style={[welcomeStyles.body, welcomeStyles.copyAnim, { opacity: copy }]}>
-        {FIRST_RUN_BODY}
-      </Animated.Text>
-      <Animated.View style={[welcomeStyles.copyAnim, { opacity: copy }]} accessible={false}>
+      <Animated.View style={[welcomeStyles.top, { opacity: copy }]}>
+        <Animated.Image
+          source={require('../assets/brand/catercube-icon.png')}
+          accessibilityLabel="CaterCube logo mark"
+          style={welcomeStyles.logo}
+        />
+        <Text style={welcomeStyles.headline}>{FIRST_RUN_HEADLINE}</Text>
+        <Text style={welcomeStyles.body}>{FIRST_RUN_BODY}</Text>
+      </Animated.View>
+
+      <Animated.View style={{ opacity: copy }}>
         <JourneyStrip />
       </Animated.View>
+
       <Animated.View
-        style={[welcomeStyles.ctaWrap, { opacity: cta, transform: [{ translateY: cta.interpolate({ inputRange: [0, 1], outputRange: [12, 0] }) }] }]}
+        style={[
+          welcomeStyles.ctaWrap,
+          {
+            opacity: cta,
+            transform: [{ translateY: cta.interpolate({ inputRange: [0, 1], outputRange: [10, 0] }) }]
+          }
+        ]}
       >
         <Pressable
           accessibilityRole="button"
@@ -259,83 +229,110 @@ export function WelcomeScreen({ onAck }: { onAck: () => void }): React.JSX.Eleme
   );
 }
 
+/** A labelled fact: the label is the small line, the value is what the reader needs. */
+function Fact({
+  label,
+  value,
+  tone = 'default'
+}: {
+  label: string;
+  value: string;
+  tone?: 'default' | 'warn';
+}): React.JSX.Element {
+  return (
+    <View style={overviewStyles.fact}>
+      <Text style={overviewStyles.factLabel}>{label}</Text>
+      <Text style={[overviewStyles.factValue, tone === 'warn' && overviewStyles.factValueWarn]}>
+        {value}
+      </Text>
+    </View>
+  );
+}
+
 /** The pilot's first useful screen: the synthetic event workspace, derived from fixture facts. */
 export function EventOverviewCard({ model }: { model: EventOverviewModel }): React.JSX.Element {
+  const safetyNeedsAttention = /not (read|confirmed)|pending/i.test(model.fieldReadLabel);
   return (
     <View style={overviewStyles.card}>
-      {/* Hero: what and when — the one thing to read first. */}
+      {/* Hero: what, when, where — the one thing to read first. */}
       <Text style={overviewStyles.eventTitle}>{model.dateLabel}</Text>
-      <Text style={overviewStyles.eventSub}>{model.guestCount} guests · {model.venue}</Text>
-      <Text style={overviewStyles.eventSub}>Catered by {model.catererName}</Text>
+      <Text style={overviewStyles.eventSummary}>
+        {model.guestCount} guests, {model.venue}
+      </Text>
+      <Text style={overviewStyles.eventCaterer}>Catered by {model.catererName}</Text>
 
       <View style={overviewStyles.statusRow}>
         <View
           style={[
-            overviewStyles.statusChip,
-            model.statusTone === 'safe' && overviewStyles.statusChipSafe,
-            model.statusTone === 'danger' && overviewStyles.statusChipDanger
+            overviewStyles.statusDot,
+            model.statusTone === 'safe' && overviewStyles.statusDotSafe,
+            model.statusTone === 'danger' && overviewStyles.statusDotDanger
+          ]}
+        />
+        <Text
+          style={[
+            overviewStyles.statusText,
+            model.statusTone === 'safe' && overviewStyles.statusTextSafe,
+            model.statusTone === 'danger' && overviewStyles.statusTextDanger
           ]}
         >
-          <Text
-            style={[
-              overviewStyles.statusChipText,
-              model.statusTone === 'safe' && overviewStyles.statusChipTextSafe,
-              model.statusTone === 'danger' && overviewStyles.statusChipTextDanger
-            ]}
-          >
-            {model.statusLabel}
-          </Text>
-        </View>
+          {model.statusLabel}
+        </Text>
       </View>
 
-      {/* Progress: completed check / current dot / upcoming ring — names always visible. */}
       <StageRibbon stageIndex={model.journeyStageIndex} />
 
       {model.nextStep ? (
         <View style={overviewStyles.nextStep}>
-          <Text style={overviewStyles.nextStepText}>{model.nextStep}</Text>
+          <Text style={overviewStyles.nextStepLabel}>Next step</Text>
+          <Text style={overviewStyles.nextStepText}>{displayNextStep(model.nextStep)}</Text>
         </View>
       ) : null}
 
       <View style={overviewStyles.section}>
         <Text style={overviewStyles.sectionTitle}>Menu for this event</Text>
-        {model.menuHighlights.map((item) => (
-          <View key={item.key} style={overviewStyles.menuRow}>
-            <View style={overviewStyles.menuTextCol}>
-              <Text style={overviewStyles.menuName}>
-                {item.name} <Text style={overviewStyles.menuCategory}>({item.category})</Text>
-              </Text>
-              <Text style={overviewStyles.menuMeta}>{item.allergenNote}</Text>
-            </View>
+        {model.menuHighlights.map((item, index) => (
+          <View
+            key={item.key}
+            style={[overviewStyles.menuRow, index === 0 && overviewStyles.menuRowFirst]}
+          >
+            <Text style={overviewStyles.menuName}>{item.name}</Text>
+            <Text style={overviewStyles.menuMeta}>
+              {item.category}. {item.allergenNote}
+            </Text>
           </View>
         ))}
       </View>
 
-      {/* Quote: one number, one notice — the breakdown lives in the estimator. */}
       <View style={overviewStyles.section}>
         <Text style={overviewStyles.sectionTitle}>Quote</Text>
-        <Text style={overviewStyles.quoteTotal}>{model.totalEstimateLabel}</Text>
-        <Text style={overviewStyles.rateNotice}>
-          {model.rateNotice}
-          {' · '}
-          {model.equipmentLine}
-        </Text>
+        <Text style={overviewStyles.quoteLabel}>Total estimate</Text>
+        <Text style={overviewStyles.quoteTotal}>{model.totalEstimateValue}</Text>
+        <Text style={overviewStyles.quoteNote}>{model.rateNotice}</Text>
+        <Text style={overviewStyles.quoteEquipment}>{model.equipmentLine}</Text>
       </View>
 
-      {/* Safety: clear and careful — its own sunken block, status carried by the ack words. */}
-      <View style={overviewStyles.section}>
-        <View style={overviewStyles.safetyBlock}>
-          <Text style={overviewStyles.sectionTitle}>Allergy &amp; dietary safety</Text>
-          <Text style={overviewStyles.safetyLine}>Allergens on site: {model.allergensLabel}</Text>
-          {model.dietaryLabel ? (
-            <Text style={overviewStyles.safetyLine}>Dietary: {model.dietaryLabel}</Text>
-          ) : null}
-          {model.hostNotesLabel ? (
-            <Text style={overviewStyles.safetyLine}>Host notes: {model.hostNotesLabel}</Text>
-          ) : null}
-          <Text style={overviewStyles.safetyLine}>{model.vendorAckLabel}</Text>
-          <Text style={overviewStyles.safetyLine}>{model.fieldReadLabel}</Text>
+      {/* Safety gets the strongest surface on the card: a bordered block with a warning register
+          when a party has not confirmed the brief yet. Words carry the state. */}
+      <View style={[overviewStyles.safetyBlock, safetyNeedsAttention && overviewStyles.safetyBlockAttention]}>
+        <View style={overviewStyles.safetyHead}>
+          <Icon
+            name={safetyNeedsAttention ? 'bang' : 'check'}
+            size={15}
+            strokeWidth={2.2}
+            color={safetyNeedsAttention ? tokens.colors.warn : tokens.colors.safe}
+          />
+          <Text style={overviewStyles.safetyTitle}>Allergy &amp; dietary safety</Text>
         </View>
+        <Fact label="Allergens on site" value={model.allergensLabel} />
+        {model.dietaryLabel ? <Fact label="Dietary" value={model.dietaryLabel} /> : null}
+        {model.hostNotesLabel ? <Fact label="Host notes" value={model.hostNotesLabel} /> : null}
+        <Fact label="Caterer" value={model.vendorAckLabel} />
+        <Fact
+          label="Field team"
+          value={model.fieldReadLabel}
+          tone={safetyNeedsAttention ? 'warn' : 'default'}
+        />
       </View>
     </View>
   );
@@ -344,23 +341,184 @@ export function EventOverviewCard({ model }: { model: EventOverviewModel }): Rea
 const previewStyles = StyleSheet.create({
   bar: {
     paddingHorizontal: tokens.spacing.md,
-    paddingVertical: tokens.spacing.xs,
-    backgroundColor: tokens.colors.canvas
-  },
-  chip: {
-    alignSelf: 'flex-start',
+    paddingVertical: 7,
     backgroundColor: tokens.colors.subtle,
-    borderColor: tokens.colors.border,
-    borderWidth: 1,
-    borderRadius: tokens.radius.pill,
-    paddingHorizontal: 10,
-    paddingVertical: 3
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: tokens.colors.border
   },
-  chipText: {
-    // Disclosure, not status: neutral ink (15.6:1 on the sunken fill).
-    color: tokens.colors.textPrimary,
+  text: {
+    ...tokens.type.label,
     fontSize: 12,
-    fontWeight: '600'
+    lineHeight: 16,
+    color: tokens.colors.textSecondary
+  }
+});
+
+const journeyStyles = StyleSheet.create({
+  strip: {
+    marginTop: tokens.spacing.lg
+  },
+  heading: {
+    ...tokens.type.section,
+    color: tokens.colors.textPrimary,
+    marginBottom: tokens.spacing.sm
+  },
+  row: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 14,
+    paddingVertical: 10,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: tokens.colors.border
+  },
+  rowLast: {
+    borderBottomWidth: 0
+  },
+  num: {
+    ...tokens.type.label,
+    color: tokens.colors.brand,
+    width: 20,
+    paddingTop: 2
+  },
+  textCol: {
+    flex: 1,
+    gap: 2
+  },
+  stepLabel: {
+    ...tokens.type.bodyStrong,
+    color: tokens.colors.textPrimary
+  },
+  stepHint: {
+    ...tokens.type.caption,
+    color: tokens.colors.textSecondary
+  }
+});
+
+const ribbonStyles = StyleSheet.create({
+  rail: {
+    flexDirection: 'row',
+    marginTop: tokens.spacing.md
+  },
+  cell: {
+    flex: 1,
+    alignItems: 'center',
+    gap: 4
+  },
+  markerRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    alignSelf: 'stretch'
+  },
+  connector: {
+    flex: 1,
+    height: 2,
+    backgroundColor: tokens.colors.border
+  },
+  connectorDone: {
+    backgroundColor: tokens.colors.borderStrong
+  },
+  connectorSpacer: {
+    flex: 1
+  },
+  markerSpacer: {
+    width: 4
+  },
+  marker: {
+    width: 18,
+    height: 18,
+    borderRadius: 9,
+    borderWidth: 1.5,
+    borderColor: tokens.colors.borderStrong,
+    backgroundColor: tokens.colors.surface,
+    alignItems: 'center',
+    justifyContent: 'center'
+  },
+  markerComplete: {
+    borderColor: tokens.colors.brand,
+    backgroundColor: tokens.colors.brandSubtle
+  },
+  markerCurrent: {
+    borderColor: tokens.colors.brand,
+    backgroundColor: tokens.colors.brand
+  },
+  markerCore: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: tokens.colors.textOnBrand
+  },
+  label: {
+    ...tokens.type.label,
+    fontSize: 12,
+    lineHeight: 16,
+    color: tokens.colors.textSecondary
+  },
+  labelDone: {
+    color: tokens.colors.textPrimary
+  },
+  labelCurrent: {
+    color: tokens.colors.brand
+  },
+  nowTag: {
+    ...tokens.type.label,
+    fontSize: 11,
+    lineHeight: 14,
+    color: tokens.colors.brand
+  }
+});
+
+const welcomeStyles = StyleSheet.create({
+  screen: {
+    flex: 1,
+    backgroundColor: tokens.colors.canvas,
+    paddingHorizontal: tokens.spacing.lg,
+    paddingTop: tokens.spacing.xl,
+    paddingBottom: tokens.spacing.lg
+  },
+  top: {
+    gap: tokens.spacing.md
+  },
+  logo: {
+    width: 64,
+    height: 64,
+    borderRadius: 14
+  },
+  headline: {
+    ...tokens.type.display,
+    color: tokens.colors.textPrimary,
+    marginTop: tokens.spacing.sm
+  },
+  body: {
+    ...tokens.type.body,
+    color: tokens.colors.textSecondary
+  },
+  ctaWrap: {
+    // Pushed to the bottom on tall screens; the padding guarantees a gap from the journey strip
+    // even when the screen is short or the text is scaled up and the auto margin collapses.
+    marginTop: 'auto',
+    paddingTop: tokens.spacing.lg,
+    gap: tokens.spacing.sm
+  },
+  cta: {
+    minHeight: tokens.primaryControlHeight,
+    borderRadius: tokens.radius.md,
+    backgroundColor: tokens.colors.brand,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: tokens.spacing.md
+  },
+  ctaPressed: {
+    backgroundColor: tokens.colors.brandPressed
+  },
+  ctaText: {
+    ...tokens.type.control,
+    color: tokens.colors.textOnBrand
+  },
+  smallPrint: {
+    ...tokens.type.caption,
+    fontSize: 13,
+    lineHeight: 19,
+    color: tokens.colors.textSecondary
   }
 });
 
@@ -369,69 +527,73 @@ const overviewStyles = StyleSheet.create({
     backgroundColor: tokens.colors.surface,
     borderColor: tokens.colors.border,
     borderRadius: tokens.radius.lg,
-    borderWidth: 1,
-    padding: tokens.spacing.md
+    borderWidth: StyleSheet.hairlineWidth,
+    padding: tokens.spacing.lg,
+    gap: 2
   },
   eventTitle: {
     ...tokens.type.title,
     color: tokens.colors.textPrimary
   },
-  eventSub: {
+  eventSummary: {
+    ...tokens.type.body,
+    color: tokens.colors.textPrimary,
+    marginTop: 6
+  },
+  eventCaterer: {
     ...tokens.type.caption,
     color: tokens.colors.textSecondary,
     marginTop: 2
   },
-  nextStep: {
-    // Quiet sunken block — structure, not decoration (no coloured left rule).
-    backgroundColor: tokens.colors.subtle,
-    borderRadius: tokens.radius.md,
-    marginTop: tokens.spacing.sm,
-    padding: 10
+  statusRow: {
+    // Status as a line: dot + words. No capsule to mis-shape when the label wraps.
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginTop: tokens.spacing.md
   },
-  nextStepText: {
-    ...tokens.type.caption,
-    lineHeight: 19,
+  statusDot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    backgroundColor: tokens.colors.textSecondary,
+    flexShrink: 0
+  },
+  statusDotSafe: {
+    backgroundColor: tokens.colors.safe
+  },
+  statusDotDanger: {
+    backgroundColor: tokens.colors.danger
+  },
+  statusText: {
+    ...tokens.type.bodyStrong,
+    flexShrink: 1,
     color: tokens.colors.textPrimary
   },
-  statusRow: {
-    flexDirection: 'row',
-    marginTop: tokens.spacing.sm
-  },
-  statusChip: {
-    backgroundColor: tokens.colors.subtle,
-    borderColor: tokens.colors.border,
-    borderWidth: 1,
-    borderRadius: tokens.radius.pill,
-    paddingHorizontal: 10,
-    paddingVertical: 4
-  },
-  statusChipText: {
-    // The status is the words; the default chip is neutral so green stays reserved for
-    // genuinely positive/failed states (statusTone safe/danger below).
-    color: tokens.colors.textPrimary,
-    fontSize: 12,
-    fontWeight: '600'
-  },
-  statusChipSafe: {
-    backgroundColor: tokens.colors.safeBg,
-    borderColor: tokens.colors.safe
-  },
-  statusChipTextSafe: {
+  statusTextSafe: {
     color: tokens.colors.safe
   },
-  statusChipDanger: {
-    backgroundColor: tokens.colors.dangerBg,
-    borderColor: tokens.colors.danger
-  },
-  statusChipTextDanger: {
+  statusTextDanger: {
     color: tokens.colors.danger
   },
-  section: {
-    borderTopColor: tokens.colors.border,
-    borderTopWidth: 1,
-    gap: 4,
+  nextStep: {
+    backgroundColor: tokens.colors.subtle,
+    borderRadius: tokens.radius.md,
     marginTop: tokens.spacing.md,
-    paddingTop: tokens.spacing.sm
+    padding: tokens.spacing.md,
+    gap: 4
+  },
+  nextStepLabel: {
+    ...tokens.type.label,
+    color: tokens.colors.textSecondary
+  },
+  nextStepText: {
+    ...tokens.type.body,
+    color: tokens.colors.textPrimary
+  },
+  section: {
+    marginTop: tokens.spacing.lg,
+    gap: 6
   },
   sectionTitle: {
     ...tokens.type.section,
@@ -439,185 +601,76 @@ const overviewStyles = StyleSheet.create({
     marginBottom: 2
   },
   menuRow: {
-    flexDirection: 'row',
-    gap: tokens.spacing.sm,
-    marginTop: 4
+    paddingTop: tokens.spacing.sm + 2,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: tokens.colors.border,
+    gap: 2
   },
-  menuTextCol: {
-    flex: 1,
-    gap: 1
+  menuRowFirst: {
+    borderTopWidth: 0,
+    paddingTop: 4
   },
   menuName: {
-    ...tokens.type.body,
+    ...tokens.type.bodyStrong,
     color: tokens.colors.textPrimary
-  },
-  menuCategory: {
-    ...tokens.type.caption,
-    color: tokens.colors.textSecondary
   },
   menuMeta: {
     ...tokens.type.caption,
     color: tokens.colors.textSecondary
   },
+  quoteLabel: {
+    ...tokens.type.label,
+    color: tokens.colors.textSecondary
+  },
   quoteTotal: {
-    // Money is a numeric style: Plex semibold, tabular figures.
-    ...tokens.type.numeric,
-    fontSize: 17,
-    lineHeight: 22,
+    ...tokens.type.numericLarge,
     color: tokens.colors.textPrimary
   },
-  rateNotice: {
+  quoteNote: {
+    ...tokens.type.caption,
+    color: tokens.colors.textSecondary
+  },
+  quoteEquipment: {
     ...tokens.type.caption,
     color: tokens.colors.textSecondary
   },
   safetyBlock: {
-    backgroundColor: tokens.colors.subtle,
+    marginTop: tokens.spacing.lg,
+    padding: tokens.spacing.md,
     borderRadius: tokens.radius.md,
-    gap: 4,
-    padding: tokens.spacing.sm
-  },
-  safetyLine: {
-    ...tokens.type.caption,
-    lineHeight: 19,
-    color: tokens.colors.textSecondary
-  }
-});
-
-const welcomeStyles = StyleSheet.create({
-  screen: {
-    alignItems: 'center',
+    borderWidth: 1,
+    borderColor: tokens.colors.border,
     backgroundColor: tokens.colors.canvas,
-    flex: 1,
-    justifyContent: 'center',
-    gap: tokens.spacing.md,
-    padding: tokens.spacing.lg
+    gap: 10
   },
-  logo: {
-    // Brand idiom (per the design-system skill + admin console + launcher): the SQUARE icon mark,
-    // rounded like the app tile users just tapped — never the raw portrait logo slab, whose tiny
-    // baked-in wordmark turns it into a floating black rectangle on ivory (the "pressed"/
-    // "horrendous" look the owner flagged). The headline carries the product name as real text.
-    borderRadius: tokens.radius.lg,
-    height: 120,
-    marginBottom: tokens.spacing.xs,
-    resizeMode: 'contain',
-    width: 120
+  safetyBlockAttention: {
+    borderColor: tokens.colors.borderStrong
   },
-  headline: {
-    ...tokens.type.display,
-    color: tokens.colors.textPrimary,
-    textAlign: 'center'
-  },
-  body: {
-    color: tokens.colors.textSecondary,
-    fontSize: 14,
-    lineHeight: 21,
-    textAlign: 'center'
-  },
-  ctaWrap: {
+  safetyHead: {
+    flexDirection: 'row',
     alignItems: 'center',
-    gap: tokens.spacing.sm,
-    width: '100%'
+    gap: 8
   },
-  copyAnim: {},
-  cta: {
-    backgroundColor: tokens.colors.brand,
-    borderRadius: tokens.radius.md,
-    justifyContent: 'center',
-    minHeight: tokens.touchTargetMin,
-    paddingHorizontal: tokens.spacing.lg,
-    width: '100%'
-  },
-  ctaPressed: {
-    backgroundColor: tokens.colors.brandPressed // pinned in contrast.mjs
-  },
-  ctaText: {
-    color: tokens.colors.textOnBrand,
-    fontSize: 16,
-    fontWeight: '700',
-    textAlign: 'center'
-  },
-  smallPrint: {
-    color: tokens.colors.textSecondary,
-    fontSize: 12,
-    lineHeight: 17,
-    textAlign: 'center'
-  }
-});
-
-const journeyStyles = StyleSheet.create({
-  strip: {
-    marginTop: tokens.spacing.sm,
-    marginBottom: tokens.spacing.xs
-  },
-  heading: {
+  safetyTitle: {
     ...tokens.type.section,
-    color: tokens.colors.textPrimary,
-    marginBottom: tokens.spacing.xs
+    fontSize: 17,
+    lineHeight: 23,
+    flexShrink: 1,
+    color: tokens.colors.textPrimary
   },
-  row: {
-    flexDirection: 'row',
-    gap: tokens.spacing.sm,
-    paddingVertical: 3,
-    alignItems: 'baseline'
+  fact: {
+    gap: 1
   },
-  num: {
+  factLabel: {
     ...tokens.type.label,
-    fontFamily: tokens.fonts.display,
-    fontSize: 13,
-    color: tokens.colors.textSecondary, // serif numerals, neutral — warmth from type, not colour
-    width: 22
+    color: tokens.colors.textSecondary
   },
-  step: {
-    flex: 1
+  factValue: {
+    ...tokens.type.body,
+    color: tokens.colors.textPrimary
   },
-  stepLabel: {
+  factValueWarn: {
     ...tokens.type.bodyStrong,
-    fontSize: 13,
-    lineHeight: 18,
-    color: tokens.colors.textPrimary
-  },
-  stepHint: {
-    ...tokens.type.caption,
-    color: tokens.colors.textSecondary
-  },
-});
-
-const ribbonStyles = StyleSheet.create({
-  rail: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginTop: tokens.spacing.sm
-  },
-  cellGroup: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center'
-  },
-  cell: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 4
-  },
-  separator: {
-    height: 1,
-    backgroundColor: tokens.colors.border,
-    flex: 0.6,
-    marginBottom: 8
-  },
-  label: {
-    ...tokens.type.label,
-    fontSize: 11,
-    color: tokens.colors.textSecondary
-  },
-  labelEmphasis: {
-    color: tokens.colors.textPrimary
-  },
-  labelCurrent: {
-    // Current reads by weight + the dot glyph, never colour alone.
-    color: tokens.colors.textPrimary,
-    fontWeight: '700'
-  },
+    color: tokens.colors.warn
+  }
 });

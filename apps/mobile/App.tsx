@@ -65,7 +65,7 @@ import {
 import { getAppDestinationsForRole } from './src/navigation';
 import { backActionFor, pushTabHistory } from './src/android-back';
 import { tokens } from './src/tokens';
-import { Icon } from './src/icon';
+import { Icon, type IconName } from './src/icon';
 import { GuestCountControl } from './src/guest-count-control';
 import { vendorEmblemFor } from './src/vendor-identities';
 import { useBrandFonts } from './src/font-loader';
@@ -163,8 +163,9 @@ export default function App({
   initialBookings
 }: AppProps = {}) {
   const auth = useAuthRuntime();
-  // Brand fonts for the active art-direction treatment (web review shell + native alike).
-  useBrandFonts();
+  // Brand fonts (Newsreader + IBM Plex Sans) for the review shell and native alike. Text renders
+  // once the real faces are registered; until then the canvas shows, never a system-font layout.
+  const fontsReady = useBrandFonts();
   /**
    * S29 polish — the demo session starts as the event host on the event workspace, so the first
    * screen is a working event, not an identity chooser. The persona switcher remains reachable as
@@ -686,7 +687,7 @@ export default function App({
     setTabHistory((prev) => pushTabHistory(prev, currentTabId, 'bookings'));
     setActiveTabId('bookings');
     setBannerMessage(
-      'Request saved on this device as REQUESTED — simulated only; nobody was contacted. The caterer decides next in this preview. Find it as the first card under My Events, with its request timeline.'
+      'Request saved on this device as REQUESTED — simulated only; nobody was contacted. The caterer decides next in this preview. Find it as the first card under Requests, with its stage tracker.'
     );
   }
 
@@ -710,6 +711,15 @@ export default function App({
   // Welcome gate (S29 polish, demo branch only): a true full-screen branded step before any app
   // chrome — the honest equivalent of sign-in for a build with no real accounts. The provider and
   // not-configured modes return earlier in the render chain below and are never gated by this.
+  if (!fontsReady) {
+    return (
+      <SafeAreaView style={styles.safeArea}>
+        <StatusBar style="dark" />
+        <View style={styles.fontGate} />
+      </SafeAreaView>
+    );
+  }
+
   if (auth.mode.kind === 'demo_only' && !firstRunSeen) {
     return (
       <SafeAreaView style={styles.safeArea}>
@@ -723,31 +733,32 @@ export default function App({
     <SafeAreaView style={styles.safeArea}>
       <StatusBar style="light" />
 
-      {/* Brand Header. `headerWithInset` pads for the Android status bar, which draws over this
-          bar otherwise (RN SafeAreaView adds no top inset on Android) — the S29 collision fix. */}
+      {/* App bar. The ROLE is the title — a first-time viewer can tell in three seconds which
+          side of the event they are looking at — the persona is the caption, and the cube mark
+          stays the brand anchor on the approved near-black chrome. */}
       <View style={[styles.header, styles.headerWithInset]}>
-        <View style={styles.headerBrandRow}>
-          <Image
-            source={require('./assets/brand/catercube-icon.png')}
-            accessibilityLabel="CaterCube icon"
-            style={styles.brandIcon}
-          />
-          <View style={{ flex: 1 }}>
-            <Text style={styles.headerTitle}>CaterCube</Text>
-            <Text style={styles.headerSubtitle}>
-              Controlled Event Catering · Sandbox Pilot (India)
-            </Text>
-          </View>
+        <Image
+          source={require('./assets/brand/catercube-icon.png')}
+          accessibilityLabel="CaterCube"
+          style={styles.brandIcon}
+        />
+        <View style={styles.headerText}>
+          <Text style={styles.headerRole} numberOfLines={1}>
+            {principal ? roleLabel(principal.role) : 'CaterCube'}
+          </Text>
+          <Text style={styles.headerPersona} numberOfLines={1}>
+            {principal ? shortName(principal.name) : 'Sandbox pilot'}
+          </Text>
         </View>
         {principal ? (
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel={`Switch role. Currently signed in as ${principal.name}`}
-            accessibilityHint="Signs out of this demo persona and returns to the entry screen with the persona switcher"
+            accessibilityLabel={`Switch role. Currently viewing as ${principal.name}`}
+            accessibilityHint="Returns to the entry screen with the demo persona switcher"
             onPress={signOut}
             style={({ pressed }) => [styles.switchBtn, pressed && styles.switchBtnPressed]}
           >
-            <Text style={styles.switchBtnText}>Switch role</Text>
+            <Text style={styles.switchBtnText}>Switch</Text>
           </Pressable>
         ) : null}
       </View>
@@ -761,12 +772,14 @@ export default function App({
           or error must be visible without scrolling back to the top of the list. */}
       {errorMessage ? (
         <View accessibilityRole="alert" style={styles.errorBanner}>
+          <Icon name="bang" size={16} color={tokens.colors.danger} strokeWidth={2} />
           <Text style={styles.errorBannerText}>{errorMessage}</Text>
         </View>
       ) : null}
 
       {bannerMessage ? (
         <View accessibilityLiveRegion="polite" style={styles.okBanner}>
+          <Icon name="check" size={14} color={tokens.colors.safe} strokeWidth={2} />
           <Text style={styles.okBannerText}>{bannerMessage}</Text>
         </View>
       ) : null}
@@ -918,12 +931,6 @@ export default function App({
           </>
         ) : (
           <>
-            {/* Active Principal Summary */}
-            <View style={styles.subtleBar}>
-              <Text style={styles.subtleBarText}>
-                Active as {shortName(principal.name)} · {roleLabel(principal.role)}
-              </Text>
-            </View>
             {/* Event-first workspace (S29 polish): the host's first tab IS the event — now with
                 the prominent Plan an event action (V1 remediation). While the planner is open it
                 takes over this surface; Close/Back returns here with the draft kept. */}
@@ -946,6 +953,20 @@ export default function App({
                 <>
                   {firstEventOverview ? <EventOverviewCard model={firstEventOverview} /> : null}
                   <PlanEventActionCard onOpen={openBuilder} />
+                  {/* The retired "Safety & Support" tab lived here: the same honest limits, at the
+                      foot of the event workspace instead of competing for a tab. */}
+                  <View style={styles.limitsBlock}>
+                    <Text style={styles.limitsTitle}>Pilot limits and privacy</Text>
+                    <Text style={styles.limitsText}>
+                      Masked calling, SMS or WhatsApp OTP and live payment capture stay disabled
+                      until India provider contracts (D-007) and commercial terms (D-006) are
+                      approved.
+                    </Text>
+                    <Text style={styles.limitsText}>
+                      Stage checklists and equipment counts work in this build. Call recording,
+                      event video and continuous client-visible GPS remain off (R-003).
+                    </Text>
+                  </View>
                 </>
               )
             ) : null}
@@ -953,12 +974,13 @@ export default function App({
             {/* Client: browse verified caterers + estimate a quote. Planning lives on Overview
                 (V1 remediation) — this tab stays focused on browsing caterers. */}
             {principal.role === 'client' && currentTabId === 'discover' ? (
-              <View style={{ gap: tokens.spacing.md }}>
+              <View style={{ gap: tokens.spacing.lg }}>
                 <View style={styles.card}>
-                  <Text style={styles.sectionTitle}>Verified Pilot Caterers</Text>
+                  <Text style={styles.sectionTitle}>Pilot caterers</Text>
                   <Text style={styles.bodySecondary}>
-                    Only caterers with recorded verification evidence appear here. Unverified draft
-                    kitchens are hidden.
+                    Two synthetic fixtures stand in for real kitchens. Each shows what it declares
+                    and how far its demo approval has got. Nothing here is a real verification,
+                    rating or booking.
                   </Text>
                   {verifiedVendors.map((v) => {
                     const emblem = vendorEmblemFor(v.id) ?? vendorEmblemFor(v.displayName);
@@ -973,30 +995,30 @@ export default function App({
                         ) : null}
                         <View style={styles.vendorIdentity}>
                           <Text style={styles.cardHeading}>{v.displayName}</Text>
-                          <Text style={styles.bodySecondary}>
-                            {v.cuisines.join(' · ')} · {v.minGuests}–{v.maxGuests} guests
+                          <Text style={styles.bodySecondary}>{v.cuisines.join(', ')}</Text>
+                          <Text style={styles.caption}>
+                            {v.minGuests}–{v.maxGuests} guests, {v.leadTimeHours} hours lead time
                           </Text>
-                          <View style={[styles.pillSafe, { alignSelf: 'flex-start', marginTop: 6 }]}>
-                            <Icon
-                              name="check"
-                              size={11}
-                              color={tokens.colors.safe}
-                              style={{ marginRight: 4 }}
-                            />
-                            <Text style={styles.pillSafeText}>{v.verificationStatus}</Text>
+                          <View style={styles.demoBadge}>
+                            <Icon name="dot" size={10} color={tokens.colors.textSecondary} />
+                            <Text style={styles.demoBadgeText}>Demo approval (synthetic)</Text>
                           </View>
                         </View>
                       </View>
                     );
                   })}
-                  <Text style={styles.caption}>
-                    To plan an event, use Plan an event on the Overview tab — this tab stays
-                    focused on browsing.
+                  <Text style={styles.bodySecondary}>
+                    Planning starts on Overview: choose the caterer there, pick dishes, set guests
+                    and venue, review the safety brief, then send the simulated request.
                   </Text>
                 </View>
 
                 <View style={styles.card}>
-                  <Text style={styles.sectionTitle}>Transparent Hybrid Quote Estimator</Text>
+                  <Text style={styles.sectionTitle}>Estimate a quote</Text>
+                  <Text style={styles.bodySecondary}>
+                    Sandbox rates for planning only, not a commercial offer. Change the guest count
+                    to see how the estimate moves.
+                  </Text>
                   <GuestCountControl
                     value={guestCount}
                     min={30}
@@ -1005,29 +1027,46 @@ export default function App({
                     accessibilityLabelPrefix="Estimator guest count"
                   />
 
-                  <View style={{ gap: 6, marginTop: tokens.spacing.sm }}>
-                    <Text style={styles.bodyPrimary}>
-                      Menu Subtotal: {formatInrFromPaise(sampleQuote.menuSubtotalPaise)}
-                    </Text>
-                    <Text style={styles.bodyPrimary}>
-                      CaterCube Pickup &amp; Logistics:{' '}
-                      {formatInrFromPaise(sampleQuote.logisticsPaise)}
-                    </Text>
-                    <Text style={styles.bodyPrimary}>
-                      CaterCube Serving Team: {formatInrFromPaise(sampleQuote.servingTeamPaise)}
-                    </Text>
-                    <Text style={styles.bodyPrimary}>
-                      Plates &amp; Chafing Equipment:{' '}
-                      {formatInrFromPaise(sampleQuote.equipmentPaise)}
-                    </Text>
-                    <Text style={styles.bodyPrimary}>
-                      Configurable Tax Estimate: {formatInrFromPaise(sampleQuote.taxPaise)}
-                    </Text>
-                    <Text style={[styles.cardHeading, { marginTop: 4 }]}>
-                      Total Estimate: {formatInrFromPaise(sampleQuote.clientTotalPaise)}
-                    </Text>
-                    <Text style={styles.caption}>{sampleQuote.isConfiguredRateNotice}</Text>
+                  <View style={styles.quoteTable}>
+                    <View style={styles.quoteRow}>
+                      <Text style={styles.quoteRowLabel}>Menu subtotal</Text>
+                      <Text style={styles.quoteRowValue}>
+                        {formatInrFromPaise(sampleQuote.menuSubtotalPaise)}
+                      </Text>
+                    </View>
+                    <View style={styles.quoteRow}>
+                      <Text style={styles.quoteRowLabel}>Pickup and logistics</Text>
+                      <Text style={styles.quoteRowValue}>
+                        {formatInrFromPaise(sampleQuote.logisticsPaise)}
+                      </Text>
+                    </View>
+                    <View style={styles.quoteRow}>
+                      <Text style={styles.quoteRowLabel}>Serving team</Text>
+                      <Text style={styles.quoteRowValue}>
+                        {formatInrFromPaise(sampleQuote.servingTeamPaise)}
+                      </Text>
+                    </View>
+                    <View style={styles.quoteRow}>
+                      <Text style={styles.quoteRowLabel}>Plates and chafing equipment</Text>
+                      <Text style={styles.quoteRowValue}>
+                        {formatInrFromPaise(sampleQuote.equipmentPaise)}
+                      </Text>
+                    </View>
+                    <View style={styles.quoteRow}>
+                      <Text style={styles.quoteRowLabel}>Configurable tax estimate</Text>
+                      <Text style={styles.quoteRowValue}>
+                        {formatInrFromPaise(sampleQuote.taxPaise)}
+                      </Text>
+                    </View>
                   </View>
+
+                  <View style={styles.quoteTotalRow}>
+                    <Text style={styles.quoteTotalLabel}>Total estimate</Text>
+                    <Text style={styles.quoteTotalValue}>
+                      {formatInrFromPaise(sampleQuote.clientTotalPaise)}
+                    </Text>
+                  </View>
+                  <Text style={styles.caption}>{sampleQuote.isConfiguredRateNotice}</Text>
                 </View>
               </View>
             ) : null}
@@ -1073,19 +1112,31 @@ export default function App({
                 ) : (
                   scopedBookings.map((b) => (
                     <View key={b.id} style={styles.card}>
-                      <View style={styles.rowBetween}>
-                        <Text style={styles.sectionTitle}>
-                          {b.guestCount} Guests ·{' '}
-                          {(b.venueSummary.split(',')[0] ?? '').split(' (')[0] ?? ''}
-                        </Text>
-                        <View style={statusPillStyles(b.status).box}>
-                          <Text style={statusPillStyles(b.status).text}>
+                      <Text style={styles.sectionTitle}>{b.guestCount} guests</Text>
+                      {/* The caterer has no stage timeline, so the status line is the only
+                          state readout there. Hosts, crew and supervisors read the timeline's
+                          current row instead — one progress display per card, not two. */}
+                      {principal.role === 'vendor' ? (
+                        <View style={styles.statusLine}>
+                          <View style={[styles.statusDot, statusDotStyles(b.status)]} />
+                          <Text style={[styles.statusText, statusTextStyles(b.status)]}>
                             {humanStatus(b.status)}
                           </Text>
                         </View>
-                      </View>
+                      ) : (
+                        <Text style={[styles.statusText, statusTextStyles(b.status)]}>
+                          {humanStatus(b.status)}
+                        </Text>
+                      )}
 
-                      <Text style={styles.bodySecondary}>{b.venueSummary}</Text>
+                      <Text style={styles.bodyPrimary}>
+                        {(b.venueSummary.split(' (CaterCube pickup')[0] ?? '').trim()}
+                      </Text>
+                      {b.venueSummary.includes('(CaterCube pickup') ? (
+                        <Text style={styles.caption}>
+                          CaterCube pickup — the exact client venue stays hidden from the caterer.
+                        </Text>
+                      ) : null}
 
                       {/* Simulated request timeline (S29 event-builder slice): stages follow the
                           core's own transition table; client-facing only. */}
@@ -1093,25 +1144,35 @@ export default function App({
                           works the event (host tracks, crew/supervisor see where the job is). */}
                       {principal.role !== 'vendor' ? <EventTimeline status={b.status} /> : null}
 
-                      <View style={styles.nestedCard}>
-                        <Text style={styles.cardHeading}>Allergy &amp; Dietary Safety Brief</Text>
-                        <Text style={styles.bodyPrimary}>
-                          Allergens: {b.safetyBrief.allergens.join(', ') || 'None'}
-                        </Text>
+                      <View style={styles.safetyBlock}>
+                        <View style={styles.safetyHead}>
+                          <Icon name="bang" size={15} strokeWidth={2.2} color={tokens.colors.warn} />
+                          <Text style={styles.cardHeading}>Allergy &amp; dietary safety brief</Text>
+                        </View>
+                        <View style={styles.factRow}>
+                          <Text style={styles.factLabel}>Allergens on site</Text>
+                          <Text style={styles.factValue}>
+                            {b.safetyBrief.allergens.join(', ') || 'None recorded'}
+                          </Text>
+                        </View>
                         {/* User-reported entries ride the brief itself (V1 findings round 2), so
                             every reader sees them BEFORE any acknowledgement — clearly marked
                             as host text, never as recognized allergens or a safety guarantee. */}
                         {b.safetyBrief.customReportedAllergies?.length ? (
-                          <Text style={styles.bodyPrimary}>
-                            User-reported allergies:{' '}
-                            {b.safetyBrief.customReportedAllergies.join(', ')}
-                          </Text>
+                          <View style={styles.factRow}>
+                            <Text style={styles.factLabel}>Reported by guests (host's words)</Text>
+                            <Text style={styles.factValue}>
+                              {b.safetyBrief.customReportedAllergies.join(', ')}
+                            </Text>
+                          </View>
                         ) : null}
                         {b.safetyBrief.customReportedDietary?.length ? (
-                          <Text style={styles.bodyPrimary}>
-                            User-reported dietary needs:{' '}
-                            {b.safetyBrief.customReportedDietary.join(', ')}
-                          </Text>
+                          <View style={styles.factRow}>
+                            <Text style={styles.factLabel}>Reported dietary needs (host's words)</Text>
+                            <Text style={styles.factValue}>
+                              {b.safetyBrief.customReportedDietary.join(', ')}
+                            </Text>
+                          </View>
                         ) : null}
                         {b.safetyBrief.customReportedAllergies?.length ||
                         b.safetyBrief.customReportedDietary?.length ? (
@@ -1141,12 +1202,38 @@ export default function App({
                             mentions an allergen — treated as a request, not a declaration.
                           </Text>
                         ) : null}
-                        <Text style={styles.bodySecondary}>{b.safetyBrief.freeTextNotes}</Text>
-                        <Text style={styles.caption}>
-                          Vendor Ack: {b.safetyBrief.vendorAcknowledgedAt ? 'Confirmed' : 'Pending'}{' '}
-                          · Field Read:{' '}
-                          {b.safetyBrief.fieldTeamReadConfirmedAt ? 'Confirmed' : 'Pending'}
-                        </Text>
+                        {b.safetyBrief.freeTextNotes ? (
+                          <View style={styles.factRow}>
+                            <Text style={styles.factLabel}>Host notes for service</Text>
+                            <Text style={styles.factValue}>{b.safetyBrief.freeTextNotes}</Text>
+                          </View>
+                        ) : null}
+                        <View style={styles.ackRow}>
+                          <Text style={styles.ackLabel}>Caterer acknowledgement</Text>
+                          <Text
+                            style={[
+                              styles.ackValue,
+                              b.safetyBrief.vendorAcknowledgedAt
+                                ? styles.ackValueDone
+                                : styles.ackValuePending
+                            ]}
+                          >
+                            {b.safetyBrief.vendorAcknowledgedAt ? 'Confirmed' : 'Pending'}
+                          </Text>
+                        </View>
+                        <View style={styles.ackRow}>
+                          <Text style={styles.ackLabel}>Field team read</Text>
+                          <Text
+                            style={[
+                              styles.ackValue,
+                              b.safetyBrief.fieldTeamReadConfirmedAt
+                                ? styles.ackValueDone
+                                : styles.ackValuePending
+                            ]}
+                          >
+                            {b.safetyBrief.fieldTeamReadConfirmedAt ? 'Confirmed' : 'Pending'}
+                          </Text>
+                        </View>
                       </View>
 
                       {/* State-specific "what happens next / who acts next" (V1 audit friction):
@@ -1251,7 +1338,7 @@ export default function App({
                               style={({ pressed }) => [styles.primaryBtn, pressed && styles.primaryBtnPressed]}
                             >
                               <Text style={styles.primaryBtnText}>
-                                1. Acknowledge Allergy Brief
+                                Acknowledge allergy brief
                               </Text>
                             </Pressable>
                           ) : (
@@ -1470,16 +1557,9 @@ export default function App({
                 declared catalog for the attached caterer (fixture data, nothing invented). */}
             {principal.role === 'vendor' && currentTabId === 'catalog' ? (
               <View style={styles.card}>
-                <Text style={styles.sectionTitle}>
-                  {destinations.find((d) => d.id === 'catalog')?.label}
-                </Text>
-                <Text style={styles.bodyPrimary}>
-                  {destinations.find((d) => d.id === 'catalog')?.description}
-                </Text>
+                <Text style={styles.screenTitle}>My kitchen</Text>
                 {vendorCatalog ? (
                   <>
-                    {/* Presentable profile: synthetic demo emblem + identity + verification
-                        (fixture string, check glyph — never an invented badge or photo). */}
                     <View style={styles.profileHeader}>
                       {(() => {
                         const emblem =
@@ -1494,40 +1574,54 @@ export default function App({
                         ) : null;
                       })()}
                       <View style={styles.vendorIdentity}>
-                        <Text style={styles.sectionTitle}>{vendorCatalog.displayName}</Text>
-                        <Text style={styles.bodySecondary}>
-                          {vendorCatalog.cuisines.join(' · ')} · {vendorCatalog.minGuests}–
-                          {vendorCatalog.maxGuests} guests
-                        </Text>
-                        <View style={[styles.pillSafe, { alignSelf: 'flex-start', marginTop: 4 }]}>
-                          <Icon
-                            name="check"
-                            size={11}
-                            color={tokens.colors.safe}
-                            style={{ marginRight: 4 }}
-                          />
-                          <Text style={styles.pillSafeText}>
-                            {vendorCatalog.verificationStatus}
-                          </Text>
-                        </View>
+                        <Text style={styles.profileTitle}>{vendorCatalog.displayName}</Text>
+                        <Text style={styles.bodySecondary}>{vendorCatalog.city}</Text>
                       </View>
                     </View>
-                    <View style={styles.nestedCard}>
-                    <Text style={styles.cardHeading}>Declared menu &amp; allergens</Text>
-                    {vendorCatalog.menuItems.map((item) => (
-                      <View key={item.id} style={{ gap: 2, marginTop: 8 }}>
-                        <Text style={styles.bodyPrimary}>
-                          {item.name} · {formatInrFromPaise(item.perGuestPaise)}/plate
-                        </Text>
+
+                    <Text style={styles.bodyPrimary}>
+                      {vendorCatalog.cuisines.join(', ')}. {vendorCatalog.minGuests}–
+                      {vendorCatalog.maxGuests} guests, {vendorCatalog.leadTimeHours} hours lead
+                      time.
+                    </Text>
+
+                    {/* Truthful approval state: the fixture's own words, never a bare badge. */}
+                    <View style={styles.demoApprovalBlock}>
+                      <View style={styles.safetyHead}>
+                        <Icon name="dot" size={10} color={tokens.colors.textSecondary} />
+                        <Text style={styles.cardHeading}>Demo approval (synthetic)</Text>
+                      </View>
+                      <Text style={styles.bodySecondary}>
+                        {vendorCatalog.verificationEvidenceNote}
+                      </Text>
+                      <Text style={styles.caption}>
+                        This is placeholder evidence in the pilot sandbox. It is not a real kitchen
+                        inspection, a license, or a claim about food safety.
+                      </Text>
+                    </View>
+
+                    <View style={styles.sectionDivider} />
+                    <Text style={styles.sectionTitle}>Declared menu and allergens</Text>
+                    {vendorCatalog.menuItems.map((item, index) => (
+                      <View
+                        key={item.id}
+                        style={[styles.menuItem, index === 0 && styles.menuItemFirst]}
+                      >
+                        <View style={styles.rowBetween}>
+                          <Text style={styles.menuItemName}>{item.name}</Text>
+                          <Text style={styles.menuItemPrice}>
+                            {formatInrFromPaise(item.perGuestPaise)}
+                          </Text>
+                        </View>
                         <Text style={styles.bodySecondary}>
                           {item.dietaryType === 'non_veg'
                             ? 'Non-vegetarian'
                             : item.dietaryType === 'jain_adaptable'
-                              ? 'Vegetarian · Jain-adaptable'
+                              ? 'Vegetarian, Jain-adaptable'
                               : 'Vegetarian'}
                           {item.declaredAllergens.length > 0
-                            ? ` · contains: ${item.declaredAllergens.join(', ')}`
-                            : ' · no declared allergens'}
+                            ? `. Contains ${item.declaredAllergens.join(', ')}`
+                            : '. No declared allergens'}
                         </Text>
                         {item.customizationOptions.length > 0 ? (
                           <Text style={styles.caption}>
@@ -1536,6 +1630,14 @@ export default function App({
                         ) : null}
                       </View>
                     ))}
+
+                    <View style={styles.limitsBlock}>
+                      <Text style={styles.limitsTitle}>What this screen cannot do</Text>
+                      <Text style={styles.limitsText}>
+                        Payouts, live menu editing and document upload are not enabled in this
+                        pilot. Declared allergens are fixture data; the caterer still confirms
+                        every brief in Requests before an order can be accepted.
+                      </Text>
                     </View>
                   </>
                 ) : (
@@ -1543,17 +1645,6 @@ export default function App({
                     No caterer catalog is attached to this persona in the pilot fixtures.
                   </Text>
                 )}
-                <View style={styles.nestedCard}>
-                  <Text style={styles.cardHeading}>Pilot Privacy &amp; Integration Status</Text>
-                  <Text style={styles.bodySecondary}>
-                    • Masked calling, SMS/WhatsApp OTP, and live payment capture are disabled until
-                    India provider contracts (`D-007`) and commercial terms (`D-006`) are approved.
-                  </Text>
-                  <Text style={styles.bodySecondary}>
-                    • Stage checklists and equipment counts are active; call recording, event video,
-                    and continuous client-visible GPS remain off (`R-003`).
-                  </Text>
-                </View>
               </View>
             ) : null}
 
@@ -1577,11 +1668,11 @@ export default function App({
                   scopedBookings.map((b) => {
                     const raw = bookings.find((x) => x.id === b.id);
                     if (!raw) return null;
-                    const sentLine = `${raw.equipment.chafingDishesSent} chafing dishes · ${raw.equipment.platesSent} plates · ${raw.equipment.servingUtensilsSent} serving utensil sets dispatched`;
+                    const sentLine = `Dispatched: ${raw.equipment.chafingDishesSent} chafing dishes, ${raw.equipment.platesSent} plates and ${raw.equipment.servingUtensilsSent} serving utensil sets.`;
                     return (
                       <View key={b.id} style={styles.nestedCard}>
-                        <Text style={styles.cardHeading}>
-                          {b.guestCount} Guests ·{' '}
+                        <Text style={styles.cardHeading}>{b.guestCount} guests</Text>
+                        <Text style={styles.bodySecondary}>
                           {(b.venueSummary.split(',')[0] ?? '').split(' (')[0] ?? ''}
                         </Text>
                         <Text style={styles.bodySecondary}>{sentLine}</Text>
@@ -1606,7 +1697,7 @@ export default function App({
                         ) : raw.status === 'EQUIPMENT_RETURNED' ? (
                           <Text style={styles.bodySecondary}>
                             {equipmentReconciliationModel(raw).hasDiscrepancy
-                              ? `Return recorded: ${equipmentReconciliationModel(raw).missingTotal} missing · ${equipmentReconciliationModel(raw).damagedTotal} damaged — the supervisor reviews it in Assigned Jobs.`
+                              ? `Return recorded: ${equipmentReconciliationModel(raw).missingTotal} missing and ${equipmentReconciliationModel(raw).damagedTotal} damaged. The supervisor reviews it in Assigned Jobs.`
                               : 'Return recorded: all items accounted for.'}
                           </Text>
                         ) : raw.status === 'CLOSED' ? (
@@ -1623,15 +1714,16 @@ export default function App({
                     );
                   })
                 )}
-                <View style={styles.nestedCard}>
-                  <Text style={styles.cardHeading}>Pilot Privacy &amp; Integration Status</Text>
-                  <Text style={styles.bodySecondary}>
-                    • Masked calling, SMS/WhatsApp OTP, and live payment capture are disabled until
-                    India provider contracts (`D-007`) and commercial terms (`D-006`) are approved.
+                <View style={styles.limitsBlock}>
+                  <Text style={styles.limitsTitle}>Pilot limits and privacy</Text>
+                  <Text style={styles.limitsText}>
+                    Masked calling, SMS or WhatsApp OTP and live payment capture stay disabled
+                    until India provider contracts (D-007) and commercial terms (D-006) are
+                    approved.
                   </Text>
-                  <Text style={styles.bodySecondary}>
-                    • Stage checklists and equipment counts are active; call recording, event video,
-                    and continuous client-visible GPS remain off (`R-003`).
+                  <Text style={styles.limitsText}>
+                    Stage checklists and equipment counts work in this build. Call recording, event
+                    video and continuous client-visible GPS remain off (R-003).
                   </Text>
                 </View>
               </View>
@@ -1648,15 +1740,16 @@ export default function App({
                 <Text style={styles.bodyPrimary}>
                   {destinations.find((d) => d.id === currentTabId)?.description}
                 </Text>
-                <View style={styles.nestedCard}>
-                  <Text style={styles.cardHeading}>Pilot Privacy &amp; Integration Status</Text>
-                  <Text style={styles.bodySecondary}>
-                    • Masked calling, SMS/WhatsApp OTP, and live payment capture are disabled until
-                    India provider contracts (`D-007`) and commercial terms (`D-006`) are approved.
+                <View style={styles.limitsBlock}>
+                  <Text style={styles.limitsTitle}>Pilot limits and privacy</Text>
+                  <Text style={styles.limitsText}>
+                    Masked calling, SMS or WhatsApp OTP and live payment capture stay disabled
+                    until India provider contracts (D-007) and commercial terms (D-006) are
+                    approved.
                   </Text>
-                  <Text style={styles.bodySecondary}>
-                    • Stage checklists and equipment counts are active; call recording, event video,
-                    and continuous client-visible GPS remain off (`R-003`).
+                  <Text style={styles.limitsText}>
+                    Stage checklists and equipment counts work in this build. Call recording, event
+                    video and continuous client-visible GPS remain off (R-003).
                   </Text>
                 </View>
               </View>
@@ -1679,8 +1772,18 @@ export default function App({
                 aria-selected={active}
                 accessibilityLabel={tab.label}
                 onPress={() => selectTab(tab.id)}
-                style={[styles.tabItem, active ? styles.tabItemActive : null]}
+                style={({ pressed }) => [
+                  styles.tabItem,
+                  pressed && !active && styles.tabItemPressed
+                ]}
               >
+                <View style={[styles.tabMarker, !active && styles.tabMarkerIdle]} />
+                <Icon
+                  name={tabIcon(tab.id)}
+                  size={20}
+                  strokeWidth={active ? 2.2 : 1.8}
+                  color={active ? tokens.colors.brand : tokens.colors.textSecondary}
+                />
                 <Text style={[styles.tabLabel, active ? styles.tabLabelActive : null]}>
                   {tab.label}
                 </Text>
@@ -1698,15 +1801,18 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: tokens.colors.canvas
   },
+  fontGate: {
+    flex: 1,
+    backgroundColor: tokens.colors.canvas
+  },
   header: {
-    // Near-black chrome per the approved cube-logo identity — neutral, not a second hue.
+    // Near-black chrome per the approved cube-logo identity — neutral ink, not a second hue.
     backgroundColor: tokens.colors.chrome,
     paddingHorizontal: tokens.spacing.md,
-    paddingVertical: 12,
+    paddingBottom: 10,
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 10
+    gap: 12
   },
   headerWithInset: {
     // Android draws the status bar over this bar (RN SafeAreaView has no top inset there);
@@ -1720,28 +1826,37 @@ const styles = StyleSheet.create({
     flex: 1
   },
   brandIcon: {
-    width: 36,
-    height: 36,
-    borderRadius: 8
+    width: 32,
+    height: 32,
+    borderRadius: 7
   },
-  headerTitle: {
-    ...tokens.type.section,
-    color: tokens.colors.textOnBrand
+  headerText: {
+    flex: 1,
+    minWidth: 0,
+    gap: 1
   },
-  headerSubtitle: {
+  headerRole: {
+    // The role is the app-bar title: the fastest possible answer to "whose screen is this?".
+    ...tokens.type.bodyStrong,
     color: tokens.colors.textOnBrand,
-    opacity: 0.8,
-    fontSize: 12
+    fontSize: 16,
+    lineHeight: 21
+  },
+  headerPersona: {
+    ...tokens.type.caption,
+    fontSize: 13,
+    lineHeight: 17,
+    color: 'rgba(255, 255, 255, 0.72)'
   },
   switchBtn: {
-    // 44x44 minimum touch target on the brand surface.
+    // 44 dp minimum touch target on the chrome surface; a quiet outline, not a second CTA.
     minHeight: tokens.touchTargetMin,
     minWidth: tokens.touchTargetMin,
     paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderRadius: tokens.radius.sm,
+    paddingVertical: 6,
+    borderRadius: tokens.radius.pill,
     borderWidth: 1,
-    borderColor: tokens.colors.textOnBrand,
+    borderColor: 'rgba(255, 255, 255, 0.5)',
     justifyContent: 'center',
     alignItems: 'center'
   },
@@ -1751,12 +1866,13 @@ const styles = StyleSheet.create({
   },
   switchBtnText: {
     color: tokens.colors.textOnBrand,
-    fontSize: 12,
+    fontSize: 14,
     fontWeight: '600'
   },
   scrollContent: {
     padding: tokens.spacing.md,
-    gap: tokens.spacing.md
+    paddingBottom: tokens.spacing.lg,
+    gap: tokens.spacing.lg
   },
   subtleBar: {
     // Role orientation bar: neutral sunken fill — orientation chrome, not event data,
@@ -1773,46 +1889,223 @@ const styles = StyleSheet.create({
     fontWeight: '600'
   },
   card: {
+    // A sheet groups one job. Hairline edge, generous inner space — not a card per fact.
     backgroundColor: tokens.colors.surface,
     borderRadius: tokens.radius.lg,
-    borderWidth: 1,
+    borderWidth: StyleSheet.hairlineWidth,
     borderColor: tokens.colors.border,
-    padding: tokens.spacing.md,
-    gap: 8
+    padding: 20,
+    gap: 10
   },
   nestedCard: {
-    backgroundColor: tokens.colors.subtle,
-    borderRadius: tokens.radius.md,
-    padding: 12,
-    marginTop: 6,
-    gap: 4
+    // A section inside a job card: separated by a hairline and space, not by another box.
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: tokens.colors.border,
+    paddingTop: 14,
+    marginTop: 12,
+    gap: 6
+  },
+  screenTitle: {
+    ...tokens.type.title,
+    color: tokens.colors.textPrimary
   },
   sectionTitle: {
-    // Serif card/section headings — the hospitality voice; data and controls stay Plex.
-    ...tokens.type.title,
-    fontSize: 17,
-    lineHeight: 22,
+    // Serif section headings — the hospitality voice; data and controls stay Plex.
+    ...tokens.type.section,
     color: tokens.colors.textPrimary
   },
   cardHeading: {
-    fontSize: 15,
-    fontWeight: '700',
+    ...tokens.type.bodyStrong,
+    flexShrink: 1,
     color: tokens.colors.textPrimary
   },
   bodyPrimary: {
-    fontSize: 14,
-    color: tokens.colors.textPrimary,
-    lineHeight: 20
+    ...tokens.type.body,
+    color: tokens.colors.textPrimary
   },
   bodySecondary: {
-    fontSize: 13,
-    color: tokens.colors.textSecondary,
-    lineHeight: 19
+    ...tokens.type.body,
+    color: tokens.colors.textSecondary
   },
   caption: {
-    fontSize: 12,
+    ...tokens.type.caption,
     color: tokens.colors.textSecondary,
     marginTop: 4
+  },
+  /* ---- Quote: labelled rows that end in one total, not a sentence of numbers ---- */
+  quoteTable: {
+    marginTop: tokens.spacing.md,
+    gap: 8
+  },
+  quoteRow: {
+    flexDirection: 'row',
+    alignItems: 'baseline',
+    justifyContent: 'space-between',
+    gap: 12
+  },
+  quoteRowLabel: {
+    ...tokens.type.body,
+    color: tokens.colors.textSecondary,
+    flexShrink: 1
+  },
+  quoteRowValue: {
+    ...tokens.type.numeric,
+    color: tokens.colors.textPrimary
+  },
+  quoteTotalRow: {
+    flexDirection: 'row',
+    alignItems: 'baseline',
+    justifyContent: 'space-between',
+    gap: 12,
+    marginTop: tokens.spacing.sm,
+    paddingTop: tokens.spacing.sm,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: tokens.colors.borderStrong
+  },
+  quoteTotalLabel: {
+    ...tokens.type.bodyStrong,
+    color: tokens.colors.textPrimary
+  },
+  quoteTotalValue: {
+    ...tokens.type.numericLarge,
+    color: tokens.colors.textPrimary
+  },
+  /* ---- Honest demo-approval marker (never a verification badge) ---- */
+  demoBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    marginTop: 2,
+    alignSelf: 'flex-start'
+  },
+  demoBadgeText: {
+    ...tokens.type.label,
+    fontSize: 12,
+    color: tokens.colors.textSecondary
+  },
+  demoApprovalBlock: {
+    backgroundColor: tokens.colors.canvas,
+    borderRadius: tokens.radius.md,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: tokens.colors.border,
+    padding: 14,
+    gap: 6,
+    marginTop: tokens.spacing.sm
+  },
+  /* ---- Safety: the strongest surface inside a job card ---- */
+  safetyBlock: {
+    backgroundColor: tokens.colors.canvas,
+    borderRadius: tokens.radius.md,
+    borderWidth: 1,
+    borderColor: tokens.colors.borderStrong,
+    padding: 14,
+    gap: 8,
+    marginTop: tokens.spacing.sm
+  },
+  safetyHead: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 8
+  },
+  factRow: {
+    gap: 1
+  },
+  factLabel: {
+    ...tokens.type.label,
+    color: tokens.colors.textSecondary
+  },
+  factValue: {
+    ...tokens.type.body,
+    color: tokens.colors.textPrimary
+  },
+  ackRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'baseline',
+    justifyContent: 'space-between',
+    gap: 4,
+    marginTop: 2
+  },
+  ackLabel: {
+    ...tokens.type.caption,
+    color: tokens.colors.textSecondary,
+    flexShrink: 1,
+    minWidth: 0
+  },
+  ackValue: {
+    ...tokens.type.label,
+    fontSize: 13,
+    flexShrink: 0
+  },
+  ackValueDone: {
+    color: tokens.colors.safe
+  },
+  ackValuePending: {
+    color: tokens.colors.warn
+  },
+  statusLine: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginTop: 2
+  },
+  statusDot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    backgroundColor: tokens.colors.textSecondary
+  },
+  statusText: {
+    ...tokens.type.label,
+    fontSize: 13,
+    flexShrink: 1,
+    color: tokens.colors.textSecondary
+  },
+  /* ---- Pilot limits: honest footnote, not a destination ---- */
+  limitsBlock: {
+    backgroundColor: tokens.colors.subtle,
+    borderRadius: tokens.radius.md,
+    padding: 16,
+    gap: 6
+  },
+  limitsTitle: {
+    ...tokens.type.bodyStrong,
+    fontSize: 15,
+    color: tokens.colors.textPrimary
+  },
+  limitsText: {
+    ...tokens.type.caption,
+    fontSize: 13,
+    lineHeight: 19,
+    color: tokens.colors.textSecondary
+  },
+  sectionDivider: {
+    height: StyleSheet.hairlineWidth,
+    backgroundColor: tokens.colors.border,
+    marginTop: tokens.spacing.md
+  },
+  profileTitle: {
+    ...tokens.type.section,
+    color: tokens.colors.textPrimary
+  },
+  menuItem: {
+    paddingTop: tokens.spacing.sm + 4,
+    paddingBottom: 2,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: tokens.colors.border,
+    gap: 2
+  },
+  menuItemFirst: {
+    borderTopWidth: 0
+  },
+  menuItemName: {
+    ...tokens.type.bodyStrong,
+    flexShrink: 1,
+    color: tokens.colors.textPrimary
+  },
+  menuItemPrice: {
+    ...tokens.type.numeric,
+    color: tokens.colors.textPrimary
   },
   /* ---- Secondary demo-persona switcher (compact, grouped, scan-friendly) ---- */
   identityGroup: {
@@ -1820,20 +2113,15 @@ const styles = StyleSheet.create({
     gap: 4
   },
   identityGroupLabel: {
-    // Group headers orient the list; the accessible name carries the same text, so this is
-    // redundant visual labelling rather than the only cue. Neutral — structure, not status.
-    fontSize: 11,
-    fontWeight: '700',
-    letterSpacing: 0.6,
-    textTransform: 'uppercase',
-    color: tokens.colors.textSecondary
+    // The role name, in sentence case — a heading, not an uppercase eyebrow.
+    ...tokens.type.section,
+    color: tokens.colors.textPrimary
   },
   identityGroupTask: {
-    // What the persona does, in one line — the missing orientation the owner asked for.
-    fontSize: 13,
-    lineHeight: 18,
+    // What the persona does, in one line — orientation before the names.
+    ...tokens.type.caption,
     color: tokens.colors.textSecondary,
-    marginBottom: 4
+    marginBottom: 6
   },
   identityGroupList: {
     borderWidth: 1,
@@ -1866,12 +2154,12 @@ const styles = StyleSheet.create({
     gap: 1
   },
   identityName: {
-    fontSize: 15,
-    fontWeight: '700',
+    ...tokens.type.bodyStrong,
     color: tokens.colors.textPrimary
   },
   identityMeta: {
-    fontSize: 12,
+    ...tokens.type.caption,
+    fontSize: 13,
     color: tokens.colors.textSecondary
   },
 
@@ -1890,21 +2178,20 @@ const styles = StyleSheet.create({
     marginTop: 6
   },
   actionStack: {
-    marginTop: 8,
-    gap: 8
+    marginTop: tokens.spacing.md,
+    gap: 10
   },
   primaryBtn: {
-    minHeight: tokens.touchTargetMin,
+    minHeight: tokens.primaryControlHeight,
     backgroundColor: tokens.colors.brand,
     borderRadius: tokens.radius.md,
-    paddingHorizontal: 14,
+    paddingHorizontal: 18,
     justifyContent: 'center',
     alignItems: 'center'
   },
   primaryBtnText: {
-    color: tokens.colors.textOnBrand,
-    fontWeight: '700',
-    fontSize: 14
+    ...tokens.type.control,
+    color: tokens.colors.textOnBrand
   },
   primaryBtnPressed: {
     backgroundColor: tokens.colors.brandPressed
@@ -1913,19 +2200,19 @@ const styles = StyleSheet.create({
     backgroundColor: tokens.colors.pressOverlay
   },
   secondaryBtn: {
-    minHeight: tokens.touchTargetMin,
+    minHeight: tokens.touchTargetMin + 4,
     backgroundColor: tokens.colors.surface,
     borderWidth: 1,
     borderColor: tokens.colors.borderStrong,
     borderRadius: tokens.radius.md,
-    paddingHorizontal: 12,
+    paddingHorizontal: 16,
     justifyContent: 'center',
     alignItems: 'center'
   },
   secondaryBtnText: {
-    color: tokens.colors.textPrimary,
-    fontWeight: '600',
-    fontSize: 13
+    ...tokens.type.control,
+    fontSize: 15,
+    color: tokens.colors.textPrimary
   },
   pillDark: {
     // Status pill (neutral): the status words carry the meaning; colour is reserved for
@@ -1938,9 +2225,9 @@ const styles = StyleSheet.create({
     borderRadius: tokens.radius.pill
   },
   pillDarkText: {
-    color: tokens.colors.textPrimary,
-    fontSize: 11,
-    fontWeight: '700'
+    ...tokens.type.label,
+    fontSize: 12,
+    color: tokens.colors.textPrimary
   },
   pillDanger: {
     backgroundColor: tokens.colors.dangerBg,
@@ -1951,9 +2238,9 @@ const styles = StyleSheet.create({
     borderRadius: tokens.radius.pill
   },
   pillDangerText: {
-    color: tokens.colors.danger,
-    fontSize: 11,
-    fontWeight: '700'
+    ...tokens.type.label,
+    fontSize: 12,
+    color: tokens.colors.danger
   },
   pillSafe: {
     // Real status/verification only — check glyph + text, never colour alone.
@@ -1965,24 +2252,23 @@ const styles = StyleSheet.create({
     borderRadius: tokens.radius.pill
   },
   vendorRow: {
-    // Vendor presentation: emblem + identity, one row — imagery where it earns its space.
+    // Vendor presentation: emblem + identity — imagery where it earns its space.
     flexDirection: 'row',
-    alignItems: 'center',
-    gap: tokens.spacing.sm,
-    backgroundColor: tokens.colors.subtle,
+    alignItems: 'flex-start',
+    gap: 14,
+    backgroundColor: tokens.colors.canvas,
     borderRadius: tokens.radius.md,
-    padding: tokens.spacing.sm,
-    marginTop: 6
+    padding: 14,
+    marginTop: tokens.spacing.sm
   },
   vendorEmblem: {
     width: 56,
     height: 56,
-    borderRadius: tokens.radius.sm,
-    borderColor: tokens.colors.border,
-    borderWidth: 1
+    borderRadius: tokens.radius.sm
   },
   vendorIdentity: {
     flex: 1,
+    minWidth: 0,
     gap: 2
   },
   profileHeader: {
@@ -1999,11 +2285,14 @@ const styles = StyleSheet.create({
     borderWidth: 1
   },
   pillSafeText: {
-    color: tokens.colors.safe,
-    fontSize: 11,
-    fontWeight: '700'
+    ...tokens.type.label,
+    fontSize: 12,
+    color: tokens.colors.safe
   },
   errorBanner: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 8,
     backgroundColor: tokens.colors.dangerBg,
     borderWidth: 1,
     borderColor: tokens.colors.danger,
@@ -2014,11 +2303,16 @@ const styles = StyleSheet.create({
     marginTop: tokens.spacing.xs
   },
   errorBannerText: {
+    flex: 1,
     color: tokens.colors.danger,
     fontWeight: '600',
-    fontSize: 13
+    fontSize: 14,
+    lineHeight: 20
   },
   okBanner: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 8,
     backgroundColor: tokens.colors.safeBg,
     borderWidth: 1,
     borderColor: tokens.colors.safe,
@@ -2028,61 +2322,115 @@ const styles = StyleSheet.create({
     marginTop: tokens.spacing.xs
   },
   nextStepHint: {
-    // "What happens next / who acts next": a quiet sunken block — structure, no coloured
-    // decorative rule (amber accents removed by the neutral reset).
+    // "What happens next / who acts next": a quiet sunken block — structure, not decoration.
     backgroundColor: tokens.colors.subtle,
     borderRadius: tokens.radius.md,
     color: tokens.colors.textPrimary,
-    fontSize: 13,
-    lineHeight: 19,
-    padding: 10
+    fontSize: 14,
+    lineHeight: 21,
+    padding: 12
   },
   okBannerText: {
+    flex: 1,
     color: tokens.colors.safe,
     fontWeight: '600',
-    fontSize: 13
+    fontSize: 14,
+    lineHeight: 20
   },
   tabBar: {
     flexDirection: 'row',
-    borderTopWidth: 1,
+    borderTopWidth: StyleSheet.hairlineWidth,
     borderTopColor: tokens.colors.border,
     backgroundColor: tokens.colors.surface,
     // Horizontal + extra bottom padding keep every tab fully inside the screen edge on devices
     // whose gesture/navigation bar overlaps the safe area — the S29 "clipped control" fix.
     paddingHorizontal: tokens.spacing.sm,
-    paddingTop: 6,
-    paddingBottom: 12,
-    gap: 6
+    paddingTop: 4,
+    paddingBottom: 14,
+    gap: 4
   },
   tabItem: {
     flex: 1,
-    minHeight: tokens.touchTargetMin,
+    minHeight: tokens.touchTargetMin + 10,
+    paddingTop: 6,
+    gap: 4,
     borderRadius: tokens.radius.sm,
-    justifyContent: 'center',
+    justifyContent: 'flex-start',
     alignItems: 'center',
-    paddingHorizontal: 6
+    paddingHorizontal: 4
   },
-  tabItemActive: {
+  tabItemPressed: {
+    backgroundColor: tokens.colors.pressOverlay
+  },
+  tabMarker: {
+    // 2 dp brand rule over the active destination: a marker, not a filled block of colour.
+    // Laid out in flow (never absolutely positioned) so the guard against app-owned overlays
+    // stays true, and the idle slot keeps the row from shifting when the active tab changes.
+    width: 28,
+    height: 2,
+    borderRadius: 1,
+    marginBottom: 6,
     backgroundColor: tokens.colors.brand
   },
+  tabMarkerIdle: {
+    backgroundColor: 'transparent'
+  },
   tabLabel: {
-    fontSize: 13,
-    fontWeight: '600',
-    color: tokens.colors.textPrimary
+    ...tokens.type.label,
+    fontSize: 12,
+    lineHeight: 16,
+    color: tokens.colors.textSecondary
   },
   tabLabelActive: {
-    color: tokens.colors.textOnBrand
+    color: tokens.colors.brand
   }
 });
+
+/** Destination → glyph from the one icon family; the label always carries the words. */
+function tabIcon(id: string): IconName {
+  switch (id) {
+    case 'overview':
+      return 'calendar';
+    case 'discover':
+      return 'store';
+    case 'incoming':
+    case 'jobs':
+      return 'list';
+    case 'catalog':
+      return 'pot';
+    case 'equipment':
+      return 'box';
+    case 'escalation':
+      return 'bang';
+    default:
+      return 'doc';
+  }
+}
+
+/** Status dot colour: only a real status earns a status hue; words always carry it. */
+function statusDotStyles(status: string): object {
+  const tone = statusToneFor(status);
+  if (tone === 'danger') return { backgroundColor: tokens.colors.danger };
+  if (tone === 'safe') return { backgroundColor: tokens.colors.safe };
+  return { backgroundColor: tokens.colors.textSecondary };
+}
+
+/** Status text tone — the same vocabulary as the dot, never instead of the words. */
+function statusTextStyles(status: string): object {
+  const tone = statusToneFor(status);
+  if (tone === 'danger') return { color: tokens.colors.danger };
+  if (tone === 'safe') return { color: tokens.colors.safe };
+  return { color: tokens.colors.textSecondary };
+}
 
 /**
  * Status pill tone: colour only where the status IS the meaning — accepted/completed/
  * confirmed/progress stages earn the safe chip, rejected/cancelled the danger chip, and
  * everything else (awaiting, in review) stays neutral. The words are always present.
  */
-function statusPillStyles(status: string): { box: object[]; text: object[] } {
+function statusPillStyles(status: string): { box: object; text: object } {
   const tone = statusToneFor(status);
-  if (tone === 'danger') return { box: [styles.pillDanger], text: [styles.pillDangerText] };
-  if (tone === 'safe') return { box: [styles.pillSafe], text: [styles.pillSafeText] };
-  return { box: [styles.pillDark], text: [styles.pillDarkText] };
+  if (tone === 'danger') return { box: styles.pillDanger, text: styles.pillDangerText };
+  if (tone === 'safe') return { box: styles.pillSafe, text: styles.pillSafeText };
+  return { box: styles.pillDark, text: styles.pillDarkText };
 }

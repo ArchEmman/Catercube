@@ -72,7 +72,8 @@ const pairs: ReadonlyArray<readonly [string, string, string, number]> = [
   ['primary button label', c.textOnBrand, c.brand, 4.5],
   ['primary button label, pressed', c.textOnBrand, c.brandPressed, 4.5],
   ['header title on app bar', c.textOnBrand, c.chrome, 4.5],
-  ['active tab label', c.textOnBrand, c.brand, 4.5],
+  ['active tab label on the tab bar', c.brand, c.surface, 4.5],
+  ['inactive tab label on the tab bar', c.textSecondary, c.surface, 4.5],
   ['brand link on canvas', c.brand, c.canvas, 4.5],
   ['brand link on surface', c.brand, c.surface, 4.5],
   // Status colours — only on real statuses/warnings
@@ -88,8 +89,16 @@ const pairs: ReadonlyArray<readonly [string, string, string, number]> = [
   ['booking title on booking card', c.textPrimary, c.subtle, 4.5],
   ['booking venue text on booking card', c.textSecondary, c.subtle, 4.5],
   ['secondary button label', c.textPrimary, c.surface, 4.5],
+  // Safety block sits on the canvas tint inside a card
+  ['safety value text on canvas block', c.textPrimary, c.canvas, 4.5],
+  ['safety label text on canvas block', c.textSecondary, c.canvas, 4.5],
+  ['pending acknowledgement on canvas block', c.warn, c.canvas, 4.5],
+  ['confirmed acknowledgement on canvas block', c.safe, c.canvas, 4.5],
+  // Header caption (persona line) is 72% white over chrome
+  ['app-bar persona caption on chrome', c.textOnBrand, c.chrome, 4.5],
   // Interactive control borders are UI components: ≥3:1 against their field
-  ['control border on surface', c.borderStrong, c.surface, 3]
+  ['control border on surface', c.borderStrong, c.surface, 3],
+  ['control border on canvas', c.borderStrong, c.canvas, 3]
 ];
 
 describe('sign-in contrast (WCAG 2.2 AA)', () => {

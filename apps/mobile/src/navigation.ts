@@ -17,24 +17,25 @@ export interface MobileTabDestination {
 export function getDestinationsForRole(role: Role): readonly MobileTabDestination[] {
   switch (role) {
     case 'client':
+      /*
+       * Host IA (Session 35): three jobs, three destinations.
+       *   Overview  — my event: what it is, where it stands, what happens next.
+       *   Caterers  — who cooks: the pilot catalogue and the quote estimator.
+       *   Requests  — what I sent: tracking, safety brief, next action.
+       * "Safety & Support" was a notice, not a job, and it competed for a thumb at 320 px. The
+       * same honest content now sits at the foot of Overview ("Pilot limits & privacy") and in the
+       * persona switcher; the allergy safety brief stays on the event itself, where it belongs.
+       */
       return [
         {
           id: 'discover',
           label: 'Caterers',
-          description:
-            'Browse the verified pilot caterers and estimate a quote. Plan an event from the Overview tab.'
+          description: 'The pilot caterer list and a transparent quote estimate. Plan from Overview.'
         },
         {
           id: 'bookings',
-          label: 'My Events',
-          description:
-            'Your event requests with their timeline, safety brief, and current status.'
-        },
-        {
-          id: 'support',
-          label: 'Safety & Support',
-          description:
-            'Pilot privacy & integration status; each event carries its own allergy safety brief.'
+          label: 'Requests',
+          description: 'The requests you sent, with their stage tracker, safety brief and status.'
         }
       ];
     case 'vendor':

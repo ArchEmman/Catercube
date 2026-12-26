@@ -946,7 +946,7 @@ describe('event builder stays local-only (no network)', () => {
     assert.doesNotMatch(appSource, /Start planning/, 'the planner entry left the Caterers tab');
     assert.match(
       appSource,
-      /To plan an event, use Plan an event on the Overview tab/,
+      /Planning starts on Overview/,
       'Caterers must say where planning moved to'
     );
     // After sending, the route back is obvious: land on My Events (history records where we
@@ -959,7 +959,7 @@ describe('event builder stays local-only (no network)', () => {
     );
     assert.match(
       appSource,
-      /Find it as the first card under My Events, with its request timeline/,
+      /Find it as the first card under Requests, with its stage tracker/,
       'the banner must point at the new event and its timeline'
     );
     // Timeline: client-facing only, fed by each booking's real status.
@@ -973,7 +973,7 @@ describe('event builder stays local-only (no network)', () => {
     // The simulation disclosure sentence is byte-preserved; only a route hint is appended.
     assert.match(
       appSource,
-      /Request saved on this device as REQUESTED — simulated only; nobody was contacted\. The caterer decides next in this preview\. Find it as the first card under My Events/,
+      /Request saved on this device as REQUESTED — simulated only; nobody was contacted\. The caterer decides next in this preview\. Find it as the first card under Requests/,
       'the local-only disclosure must not be reworded'
     );
   });

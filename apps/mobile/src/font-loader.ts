@@ -1,18 +1,20 @@
 /**
- * Brand font loading (OFL fonts bundled via npm — no runtime CDN, no telemetry).
+ * Brand font loading — two families, OFL 1.1, bundled as local assets (no network font, no
+ * telemetry, no runtime CDN):
  *
- * Pairing: Fraunces (display: dates, titles, totals) + IBM Plex Sans (UI/body: controls,
- * lists, data). Web (Arena preview and expo web): grouped @font-face rules so inherited
- * text resolves the right weight (400–700) instead of synthesising bold from a single
- * face; the per-face family names used by `tokens.type.*` are registered too. Native:
- * expo-font registers each face family exactly as named in the tokens — the full native
- * body-text pass happens after the owner approves the direction.
+ *   display / titles / section titles → Newsreader (Production Type, OFL 1.1)
+ *   body / captions / controls / numerals → IBM Plex Sans (IBM, OFL 1.1)
  *
- * Harness notes: `.rendercheck/build-live.mjs` stubs `expo-font` and loads `.ttf` as file
- * assets; the node SSR harness never runs effects, so the dynamic native require is inert
- * there.
+ * The TTFs live in `assets/fonts` and are required as local assets, so the exact same bytes ship
+ * to Expo native and to the web review bundle. Web (Arena preview and expo web): per-face
+ * @font-face rules plus two grouped families (CaterCubeDisplay / CaterCubeBody) so inherited text
+ * resolves a real face instead of synthesising bold. Native: expo-font registers each face under
+ * the family names `tokens.type.*` uses.
+ *
+ * Harness note: `.rendercheck/build-live.mjs` stubs `expo-font` and turns `.ttf` requires into
+ * data URLs; the node SSR harness never runs effects, so the native branch stays inert there.
  */
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { Platform } from 'react-native';
 
 interface FontFace {
@@ -22,12 +24,10 @@ interface FontFace {
 }
 
 const FACES: readonly FontFace[] = [
-  { family: 'Fraunces_600SemiBold', weight: 600, file: require('@expo-google-fonts/fraunces/600SemiBold/Fraunces_600SemiBold.ttf') },
-  { family: 'Fraunces_700Bold', weight: 700, file: require('@expo-google-fonts/fraunces/700Bold/Fraunces_700Bold.ttf') },
-  { family: 'IBMPlexSans_400Regular', weight: 400, file: require('@expo-google-fonts/ibm-plex-sans/400Regular/IBMPlexSans_400Regular.ttf') },
-  { family: 'IBMPlexSans_500Medium', weight: 500, file: require('@expo-google-fonts/ibm-plex-sans/500Medium/IBMPlexSans_500Medium.ttf') },
-  { family: 'IBMPlexSans_600SemiBold', weight: 600, file: require('@expo-google-fonts/ibm-plex-sans/600SemiBold/IBMPlexSans_600SemiBold.ttf') },
-  { family: 'IBMPlexSans_700Bold', weight: 700, file: require('@expo-google-fonts/ibm-plex-sans/700Bold/IBMPlexSans_700Bold.ttf') }
+  { family: 'Newsreader_400Regular', weight: 400, file: require('../assets/fonts/Newsreader_400Regular.ttf') },
+  { family: 'Newsreader_600SemiBold', weight: 600, file: require('../assets/fonts/Newsreader_600SemiBold.ttf') },
+  { family: 'IBMPlexSans_400Regular', weight: 400, file: require('../assets/fonts/IBMPlexSans_400Regular.ttf') },
+  { family: 'IBMPlexSans_600SemiBold', weight: 600, file: require('../assets/fonts/IBMPlexSans_600SemiBold.ttf') }
 ];
 
 /** Metro/esbuild hand back a URL string or an asset descriptor; anything else is skipped. */
@@ -57,7 +57,10 @@ function groupedCss(group: string, faces: readonly FontFace[], urls: readonly st
  * Load the brand faces. One effect, platform-branched inside — hook order is identical
  * on every platform.
  */
-export function useBrandFonts(): void {
+export function useBrandFonts(): boolean {
+  // Web injects its @font-face rules synchronously in the effect and the browser reflows text
+  // itself; only native needs the render gate while expo-font registers the faces.
+  const [ready, setReady] = useState<boolean>(Platform.OS === 'web');
   useEffect(() => {
     const faces = FACES;
     if (Platform.OS === 'web') {
@@ -69,18 +72,27 @@ export function useBrandFonts(): void {
         };
       };
       const doc = g.document;
-      if (!doc) return; // SSR: no document, nothing to inject
+      if (!doc) {
+        setReady(true); // SSR: the node harness paints with fallback metrics
+        return;
+      }
       const marker = 'catercube-fonts';
-      if (doc.getElementById(marker)) return;
+      if (doc.getElementById(marker)) {
+        setReady(true);
+        return;
+      }
       const urls = faces.map((f) => assetUrl(f.file)).filter((u): u is string => u !== null);
-      if (urls.length === 0) return; // assets unresolved in this harness — system font fallback
+      if (urls.length === 0) {
+        setReady(true); // assets unresolved in this harness — system font fallback
+        return;
+      }
       const rules = faces
         .map((f, i) => faceCss(f.family, f.weight, urls[i]!))
         .join('');
       const bodyGroup = 'CaterCubeBody';
       const displayGroup = 'CaterCubeDisplay';
       const bodyFaces = faces.filter((f) => f.family.startsWith('IBMPlexSans_'));
-      const displayFaces = faces.filter((f) => f.family.startsWith('Fraunces_'));
+      const displayFaces = faces.filter((f) => f.family.startsWith('Newsreader_'));
       const bodyUrls = bodyFaces.map((f) => assetUrl(f.file)).filter((u): u is string => u !== null);
       const displayUrls = displayFaces.map((f) => assetUrl(f.file)).filter((u): u is string => u !== null);
       const style = doc.createElement('style');
@@ -91,14 +103,21 @@ export function useBrandFonts(): void {
         groupedCss(displayGroup, displayFaces, displayUrls) +
         `body,#root,button,input,textarea{font-family:'${bodyGroup}',system-ui,-apple-system,'Segoe UI',Roboto,sans-serif}`;
       doc.head.appendChild(style);
+      setReady(true);
       return;
     }
     // Native: register the per-face family names the tokens reference.
     const expoFont = require('expo-font') as { loadAsync(map: Record<string, unknown>): Promise<void> };
     const map: Record<string, unknown> = {};
     for (const face of faces) map[face.family] = face.file;
-    void expoFont.loadAsync(map).catch(() => {
-      // Font loading must never block the app; system font remains the fallback.
-    });
+    void expoFont
+      .loadAsync(map)
+      .catch(() => {
+        // Font loading must never block the app; system font remains the fallback.
+      })
+      .finally(() => setReady(true));
   }, []);
+  // Render gate: text is only laid out once the real faces are registered, so the first frame is
+  // never measured with the system font (which would reflow every screen when the faces land).
+  return ready;
 }

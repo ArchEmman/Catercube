@@ -20,7 +20,7 @@ import {
  */
 
 /** The quiet, persistent disclosure marker shown in every demo surface. */
-export const PREVIEW_MARKER = 'Preview · Demo data';
+export const PREVIEW_MARKER = 'Preview build — demo data on this device';
 
 /** First-run explanation shown once per app launch, before the workspace. */
 export const FIRST_RUN_HEADLINE = 'A working preview of CaterCube';
@@ -163,6 +163,8 @@ export interface EventOverviewModel {
   readonly statusTone: 'neutral' | 'safe' | 'danger';
   readonly menuHighlights: readonly MenuHighlight[];
   readonly totalEstimateLabel: string;
+  /** The money alone (no label), for the numeric display role. */
+  readonly totalEstimateValue: string;
   readonly rateNotice: string | null;
   readonly allergensLabel: string;
   readonly dietaryLabel: string | null;
@@ -186,6 +188,15 @@ export interface EventOverviewModel {
  * market's wall-clock (Asia/Kolkata) and labelled IST — a faithful conversion, not an invention.
  * Exported for the event builder's date preview (same formatting, one source of truth).
  */
+/** ₹ amount, Indian digit grouping, no decimals — used for the overview's numeric role. */
+function formatInr(rupees: number): string {
+  return new Intl.NumberFormat('en-IN', {
+    style: 'currency',
+    currency: 'INR',
+    maximumFractionDigits: 0
+  }).format(rupees);
+}
+
 export function formatEventDate(iso: string): string {
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return iso;
@@ -202,7 +213,7 @@ export function formatEventDate(iso: string): string {
     hour12: true,
     timeZone: 'Asia/Kolkata'
   }).format(date);
-  return `${day} · ${time} IST`;
+  return `${day}, ${time} IST`;
 }
 
 /**
@@ -210,6 +221,17 @@ export function formatEventDate(iso: string): string {
  * vendor catalog it references, and its own quote snapshot. Menu highlights follow the booking's
  * selected item IDs, in the order the host chose them — no invented dishes.
  */
+/**
+ * Presentation helper for the Overview "Next step" block: the guidance sentences are authored in
+ * the model as "What happens next: …" so tests (and any non-visual reader) get the full sentence,
+ * but on screen the block already carries a "Next step" label — so drop the prefix and start the
+ * sentence with a capital, rather than printing the same idea twice.
+ */
+export function displayNextStep(nextStep: string): string {
+  const text = nextStep.replace(/^What happens next:\s*/i, '');
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
 export function eventOverviewModel(
   booking: BookingRecord,
   vendors: readonly VendorCatalogRecord[] = DEMO_VENDORS
@@ -243,11 +265,8 @@ export function eventOverviewModel(
     totalEstimateLabel:
       snapshot == null
         ? 'Quote not calculated'
-        : `Total Estimate: ${new Intl.NumberFormat('en-IN', {
-            style: 'currency',
-            currency: 'INR',
-            maximumFractionDigits: 0
-          }).format(snapshot.clientTotalPaise / 100)}`,
+        : `Total Estimate: ${formatInr(snapshot.clientTotalPaise / 100)}`,
+    totalEstimateValue: snapshot == null ? 'Not calculated' : formatInr(snapshot.clientTotalPaise / 100),
     rateNotice: snapshot?.isConfiguredRateNotice ?? null,
     allergensLabel:
       booking.safetyBrief.allergens.length > 0
@@ -264,7 +283,7 @@ export function eventOverviewModel(
     fieldReadLabel: booking.safetyBrief.fieldTeamReadConfirmedAt
       ? 'Field team read the brief'
       : 'Field team has not read the brief yet',
-    equipmentLine: `${booking.equipment.chafingDishesSent} chafing dishes · ${booking.equipment.platesSent} plates · ${booking.equipment.servingUtensilsSent} serving utensils dispatched`,
+    equipmentLine: `${booking.equipment.chafingDishesSent} chafing dishes, ${booking.equipment.platesSent} plates and ${booking.equipment.servingUtensilsSent} serving utensils dispatched`,
     nextStep: nextStepGuidance(booking.status, 'client'),
     // Stored bookings are always post-send (see the field docs) — stages 01–03 complete, 04 current.
     journeyStageIndex: 3

@@ -93,6 +93,11 @@ function Chip({
         pressed && builderStyles.chipPressed
       ]}
     >
+      {selected ? (
+        <View style={{ marginRight: 6 }} accessibilityElementsHidden importantForAccessibility="no">
+          <Icon name="check" size={12} strokeWidth={2.4} color={tokens.colors.brand} />
+        </View>
+      ) : null}
       <Text style={[builderStyles.chipText, selected ? builderStyles.chipTextSelected : null]}>
         {label}
       </Text>
@@ -335,7 +340,7 @@ export function PlanEventCard({
       {/* Close lives in the header (V1 remediation): visible from the very first step — the old
           placement only appeared after a caterer was chosen, leaving no close affordance there. */}
       <View style={builderStyles.titleRow}>
-        <Text style={builderStyles.title}>Plan a new event</Text>
+        <Text style={builderStyles.title} numberOfLines={2}>Plan a new event</Text>
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="Close the event planner (your draft is kept)"
@@ -346,7 +351,7 @@ export function PlanEventCard({
             pressed && builderStyles.chipPressed
           ]}
         >
-          <Text style={builderStyles.secondaryButtonText}>Close planner</Text>
+          <Text style={builderStyles.secondaryButtonText}>Close</Text>
         </Pressable>
       </View>
       <Text style={builderStyles.body}>
@@ -355,7 +360,7 @@ export function PlanEventCard({
       </Text>
 
       <View style={builderStyles.section}>
-        <Text style={builderStyles.sectionTitle}>1 · Choose the caterer</Text>
+        <StepHeader step="1" title="Choose the caterer" />
         {vendors.map((option) => (
           <Pressable
             key={option.id}
@@ -382,23 +387,28 @@ export function PlanEventCard({
               ) : null;
             })()}
             <View style={builderStyles.vendorText}>
-              <Text
-                style={[
-                  builderStyles.vendorName,
-                  draft.vendorId === option.id && builderStyles.vendorNameSelected
-                ]}
-              >
-                {option.displayName.replace(' (Synthetic Fixture)', '')}
-              </Text>
+              <View style={builderStyles.vendorNameRow}>
+                <Text
+                  style={[
+                    builderStyles.vendorName,
+                    draft.vendorId === option.id && builderStyles.vendorNameSelected
+                  ]}
+                >
+                  {option.displayName.replace(' (Synthetic Fixture)', '')}
+                </Text>
+                {draft.vendorId === option.id ? (
+                  <View style={builderStyles.selectedTag}>
+                    <View accessibilityElementsHidden importantForAccessibility="no">
+                      <Icon name="check" size={12} strokeWidth={2.4} color={tokens.colors.brand} />
+                    </View>
+                    <Text style={builderStyles.selectedTagText}>Selected</Text>
+                  </View>
+                ) : null}
+              </View>
               <Text style={builderStyles.body}>
-                {option.cuisines.join(' · ')} · serves {option.minGuests}–{option.maxGuests} guests
+                {option.cuisines.join(', ')}. Serves {option.minGuests}–{option.maxGuests} guests.
               </Text>
             </View>
-            {draft.vendorId === option.id ? (
-              <View accessibilityElementsHidden importantForAccessibility="no">
-                <Icon name="check" size={18} color={tokens.colors.textPrimary} />
-              </View>
-            ) : null}
           </Pressable>
         ))}
       </View>
@@ -409,7 +419,7 @@ export function PlanEventCard({
             ref={setSectionRef('menu')}
             style={builderStyles.section}
           >
-            <Text style={builderStyles.sectionTitle}>2 · Pick the dishes</Text>
+            <StepHeader step="2" title="Pick the dishes" />
             <Text style={builderStyles.body}>
               Per-plate price and allergen information come from the caterer's declared menu.
             </Text>
@@ -450,17 +460,18 @@ export function PlanEventCard({
                         selected && builderStyles.dishNameSelected
                       ]}
                     >
-                      {item.name} · {formatInrFromPaise(item.perGuestPaise)}/plate
+                      {item.name}
                     </Text>
-                    <Text style={builderStyles.body}>
+                    <Text style={builderStyles.dishMeta}>
+                      {formatInrFromPaise(item.perGuestPaise)} per plate.{' '}
                       {item.dietaryType === 'non_veg'
                         ? 'Non-vegetarian'
                         : item.dietaryType === 'jain_adaptable'
-                          ? 'Vegetarian · Jain-adaptable'
+                          ? 'Vegetarian, Jain-adaptable'
                           : 'Vegetarian'}
                       {item.declaredAllergens.length > 0
-                        ? ` · contains: ${item.declaredAllergens.join(', ')}`
-                        : ' · no declared allergens'}
+                        ? `. Contains ${item.declaredAllergens.join(', ')}.`
+                        : '. No declared allergens.'}
                     </Text>
                     {item.customizationOptions.length > 0 && !selected ? (
                       <Text style={builderStyles.body}>
@@ -478,7 +489,7 @@ export function PlanEventCard({
                   <View style={builderStyles.customizationBlock}>
                     {item.customizationOptions.length > 0 ? (
                       <>
-                        <Text style={builderStyles.body}>Options for {item.name}:</Text>
+                        <Text style={builderStyles.entryLabel}>Options for this dish</Text>
                         <View style={builderStyles.chipWrap}>
                           {item.customizationOptions.map((option) => {
                             const chosen = draft.selectedCustomizations[item.id]?.includes(option);
@@ -502,9 +513,7 @@ export function PlanEventCard({
                     {/* Per-dish FREE-TEXT request (V1 findings round 2): a request the caterer
                         must confirm — kept apart from the declared-option chips above and
                         validated by the core for length only. */}
-                    <Text style={builderStyles.entryLabel}>
-                      Special request for {item.name} (optional)
-                    </Text>
+                    <Text style={builderStyles.entryLabel}>Special request (optional)</Text>
                     <TextInput
                       accessibilityLabel={`Special request for ${item.name}`}
                       accessibilityHint="A request for the caterer, for example no garnish; it is not agreed until they confirm"
@@ -530,7 +539,7 @@ export function PlanEventCard({
           </View>
 
           <View ref={setSectionRef('guests')} style={builderStyles.section}>
-            <Text style={builderStyles.sectionTitle}>3 · Guests and day</Text>
+            <StepHeader step="3" title="Guests and day" />
             {/* Precision + speed: type the exact count (numeric keypad), ±1 for nudges,
                 secondary ±10 for big moves — clamped to this vendor's real bounds. */}
             <GuestCountControl
@@ -558,16 +567,18 @@ export function PlanEventCard({
                 <Text style={builderStyles.stepperButtonText}>+ 1 day</Text>
               </Pressable>
             </View>
-            <Text style={builderStyles.body}>
-              {dateLabel}
-              {quote ? ` · ${formatInrFromPaise(quote.clientTotalPaise)} estimate` : ''}
-            </Text>
+            <Text style={builderStyles.valueLine}>{dateLabel}</Text>
+            {quote ? (
+              <Text style={builderStyles.body}>
+                Estimate for this count: {formatInrFromPaise(quote.clientTotalPaise)}
+              </Text>
+            ) : null}
             <FieldError message={fieldErrors?.guestCount} />
             <FieldError message={fieldErrors?.eventDateIso} />
           </View>
 
           <View ref={setSectionRef('venue')} style={builderStyles.section}>
-            <Text style={builderStyles.sectionTitle}>4 · Where</Text>
+            <StepHeader step="4" title="Where" />
             {/* The requirement sits BESIDE the field (V1 findings round 2): the same bounds
                 and example the engine enforces, stated before any send attempt. */}
             <Text style={builderStyles.body}>{VENUE_REQUIREMENT_HINT}</Text>
@@ -594,7 +605,7 @@ export function PlanEventCard({
             }}
             style={builderStyles.section}
           >
-            <Text style={builderStyles.sectionTitle}>5 · Allergies and dietary needs</Text>
+            <StepHeader step="5" title="Allergies and dietary needs" />
             <Chip
               label="Guests with allergies expected"
               selected={draft.hasAllergies}
@@ -643,7 +654,7 @@ export function PlanEventCard({
                         ]}
                       >
                         <Text style={builderStyles.customEntryText}>
-                          {entry} · your entry
+                          {entry} (your words)
                         </Text>
                       </Pressable>
                     ))}
@@ -724,7 +735,7 @@ export function PlanEventCard({
                       pressed && builderStyles.chipPressed
                     ]}
                   >
-                    <Text style={builderStyles.customEntryText}>{entry} · your entry</Text>
+                    <Text style={builderStyles.customEntryText}>{entry} (your words)</Text>
                   </Pressable>
                 ))}
               </View>
@@ -773,7 +784,7 @@ export function PlanEventCard({
           </View>
 
           <View ref={setSectionRef('safety')} style={builderStyles.section}>
-            <Text style={builderStyles.sectionTitle}>6 · Safety review</Text>
+            <StepHeader step="6" title="Safety review" />
             {review.flags.length === 0 ? (
               <Text style={builderStyles.body}>
                 No dietary conflicts detected so far. The review runs again when you send the
@@ -813,23 +824,51 @@ export function PlanEventCard({
 
           {quote ? (
             <View style={builderStyles.section}>
-              <Text style={builderStyles.sectionTitle}>7 · Quote (estimate, not a bill)</Text>
-              <Text style={builderStyles.quoteTotal}>
-                Total estimate: {formatInrFromPaise(quote.clientTotalPaise)}
-              </Text>
+              <StepHeader step="7" title="Quote" support="An estimate, not a bill." />
+              <View style={builderStyles.quoteTable}>
+                <View style={builderStyles.quoteRow}>
+                  <Text style={builderStyles.quoteRowLabel}>Menu subtotal</Text>
+                  <Text style={builderStyles.quoteRowValue}>
+                    {formatInrFromPaise(quote.menuSubtotalPaise)}
+                  </Text>
+                </View>
+                <View style={builderStyles.quoteRow}>
+                  <Text style={builderStyles.quoteRowLabel}>Pickup and logistics</Text>
+                  <Text style={builderStyles.quoteRowValue}>
+                    {formatInrFromPaise(quote.logisticsPaise)}
+                  </Text>
+                </View>
+                <View style={builderStyles.quoteRow}>
+                  <Text style={builderStyles.quoteRowLabel}>Serving team</Text>
+                  <Text style={builderStyles.quoteRowValue}>
+                    {formatInrFromPaise(quote.servingTeamPaise)}
+                  </Text>
+                </View>
+                <View style={builderStyles.quoteRow}>
+                  <Text style={builderStyles.quoteRowLabel}>Plates and chafing equipment</Text>
+                  <Text style={builderStyles.quoteRowValue}>
+                    {formatInrFromPaise(quote.equipmentPaise)}
+                  </Text>
+                </View>
+                <View style={builderStyles.quoteRow}>
+                  <Text style={builderStyles.quoteRowLabel}>Configurable tax estimate</Text>
+                  <Text style={builderStyles.quoteRowValue}>
+                    {formatInrFromPaise(quote.taxPaise)}
+                  </Text>
+                </View>
+              </View>
+              <View style={builderStyles.quoteTotalRow}>
+                <Text style={builderStyles.quoteTotalLabel}>Total estimate</Text>
+                <Text style={builderStyles.quoteTotal}>
+                  {formatInrFromPaise(quote.clientTotalPaise)}
+                </Text>
+              </View>
               <Text style={builderStyles.body}>{quote.isConfiguredRateNotice}</Text>
-              <Text style={builderStyles.body}>
-                Menu subtotal {formatInrFromPaise(quote.menuSubtotalPaise)} · logistics{' '}
-                {formatInrFromPaise(quote.logisticsPaise)} · serving team{' '}
-                {formatInrFromPaise(quote.servingTeamPaise)} · equipment{' '}
-                {formatInrFromPaise(quote.equipmentPaise)} · tax estimate{' '}
-                {formatInrFromPaise(quote.taxPaise)}
-              </Text>
             </View>
           ) : null}
 
           <View ref={setSectionRef('terms')} style={builderStyles.section}>
-            <Text style={builderStyles.sectionTitle}>8 · Pilot terms</Text>
+            <StepHeader step="8" title="Pilot terms" />
             <Text style={builderStyles.termsText}>{BOOKING_TERMS_TEXT}</Text>
             <Chip
               label="I accept the pilot booking terms"
@@ -913,6 +952,7 @@ export function EventTimeline({ status }: { status: string }): React.JSX.Element
     >
       {stages.map((stage, index) => (
         <View key={stage.status} style={builderStyles.timelineRow}>
+          <View style={builderStyles.timelineRail}>
           <View
             style={builderStyles.timelineDot}
             accessibilityElementsHidden
@@ -931,6 +971,17 @@ export function EventTimeline({ status }: { status: string }): React.JSX.Element
               }
             />
           </View>
+          {index < stages.length - 1 ? (
+            <View
+              style={[
+                builderStyles.timelineConnector,
+                stage.state === 'done' && builderStyles.timelineConnectorDone
+              ]}
+              accessibilityElementsHidden
+              importantForAccessibility="no"
+            />
+          ) : null}
+          </View>
           <Text
             style={[
               builderStyles.timelineLabel,
@@ -941,18 +992,53 @@ export function EventTimeline({ status }: { status: string }): React.JSX.Element
             {stage.label}
             {stage.state === 'current' ? ' — now' : ''}
           </Text>
-          {index < stages.length - 1 ? (
-            <View
-              style={builderStyles.timelineConnector}
-              accessibilityElementsHidden
-              importantForAccessibility="no"
-            />
-          ) : null}
         </View>
       ))}
     </View>
   );
 }
+
+/**
+ * Real step header: the number is part of the sequence (this planner is a linear 8-step job), the
+ * title names the step, and the support line says what the step is for. No uppercase eyebrow.
+ */
+function StepHeader({
+  step,
+  title,
+  support
+}: {
+  step: string;
+  title: string;
+  support?: string;
+}): React.JSX.Element {
+  return (
+    <View style={stepStyles.header}>
+      <Text style={stepStyles.number}>{step}</Text>
+      <View style={stepStyles.textCol}>
+        <Text style={builderStyles.sectionTitle}>{title}</Text>
+        {support ? <Text style={builderStyles.body}>{support}</Text> : null}
+      </View>
+    </View>
+  );
+}
+
+const stepStyles = StyleSheet.create({
+  header: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 12
+  },
+  number: {
+    ...tokens.type.label,
+    color: tokens.colors.brand,
+    width: 16,
+    paddingTop: 3
+  },
+  textCol: {
+    flex: 1,
+    gap: 2
+  }
+});
 
 const builderStyles = StyleSheet.create({
   card: {
@@ -965,8 +1051,7 @@ const builderStyles = StyleSheet.create({
   },
   title: {
     ...tokens.type.title,
-    fontSize: 18,
-    lineHeight: 22,
+    flexShrink: 1,
     color: tokens.colors.textPrimary
   },
   titleRow: {
@@ -977,55 +1062,75 @@ const builderStyles = StyleSheet.create({
     justifyContent: 'space-between'
   },
   body: {
-    color: tokens.colors.textSecondary,
-    fontSize: 13,
-    lineHeight: 19
+    ...tokens.type.body,
+    color: tokens.colors.textSecondary
+  },
+  valueLine: {
+    ...tokens.type.numeric,
+    color: tokens.colors.textPrimary
   },
   section: {
     borderTopColor: tokens.colors.border,
-    borderTopWidth: 1,
-    gap: tokens.spacing.sm,
-    marginTop: tokens.spacing.xs,
-    paddingTop: tokens.spacing.sm
+    borderTopWidth: StyleSheet.hairlineWidth,
+    gap: tokens.spacing.sm + 2,
+    marginTop: tokens.spacing.md,
+    paddingTop: tokens.spacing.md + 4
   },
   sectionTitle: {
-    // Section role: Fraunces 17/22 — hospitality voice on structure; data stays Plex.
+    // Section role: Newsreader — hospitality voice on structure; data stays Plex.
     ...tokens.type.section,
     color: tokens.colors.textPrimary
   },
   vendorRow: {
-    alignItems: 'center',
+    alignItems: 'flex-start',
+    backgroundColor: tokens.colors.surface,
+    borderWidth: StyleSheet.hairlineWidth,
     borderColor: tokens.colors.border,
     borderRadius: tokens.radius.md,
-    borderWidth: 1,
     flexDirection: 'row',
-    gap: tokens.spacing.sm,
-    minHeight: tokens.touchTargetMin,
-    paddingHorizontal: tokens.spacing.sm,
-    paddingVertical: tokens.spacing.xs
+    gap: 12,
+    minHeight: tokens.touchTargetMin + 12,
+    paddingHorizontal: 12,
+    paddingVertical: 10
   },
   vendorRowSelected: {
-    borderColor: tokens.colors.borderStrong,
-    backgroundColor: tokens.colors.subtle,
-    borderWidth: 2
+    backgroundColor: tokens.colors.brandSubtle,
+    borderColor: tokens.colors.brand,
+    borderWidth: 1
+  },
+  selectedTag: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    flexShrink: 0
+  },
+  selectedTagText: {
+    ...tokens.type.label,
+    fontSize: 12,
+    color: tokens.colors.brand
   },
   vendorText: {
-    flex: 1
+    flex: 1,
+    gap: 2
+  },
+  vendorNameRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    justifyContent: 'space-between',
+    gap: 8
   },
   vendorName: {
-    color: tokens.colors.textPrimary,
-    fontSize: 14,
-    fontWeight: '700'
+    ...tokens.type.bodyStrong,
+    flex: 1,
+    color: tokens.colors.textPrimary
   },
   vendorNameSelected: {
-    fontWeight: '700' // IBM Plex Sans tops out at 700 — pair weight with a real face
+    color: tokens.colors.brand
   },
   vendorEmblem: {
     width: 48,
     height: 48,
-    borderRadius: tokens.radius.sm,
-    borderColor: tokens.colors.border,
-    borderWidth: 1
+    borderRadius: tokens.radius.sm
   },
   dishRow: {
     // Grouped list row, not a card per dish: dividers do the separating (owner: no wall
@@ -1042,8 +1147,8 @@ const builderStyles = StyleSheet.create({
     borderBottomWidth: 0
   },
   dishRowSelected: {
-    backgroundColor: tokens.colors.subtle,
-    borderBottomColor: tokens.colors.borderStrong
+    backgroundColor: tokens.colors.brandSubtle,
+    borderBottomColor: tokens.colors.border
   },
   dishCheck: {
     marginLeft: 'auto'
@@ -1057,16 +1162,22 @@ const builderStyles = StyleSheet.create({
     width: 60
   },
   dishText: {
-    flex: 1
+    flex: 1,
+    gap: 2
+  },
+  dishMeta: {
+    ...tokens.type.caption,
+    color: tokens.colors.textSecondary
   },
   dishName: {
-    color: tokens.colors.textPrimary,
-    fontSize: 14,
-    fontWeight: '600'
+    ...tokens.type.bodyStrong,
+    flexShrink: 1,
+    color: tokens.colors.textPrimary
   },
   dishNameSelected: {
-    fontWeight: '700'
+    color: tokens.colors.textPrimary
   },
+
   stepperRow: {
     alignItems: 'center',
     flexDirection: 'row',
@@ -1101,18 +1212,21 @@ const builderStyles = StyleSheet.create({
     borderRadius: tokens.radius.md,
     borderWidth: 1,
     color: tokens.colors.textPrimary,
-    fontSize: 14,
-    minHeight: tokens.touchTargetMin,
-    padding: tokens.spacing.sm
+    ...tokens.type.body,
+    minHeight: tokens.touchTargetMin + 4,
+    paddingHorizontal: 12,
+    paddingVertical: 10
   },
   chipWrap: {
     flexDirection: 'row',
     flexWrap: 'wrap',
+    alignItems: 'center',
     gap: tokens.spacing.xs
   },
   chip: {
+    flexDirection: 'row',
     alignItems: 'center',
-    borderColor: tokens.colors.border,
+    borderColor: tokens.colors.borderStrong,
     borderRadius: tokens.radius.pill,
     borderWidth: 1,
     justifyContent: 'center',
@@ -1121,23 +1235,21 @@ const builderStyles = StyleSheet.create({
     paddingVertical: 4
   },
   chipSelected: {
-    /* Selected state = fill (ivory) + border (2px strong) + typography (700 below):
-       three token channels together, never colour alone. */
-    backgroundColor: tokens.colors.subtle,
-    borderColor: tokens.colors.borderStrong,
+    /* Selected = tint + stronger border + a leading check glyph in the label. Never colour alone. */
+    backgroundColor: tokens.colors.brandSubtle,
+    borderColor: tokens.colors.brand,
     borderWidth: 2
   },
   chipPressed: {
     backgroundColor: tokens.colors.subtle
   },
   chipText: {
-    color: tokens.colors.textPrimary,
-    fontSize: 12,
-    fontWeight: '600'
+    ...tokens.type.label,
+    fontSize: 13,
+    color: tokens.colors.textPrimary
   },
   chipTextSelected: {
-    color: tokens.colors.textPrimary,
-    fontWeight: '700'
+    color: tokens.colors.textPrimary
   },
   flagRow: {
     flexDirection: 'row',
@@ -1152,41 +1264,77 @@ const builderStyles = StyleSheet.create({
     gap: tokens.spacing.xs
   },
   safetyFrame: {
-    // Careful, not alarming: a sunken review block (no red wash unless a real flag says so).
-    backgroundColor: tokens.colors.subtle,
+    // Careful, not alarming: a bordered review block on the canvas tint.
+    backgroundColor: tokens.colors.canvas,
+    borderColor: tokens.colors.borderStrong,
+    borderWidth: 1,
     borderRadius: tokens.radius.md,
-    gap: tokens.spacing.sm,
-    padding: tokens.spacing.sm
+    gap: 12,
+    padding: 14
   },
   flagText: {
-    color: tokens.colors.textPrimary,
-    fontSize: 13,
-    lineHeight: 18
+    ...tokens.type.body,
+    color: tokens.colors.textPrimary
+  },
+  quoteTable: {
+    gap: 8,
+    marginTop: 2
+  },
+  quoteRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 12
+  },
+  // The label owns the leftover width so a long one wraps beside the figure instead of pushing the
+  // figure past the card edge; the figure itself never shrinks or truncates a money value.
+  quoteRowLabel: {
+    ...tokens.type.body,
+    color: tokens.colors.textSecondary,
+    flex: 1
+  },
+  quoteRowValue: {
+    ...tokens.type.numeric,
+    flexShrink: 0,
+    color: tokens.colors.textPrimary
+  },
+  quoteTotalRow: {
+    flexDirection: 'row',
+    alignItems: 'baseline',
+    justifyContent: 'space-between',
+    gap: 12,
+    paddingTop: 10,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: tokens.colors.borderStrong
+  },
+  quoteTotalLabel: {
+    ...tokens.type.bodyStrong,
+    color: tokens.colors.textPrimary
   },
   quoteTotal: {
-    // Money: numeric role — Plex semibold, tabular figures.
-    ...tokens.type.numeric,
-    fontSize: 17,
-    lineHeight: 22,
+    ...tokens.type.numericLarge,
     color: tokens.colors.textPrimary
   },
   termsText: {
-    color: tokens.colors.textSecondary,
-    fontSize: 11,
-    lineHeight: 15
+    ...tokens.type.caption,
+    fontSize: 13,
+    lineHeight: 19,
+    color: tokens.colors.textSecondary
   },
   fieldError: {
-    color: tokens.colors.danger,
-    fontSize: 12,
-    lineHeight: 16
+    ...tokens.type.caption,
+    fontSize: 13,
+    lineHeight: 19,
+    color: tokens.colors.danger
   },
   submitButton: {
     alignItems: 'center',
     backgroundColor: tokens.colors.brand,
     borderRadius: tokens.radius.md,
     justifyContent: 'center',
-    minHeight: tokens.touchTargetMin,
-    paddingHorizontal: tokens.spacing.lg
+    minHeight: tokens.primaryControlHeight,
+    paddingHorizontal: tokens.spacing.lg,
+    marginTop: tokens.spacing.sm
   },
   submitButtonDisabled: {
     backgroundColor: tokens.colors.border
@@ -1207,10 +1355,47 @@ const builderStyles = StyleSheet.create({
     gap: tokens.spacing.xs,
     padding: tokens.spacing.sm
   },
+  surfaceGroup: {
+    backgroundColor: tokens.colors.canvas,
+    borderRadius: tokens.radius.md,
+    padding: 16,
+    gap: 10,
+    marginTop: tokens.spacing.sm
+  },
+  reviewBlock: {
+    backgroundColor: tokens.colors.canvas,
+    borderRadius: tokens.radius.md,
+    borderWidth: 1,
+    borderColor: tokens.colors.borderStrong,
+    padding: 16,
+    gap: 10,
+    marginTop: tokens.spacing.sm
+  },
+  priceRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 10
+  },
+  priceRowLabel: {
+    ...tokens.type.bodyStrong,
+    flex: 1,
+    color: tokens.colors.textPrimary
+  },
+  priceRowValue: {
+    ...tokens.type.numeric,
+    flexShrink: 0,
+    color: tokens.colors.textPrimary
+  },
+  priceRowUnit: {
+    ...tokens.type.caption,
+    fontSize: 12,
+    color: tokens.colors.textSecondary
+  },
   planLine: {
-    color: tokens.colors.textPrimary,
-    fontSize: 13,
-    fontWeight: '600'
+    ...tokens.type.bodyStrong,
+    flexShrink: 1,
+    color: tokens.colors.textPrimary
   },
   secondaryButton: {
     alignItems: 'center',
@@ -1380,8 +1565,8 @@ const builderStyles = StyleSheet.create({
     borderColor: tokens.colors.danger,
     borderRadius: tokens.radius.md,
     borderWidth: 1,
-    gap: tokens.spacing.xs,
-    padding: tokens.spacing.sm
+    gap: 6,
+    padding: 14
   },
   errorSummaryTitle: {
     color: tokens.colors.danger,
@@ -1389,18 +1574,22 @@ const builderStyles = StyleSheet.create({
     fontWeight: '700'
   },
   timeline: {
-    gap: 2,
-    marginTop: 4
+    marginTop: tokens.spacing.sm
   },
   timelineRow: {
-    alignItems: 'flex-start',
+    alignItems: 'stretch',
     flexDirection: 'row',
-    gap: tokens.spacing.sm
+    gap: 10
+  },
+  timelineRail: {
+    alignItems: 'center',
+    width: 18
   },
   timelineDot: {
     alignItems: 'center',
     justifyContent: 'center',
-    width: 18
+    width: 18,
+    minHeight: 18
   },
   timelineLabel: {
     color: tokens.colors.textPrimary,
@@ -1415,7 +1604,15 @@ const builderStyles = StyleSheet.create({
     color: tokens.colors.textSecondary
   },
   timelineConnector: {
-    display: 'none'
+    // The rail between stages: hairline neutral, brand only where the stage is complete.
+    width: 2,
+    flex: 1,
+    minHeight: 10,
+    marginVertical: 2,
+    backgroundColor: tokens.colors.border
+  },
+  timelineConnectorDone: {
+    backgroundColor: tokens.colors.brand
   }
 });
 
@@ -1439,7 +1636,7 @@ export function OpsDispatchCard({
   const plan = demoDispatchPlan(booking, principals);
   if (!plan) return null;
   return (
-    <View style={builderStyles.nestedCard}>
+    <View style={builderStyles.surfaceGroup}>
       <Text style={builderStyles.sectionTitle}>Field team dispatch</Text>
       <Text style={builderStyles.body}>
         In the real product, CaterCube operations assigns the crew from the Ops Web Console. This
@@ -1454,9 +1651,9 @@ export function OpsDispatchCard({
       </Text>
       <Text style={builderStyles.planLine}>Vehicle: {plan.vehicleLabel}</Text>
       <Text style={builderStyles.body}>
-        Equipment from {booking.guestCount} guests: {plan.equipment.chafingDishesSent} chafing
-        dishes · {plan.equipment.platesSent} plates · {plan.equipment.servingUtensilsSent} serving
-        utensil sets
+        Equipment for {booking.guestCount} guests: {plan.equipment.chafingDishesSent} chafing
+        dishes, {plan.equipment.platesSent} plates and {plan.equipment.servingUtensilsSent} serving
+        utensil sets.
       </Text>
       <Pressable
         accessibilityRole="button"
@@ -1557,7 +1754,7 @@ export function EquipmentReturnCard({
   };
 
   return (
-    <View style={builderStyles.nestedCard}>
+    <View style={builderStyles.surfaceGroup}>
       <Text style={builderStyles.sectionTitle}>Record equipment return</Text>
       <Text style={builderStyles.body}>
         Counts are recorded with this event on your device only (demo) — CaterCube operations
@@ -1644,7 +1841,7 @@ export function EquipmentReturnCard({
           ]}
         >
           {form.hasDiscrepancy
-            ? `Discrepancy: ${form.missingTotal} missing · ${form.damagedTotal} damaged — describe what happened below before recording. The supervisor reviews it before closeout.`
+            ? `${form.missingTotal} missing and ${form.damagedTotal} damaged. Describe what happened below before recording — the supervisor reviews it before closeout.`
             : 'All items accounted for so far.'}
         </Text>
       </View>
@@ -1721,7 +1918,7 @@ export function EquipmentDiscrepancyReviewCard({
   const reconciliation = equipmentReconciliationModel(booking);
   if (!reconciliation.hasDiscrepancy) return null;
   return (
-    <View style={builderStyles.nestedCard}>
+    <View style={builderStyles.reviewBlock}>
       <Text style={builderStyles.sectionTitle}>Equipment discrepancy review</Text>
       {equipmentReconciliationLines(reconciliation).map((line) => (
         <Text key={line} style={builderStyles.planLine}>
@@ -1741,12 +1938,12 @@ export function EquipmentDiscrepancyReviewCard({
         accessibilityHint="Closes the event using the supervisor sign-off rule; the review is recorded in the audit trail"
         onPress={onSignOff}
         style={({ pressed }) => [
-          builderStyles.secondaryButton,
+          builderStyles.submitButton,
           pressed && builderStyles.chipPressed
         ]}
       >
-        <Text style={builderStyles.secondaryButtonText}>
-          Acknowledge discrepancy &amp; sign off closeout (demo)
+        <Text style={builderStyles.submitButtonText}>
+          Sign off the closeout (demo)
         </Text>
       </Pressable>
     </View>
@@ -1782,9 +1979,13 @@ export function OrderedMenuCard({
         const options = selectedCustomizations?.[item.id] ?? [];
         return (
           <View key={item.id} style={builderStyles.returnRow}>
-            <Text style={builderStyles.planLine}>
-              {item.name} · {formatInrFromPaise(item.perGuestPaise)}/plate
-            </Text>
+            <View style={builderStyles.priceRow}>
+              <Text style={builderStyles.priceRowLabel}>{item.name}</Text>
+              <Text style={builderStyles.priceRowValue}>
+                {formatInrFromPaise(item.perGuestPaise)}
+                <Text style={builderStyles.priceRowUnit}>/plate</Text>
+              </Text>
+            </View>
             {options.length > 0 ? (
               <Text style={builderStyles.body}>
                 Host choices: {options.join('; ')}

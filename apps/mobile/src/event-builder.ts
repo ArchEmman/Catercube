@@ -818,7 +818,7 @@ export function equipmentReconciliationLines(reconciliation: EquipmentReconcilia
     const parts = [`sent ${item.sent}`, `returned ${item.returned}`];
     if (item.missing > 0) parts.push(`${item.missing} missing`);
     if (item.damaged > 0) parts.push(`${item.damaged} damaged`);
-    return `${item.label} — ${parts.join(' · ')}`;
+    return `${item.label} — ${parts.join(', ')}`;
   });
 }
 

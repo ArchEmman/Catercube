@@ -9,6 +9,7 @@ import {
 } from '@catercube/core';
 import {
   defaultDemoPrincipal,
+  displayNextStep,
   eventOverviewModel,
   humanStatus,
   nextStepGuidance,
@@ -145,7 +146,7 @@ describe('first journey: the event overview model is fixture-faithful', () => {
 
 describe('first journey: disclosure copy', () => {
   it('the persistent marker is short, quiet, and states both demo facts', () => {
-    assert.equal(PREVIEW_MARKER, 'Preview · Demo data');
+    assert.equal(PREVIEW_MARKER, 'Preview build — demo data on this device');
   });
 
   it('the first-run explanation is unmistakable about simulation and sign-in', () => {
@@ -214,7 +215,11 @@ describe('first journey: welcome reduced-motion guard (V1 delivery)', () => {
     );
     // The resting state stays useful: values start at their final state so no-motion users and
     // static evidence renders see the complete screen.
-    assert.match(screensSource, /new Animated\.Value\(0\)\)\.current/);
+    assert.match(
+      screensSource,
+      /Animated\.Value\(1\)\)\.current[\s\S]*Animated\.Value\(1\)\)\.current/,
+      'both animated values start at their resting state'
+    );
     assert.match(screensSource, /new Animated\.Value\(1\)\)\.current/);
   });
 });
@@ -324,6 +329,20 @@ describe('task-oriented persona switching (V1 usability remediation)', () => {
   });
 });
 
+describe('displayNextStep (Overview "Next step" presentation)', () => {
+  it('drops the model prefix and starts the sentence with a capital', () => {
+    assert.equal(
+      displayNextStep('What happens next: record the simulated CaterCube dispatch.'),
+      'Record the simulated CaterCube dispatch.'
+    );
+  });
+
+  it('leaves already-short guidance alone and never empties the line', () => {
+    assert.equal(displayNextStep('Pick a caterer'), 'Pick a caterer');
+    assert.equal(displayNextStep(''), '');
+  });
+});
+
 describe('state-specific what-happens-next guidance (independent-audit friction findings)', () => {
   const APP = readFileSync(fileURLToPath(new URL('../App.tsx', import.meta.url)), 'utf8');
   const SCREENS = readFileSync(
@@ -345,7 +364,7 @@ describe('state-specific what-happens-next guidance (independent-audit friction 
     assert.match(SCREENS, /model\.nextStep \?/);
     assert.match(
       SCREENS,
-      /<View style=\{overviewStyles\.nextStep\}>[\s\S]*?style=\{overviewStyles\.nextStepText\}>\{model\.nextStep\}<\/Text>/
+      /<View style=\{overviewStyles\.nextStep\}>[\s\S]*?style=\{overviewStyles\.nextStepText\}>\{displayNextStep\(model\.nextStep\)\}<\/Text>/
     );
     // And on every host booking card.
     assert.match(APP, /nextStepGuidance\(b\.status, principal\.role\)/);

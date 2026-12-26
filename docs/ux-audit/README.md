@@ -1,49 +1,48 @@
-# V1 visual reset — before/after set (Session 34, 2026-12-14)
+# V1 redesign — before/after set (Session 35, 2026-12-14)
 
-Owner task: reset the rejected preview; one coherent direction — modern Indian
-hospitality with operational precision — on neutral surfaces with ONE brand hue.
-The screen-by-screen audit that preceded the implementation lives in
-`docs/UX_SCREEN_AUDIT.md`.
+Owner task: redesign and finish the V1 UI, judged by one rule — a first-time viewer can tell in
+three seconds which role they are in, what matters on this screen, and what to do next; each role
+completes its V1 job without confusion; the product reads as designed for event catering and
+coordinated service, not an AI template.
+
+The screen-by-screen audit that preceded the code is `docs/UX_SCREEN_AUDIT_V2.md` (supersedes
+`docs/UX_SCREEN_AUDIT.md`). The system it produced is described in `docs/UX_REDESIGN_DIRECTION.md`
+(current section).
 
 ## Contents
 
 | File | Screen |
 | --- | --- |
-| `before/{welcome,overview,planner,caterer-orders}-320.png` | The rejected green/ivory/turmeric build (same rasterizer, 320 px) |
-| `after/{welcome,overview,planner,caterer-orders,switcher,equipment,supervisor,host-events}-320.png` | The neutral single-hue rebuild, same pages, same width |
+| `before/{welcome,overview,planner,caterer-orders}-320.png` | The **Session-33** green/ivory/turmeric build (rejected) |
+| `rejected-s34/*-320.png` | The **Session-34** neutral build (also not approved) — kept so the chain of evidence is auditable |
+| `after/{welcome,overview,planner,caterer-orders,switcher,equipment,supervisor,host-events}-320.png` | The **Session-35** cool-palette system, same pages, same width |
 
-The owner's own 11 device screenshots (`Screenshot_20261214-*`) remain the primary
-"before" evidence for the original app; the `before/` folder here is the rejected
-preview build so the comparison is same-rasterizer, same-width.
+The owner's own 11 device screenshots (`Screenshot_20261214-*`) remain the primary "before"
+evidence for the original app; these folders are same-rasterizer, same-width comparisons of the
+three candidate builds.
 
-## How the after-set was verified (and what was not)
+## How the after-set was verified — and what it does not prove
 
 Verified programmatically on the final build:
 
-- **Widths:** every raster is exactly 853 px wide at 320 (and 1040 at 390, 960 at
-  360) — no horizontal overflow at narrow or common phone widths.
-- **Palette probes:** old ivory `#f8f2e3` and turmeric fill `#e8a33d` measure 0% of
-  every after raster; neutral canvas/white dominate; deep green appears only in
-  bounded regions (CTA band rows 1796–1908 on welcome ≈ 44 px control, active tabs,
-  status chips).
-- **Region probes:** planner contains photo pixels (dish thumbnails, dish-selection
-  step only) and emblem green-art pixels (2 vendor emblems); overview contains the
-  sunken safety block; welcome has no amber rule.
-- **Real-bundle DOM (smoke 126/126):** computed styles assert near-black header
-  (`rgb(16,17,20)`), Fraunces section titles, brand-green active tab
-  (`rgb(20,83,45)`), zero amber-filled elements; the guest control was driven
-  (−1 / +10 steps and the exact-entry field); vendor emblems render as images on the
-  caterers tab; food imagery is absent from the overview and present (≥4) on the dish
-  step.
-- **Contrast:** 27/27 pairs in `.rendercheck/contrast.mjs` and 26/26 in
-  `src/signin-contrast.test.ts` (control borders ≥3:1, everything else ≥4.5:1).
-- **Larger text / gestures / TalkBack:** not validated here — RN type roles scale
-  with the platform font scale and the web preview with browser zoom, but on-device
-  checks stay on the pending device checklist (no APK built or authorized).
+- **Widths:** every raster is 853 px wide at 320 dp (960 at 360, 1040 at 390) with no horizontal
+  overflow; the widest content edge measured sits inside the 853 px viewport.
+- **Palette:** the warm grounds and accents of the rejected builds (ivory `#f8f2e3`, turmeric
+  `#e8a33d`, amber `#8a5200`) measure 0% of every after raster; canvas `#eef1f3` and surface
+  `#ffffff` dominate; brand `#0f4150` appears only in bounded regions (primary controls, active
+  tab, current-stage marker, rail behind completed stages).
+- **Structure probes:** no capsule-style status badge remains in the booking cards (status is a
+  dot + words line, or the rail's current row); the planner's money rows keep `₹` figures whole
+  beside wrapped labels; the guest control shows a 56 dp typeable field with −10/−1/+1/+10.
+- **Real-bundle DOM (smoke 131/131):** the journey runs end to end in the built bundle — host →
+  caterer → crew → supervisor — including the safety brief before acknowledgement, the simulated
+  dispatch, the equipment return with its required discrepancy note, the supervisor closeout and
+  the banner that records it. Copy pins for the sandbox/preview honesty strings are asserted.
+- **Contrast:** 34 pairs computed from the shipping tokens (0 failures; body ≥ 4.5:1, control
+  borders ≥ 3:1) and 33 assertions in `src/signin-contrast.test.ts`.
 
-**Disclosure:** during this session the tooling that displays images back to the
-agent was wedged — every workspace image read returned one of the owner's reference
-screenshots instead of the requested file (confirmed across many attempts and fresh
-file names). The after-rasters exist and were verified by the pixel/DOM probes above,
-but a human eyeball pass over them by the agent could not be completed this session.
-The owner's live-preview inspection is therefore the authoritative visual review.
+**Not proven here:** the raster harness draws with DejaVu metrics (≈2.665× at 320 dp) and does not
+expand box-model `padding` shorthand, so these PNGs are evidence for **layout order, overflow and
+colour**, not for typeface fidelity — Newsreader renders as a generic sans in them. Native font
+loading, TalkBack/VoiceOver, OS text scaling, gesture handling, safe-area insets and real-device
+performance remain **unverified**; no APK was built or installed, no EAS run, no merge.

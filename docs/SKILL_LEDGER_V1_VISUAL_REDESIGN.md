@@ -21,6 +21,16 @@ of this task.
 **Session-end check:** every applicable playbook above was read before the first edit; the one
 skill named by the owner that has no local file is recorded as a limitation, not silently skipped.
 
+## Session 35 addendum (2026-12-14) — what changed in how the playbooks were applied
+
+| Skill | Change in application | Evidence / limit |
+| --- | --- | --- |
+| `design-system-and-frontend.md` | Token discipline tightened after the owner rejected the Session-34 result: the palette was re-derived **once** (v5) with a written ratio table in `tokens.ts`, and every screen was then re-checked against it rather than adjusted per screen. Component rules (status line, rail, fact row, money row) were written down before the pass-5 edits. | `apps/mobile/src/tokens.ts`, `docs/UX_REDESIGN_DIRECTION.md` (current section). Limit: the harness PNGs cannot show typeface fidelity, so the Newsreader/Plex pairing is unproven visually on device. |
+| `visual-review-and-anti-slop.md` | Applied as a **grader, not a checklist**: each pass-4 render was critiqued (squint, 320 dp width, dense/two-item content) and the defects it found were fixed in component rules — clipping money rows, a duplicated progress readout, a heading overrunning its block, a CTA with no guaranteed gap. | `docs/ux-audit/after/*` (pass-5 renders), `docs/ux-audit/rejected-s34/*` (rejected candidate). |
+| `responsive-and-accessible-ui.md` | Re-verified at 320/360/390 after every structural change; 44 dp minimums asserted from tokens (`touchTargetMin`, `primaryControlHeight`); the guest control's bounds copy and disabled reasons kept intact while its geometry changed. | `.rendercheck/contrast.mjs` (34 pairs), mobile tests 450/450, smoke 131/131. Limit: no device, no screen reader, no OS text scaling — stated in the handoff rather than implied. |
+| `interaction-and-motion.md` | No motion added; the welcome sequence stays the only entrance animation and keeps its reduced-motion branch. Rail and status changes are static state, not transitions. | `src/motion-preference.ts`, unchanged call sites. |
+| `product-and-session-workflow.md` | Session closed with the required 8-item report and an explicit **pause for owner approval**; no merge, no APK, no EAS, no V2-B. | `docs/SESSION_HANDOFF.md` Session-35 entry. |
+
 ## Outcome (2026-12-23)
 
 Implemented and gated as recorded in `docs/SESSION_HANDOFF.md` (Session 32): typecheck 0,

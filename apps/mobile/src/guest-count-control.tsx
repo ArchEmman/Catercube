@@ -111,7 +111,7 @@ export function GuestCountControl({
         {stepBtn(10, `Increase ${accessibilityLabelPrefix.toLowerCase()} by 10`, 'plus', true)}
       </View>
       <Text style={styles.bounds}>
-        {min}–{max} guests · tap the number to type an exact count
+        {min}–{max} guests. Tap the number to type an exact count; −10 and +10 move it quickly.
       </Text>
     </View>
   );
@@ -131,15 +131,16 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: tokens.spacing.sm
+    gap: tokens.spacing.sm,
+    marginTop: 2
   },
   countField: {
-    // The tappable/typed count — numeric style, centered, clearly a field.
-    ...tokens.type.numeric,
-    fontSize: 20,
-    lineHeight: 26,
-    minWidth: 108,
-    minHeight: tokens.touchTargetMin,
+    // The tappable/typed count — the biggest number on the step, visibly a field.
+    ...tokens.type.numericLarge,
+    fontSize: 24,
+    lineHeight: 30,
+    minWidth: 104,
+    minHeight: 56,
     textAlign: 'center',
     textAlignVertical: 'center',
     color: tokens.colors.textPrimary,
@@ -154,10 +155,10 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 6,
-    minHeight: tokens.touchTargetMin,
+    gap: 5,
+    minHeight: 56,
     minWidth: tokens.touchTargetMin,
-    paddingHorizontal: 12,
+    paddingHorizontal: 10,
     borderRadius: tokens.radius.md
   },
   stepBtnPrimary: {

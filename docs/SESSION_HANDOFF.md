@@ -1,5 +1,58 @@
 # CaterCube session handoff
 
+**Update (Session 35, 2026-12-14 — V1 VISUAL REDESIGN, pass 5 of 5: the Session-34 neutral
+result is NOT approved either; a single cool-palette system with a new display face now
+covers every V1 role; the three render defects from the pass-4 critique are fixed; all
+gates green; NO merge/APK/EAS/V2-B; awaiting owner approval of the live preview):**
+
+- **What changed in direction.** The owner's brief banned warm grounds, gradients, uppercase
+  eyebrows, `·`/`•` meta-badge rows and the Fraunces display face — all four were still in the
+  Session-34 build. The system is now **one cool palette** (`canvas #eef1f3`, `surface #fff`,
+  `subtle #e6eaee`, `brandSubtle #e2ecef`, `border #d8dee4`, `borderStrong #6f7883`,
+  `brand #0f4150`, `safeBg #e3efe7`, chrome `#0c0f12`) and **Newsreader 400/600 + IBM Plex
+  Sans 400/600**, both bundled locally from OFL files in `apps/mobile/assets/fonts/`.
+  `Fraunces` is no longer referenced anywhere in code; `fraunces`/`archivo`/`inter` remain in
+  `apps/mobile/package.json` from earlier sessions and are **never** used.
+- **Component rules that replaced the old chrome** (the part that makes it stop looking
+  templated): status is a **dot + words line**, never a capsule with an icon; multi-stage
+  progress is a **vertical rail** (18 dp circular markers, hairline connectors that turn brand
+  only behind completed stages, the current stage brand-filled with a core, `— now` in the
+  label), not a row of equal boxes; every fact is a **label-over-value row** (allergens,
+  host-reported allergies/dietary, host notes, cost lines) instead of a sentence list; money
+  rows give the label the leftover width (`flex: 1`) and **never** shrink a figure, so a long
+  line item wraps under itself rather than pushing `₹` off the card; the guest control is a
+  56 dp typeable field with ±1 next to it and ±10 beneath, clamped to the vendor's declared
+  bounds; the app bar is two lines (name, role + `Switch`), so it stops wrapping at 320 dp.
+- **Fixed this session (pass-4 critique → pass-5):** (1) the safety-brief heading now wraps
+  inside its tinted block (`flexShrink: 1`, row aligned to `flex-start`) instead of overrunning
+  the block edge; (2) the booking card's duplicate progress readout is gone — the caterer keeps
+  the dot-and-words status line (no timeline), hosts/crew/supervisors read the rail's current
+  row, so one card never shows the same state twice; (3) the estimate/menu money rows no longer
+  clip (`quoteRowLabel flex: 1`, `quoteRowValue flexShrink: 0`, `priceRow` centred); (4) the
+  welcome CTA keeps a guaranteed gap from the journey strip when the auto margin collapses;
+  (5) vendor choice rows now carry a real hairline border and a brand border when selected, so
+  selection is legible without relying on tint alone.
+- **Gate results (all re-run after the last edit):** `npx tsc --noEmit` clean ·
+  `apps/mobile npm test` **450/450** · root `npm test` **450/450** · `packages/core` **403/403**
+  · `.rendercheck/contrast.mjs` **34 pairs / 0 fails** · `signin-contrast.test.ts` **33/33** ·
+  `.rendercheck/smoke-live.mjs` **131/131** against the rebuilt live bundle.
+- **Copy pins deliberately re-pointed at the new structure** (structure first, pins follow):
+  `smoke-live` — `clickByText('Switch role')` → `clickByLabelPrefix('Switch role')` (the visible
+  label is now `Switch`), hidden-venue pin → "the exact client venue stays hidden from the
+  caterer", allergy pin → "Allergens on site" + "Reported by guests (host…"; `first-journey.test`
+  — the Overview next-step pin now targets `{displayNextStep(model.nextStep)}` and the pure
+  helper `displayNextStep()` (new, in `first-journey.ts`) has its own two unit tests. No product
+  copy, safety wording, acknowledgement rule, bound, price or demo behaviour was changed.
+- **Evidence:** `docs/ux-audit/after/*-320.png` (8 screens, 853 px wide at 320 dp),
+  `docs/ux-audit/rejected-s34/*` (the previous candidate, kept for the chain of evidence),
+  `docs/ux-audit/README.md` (how the set was verified and what it cannot prove). Live preview:
+  `.rendercheck/out/live.html` + `live.js`, served by `.rendercheck/serve-live.mjs` on
+  `0.0.0.0:8080`.
+- **Honest limits:** the raster harness draws with DejaVu metrics (~2.665× at 320 dp) and does
+  not expand box-model `padding` shorthand, so its PNGs are trustworthy for **layout, order,
+  overflow and colour** and unreliable for **typeface fidelity** — Newsreader reads as a
+  generic sans in the PNGs. Native fonts, TalkBack, text scaling, gestures, safe-area insets and
+  real-device rendering remain **unverified**; no APK/EAS run, no merge, no production claim.
 **Update (Session 34, 2026-12-14 — VISUAL RESET: neutral single-hue system replaces the
 rejected green/ivory/turmeric preview; audit-first; all gates green; NO APK/EAS; PR #3
 untouched; awaiting owner approval of the live preview):** the owner rejected the

@@ -10,11 +10,12 @@ const ratio = (a, b) => {
   return (l1 + 0.05) / (l2 + 0.05);
 };
 const T = {
-  canvas: '#f7f7f8', surface: '#ffffff', subtle: '#f0f0f2', brand: '#14532d',
-  brandPressed: '#0f3d24', textPrimary: '#17181c', textSecondary: '#565a63',
-  textOnBrand: '#ffffff', border: '#e3e3e6', borderStrong: '#8b8f97',
-  safe: '#155e33', safeBg: '#e9f4ec', warn: '#8a5200', warnBg: '#fdf3e1',
-  danger: '#9b2c1f', dangerBg: '#fbeceb', chrome: '#101114'
+  // Session-35 palette: cool neutrals, one brand hue (petrol), status colours only on statuses.
+  canvas: '#eef1f3', surface: '#ffffff', subtle: '#e6eaee', brand: '#0f4150',
+  brandPressed: '#0a2f3b', brandSubtle: '#e2ecef', textPrimary: '#12161a', textSecondary: '#4d545e',
+  textOnBrand: '#ffffff', border: '#d8dee4', borderStrong: '#6f7883',
+  safe: '#146b3a', safeBg: '#e3efe7', warn: '#8a5300', warnBg: '#fbf0de',
+  danger: '#9e2b20', dangerBg: '#fbe9e7', chrome: '#0c0f12'
 };
 const pairs = [
   ['body text on card', T.textSecondary, T.surface, 13, 'normal'],
@@ -25,8 +26,15 @@ const pairs = [
   ['primary button label', T.textOnBrand, T.brand, 15, 'normal'],
   ['primary button label (pressed)', T.textOnBrand, T.brandPressed, 15, 'normal'],
   ['header title on chrome', T.textOnBrand, T.chrome, 17, 'normal'],
-  ['active tab label', T.textOnBrand, T.brand, 13, 'normal'],
-  ['disabled button label', T.textPrimary, T.border, 15, 'normal'],
+  ['app-bar role title', T.textOnBrand, T.chrome, 17, 'normal'],
+  ['app-bar persona caption', T.textOnBrand, T.chrome, 13, 'normal'],
+  ['step number on card', T.brand, T.surface, 13, 'normal'],
+  ['selected row on brand tint', T.textPrimary, T.brandSubtle, 16, 'normal'],
+  ['safety value on canvas block', T.textPrimary, T.canvas, 16, 'normal'],
+  ['pending ack on canvas block', T.warn, T.canvas, 13, 'normal'],
+  ['confirmed ack on canvas block', T.safe, T.canvas, 13, 'normal'],
+  ['active tab label', T.brand, T.surface, 12, 'normal'],
+  ['disabled button label', T.textSecondary, T.subtle, 15, 'normal'],
   ['field label on card', T.textPrimary, T.surface, 13, 'normal'],
   ['input text on field', T.textPrimary, T.surface, 16, 'normal'],
   ['secondary button label', T.textPrimary, T.surface, 14, 'normal'],
@@ -41,7 +49,7 @@ const pairs = [
   ['overview section title', T.textPrimary, T.surface, 14, 'normal'],
   ['overview quote total', T.textPrimary, T.surface, 16, 'normal'],
   ['overview meta line', T.textSecondary, T.surface, 13, 'normal'],
-  ['tab label (inactive)', T.textPrimary, T.surface, 13, 'normal'],
+  ['tab label (inactive)', T.textSecondary, T.surface, 12, 'normal'],
   ['brand link on canvas', T.brand, T.canvas, 13, 'normal'],
   ['control border on surface (UI)', T.borderStrong, T.surface, 15, 'normal', 'ui']
 ];

@@ -226,7 +226,9 @@ function layoutNode(node, container, inherited) {
       const cs = parseStyle(child.attributes?.style);
       const tag = (child.tagName ?? '').toLowerCase();
       let w = 0;
-      if (tag === 'img') {
+      if (tag === 'img' || px(cs.width) > 0) {
+        // An explicit width is authoritative (icons, markers, fixed-size art). Measuring it as
+        // text was inventing a width and drew square markers as ribbons.
         w = px(cs.width) + px(cs['margin-left']) + px(cs['margin-right']);
       } else {
         const runs = [];

@@ -107,8 +107,8 @@ const liveHtml = `<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>CaterCube pilot · LIVE interactive preview</title>
 <style>
-  html,body{margin:0;padding:0;height:100%;background:#1a1a18;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
-  #phone{height:100%;max-width:430px;margin:0 auto;background:#f7f7f8;overflow:hidden;position:relative}
+  html,body{margin:0;padding:0;height:100%;background:#0c0f12;font-family:system-ui,-apple-system,"Segoe UI",sans-serif}
+  #phone{height:100%;max-width:430px;margin:0 auto;background:#eef1f3;overflow:hidden;position:relative}
   @media (min-width:500px){
     body{padding:16px 0}
     #phone{height:calc(100% - 32px);border-radius:24px;box-shadow:0 24px 70px rgba(0,0,0,.55)}

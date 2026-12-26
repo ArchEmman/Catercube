@@ -1,4 +1,46 @@
-# CaterCube visual direction note — two treatments for owner approval
+# CaterCube visual direction note — current system + derivation history
+
+**CURRENT (Session 35, 2026-12-14) — "coordinated service", one cool system.** This is the
+candidate awaiting owner approval; everything below it is history. The Session-34 neutral build
+was **not** approved, and the brief's house rules removed the last warm/editorial traces.
+
+- **Palette (single source of truth `apps/mobile/src/tokens.ts`, "v5").** Cool neutrals and one
+  brand hue: `canvas #eef1f3`, `surface #ffffff`, `subtle #e6eaee`, `brandSubtle #e2ecef`,
+  `border #d8dee4`, `borderStrong #6f7883`, `ink #12161a`, `secondary #4a545e`,
+  `brand #0f4150` (pressed `#0b323d`, on-brand white), chrome `#0c0f12`. Status hues appear
+  only on real states: `safe #1f6b45` / `safeBg #e3efe7`, `warn #7a4a00` / `warnBg #f6ecdc`,
+  `danger #9b2c1f` / `dangerBg #fbeceb`. No warm ground (beige/cream/sand/amber/terracotta/
+  orange-brown) exists in the system, and no gradient, glow, blob or ornamental shadow.
+- **Type.** Display/title/section = **Newsreader** 400/600; body/caption/label/control/numeric =
+  **IBM Plex Sans** 400/600, tabular figures for money and counts. Both OFL 1.1, bundled as
+  `.ttf` under `apps/mobile/assets/fonts/` and loaded by `src/font-loader.ts` (no network fonts,
+  no `@expo-google-fonts` runtime fetch). Fraunces — the previous display face — is banned by the
+  brief and is gone from the code. Nine named roles only; no ad-hoc font sizes in screens.
+- **Composition rules.** (1) One **status line** per card, written as dot + words — capsules with
+  icons are gone. (2) Progress is a **vertical rail**: 18 dp markers (check = complete, filled
+  brand + core = current, open ring = pending), hairline connectors that take the brand hue only
+  behind completed stages, and `— now` in the current label so state never rests on colour.
+  (3) Facts are **label-over-value rows**; sentences live in the two "what this can't do"/terms
+  blocks, where honest contract copy belongs. (4) Money rows hand the label the leftover width and
+  never shrink the figure. (5) Controls are ≥44 dp (primary 52 dp, guest field 56 dp); the
+  guest-count control is type-exact with ±1 and ±10, clamped to declared bounds, so 100 guests
+  never needs 100 taps. (6) No uppercase eyebrows, no `·`/`•` meta rows, no decorative numbering
+  (the only numerals are the four-step journey and the eight planner steps, both real sequences),
+  no decorative rules or coloured side borders.
+- **Where the system is applied.** Welcome, app bar + persona switch, host Overview, Requests and
+  the event timeline, planner steps 1–8 (caterer/dish/guests/venue/dietary/safety/quote/terms),
+  caterer Requests (brief-before-ack), My Kitchen, crew and supervisor job cards, equipment
+  return and discrepancy sign-off. Status colours remain limited to pending/complete/warn/danger
+  states; every one of them also carries words.
+- **Verification.** Contrast computed for all 34 pairs (`.rendercheck/contrast.mjs`, 0 failures;
+  body ≥ 4.5:1, control borders ≥ 3:1); 320/360/390 renders plus 853-px-wide PNGs in
+  `docs/ux-audit/after/`; smoke 131/131 on the real bundle; unit tests 450/450. Native fonts,
+  TalkBack, text scaling, gestures and device rendering are **not** verified.
+
+---
+
+## Superseded history
+
 
 **SUPERSEDED (Session 34, 2026-12-14):** the owner reset the approach after rejecting
 the Session-33 preview. The current candidate system is **neutral surfaces + ONE deep
