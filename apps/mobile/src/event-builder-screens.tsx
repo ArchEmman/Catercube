@@ -1241,7 +1241,8 @@ const builderStyles = StyleSheet.create({
     borderWidth: 2
   },
   chipPressed: {
-    backgroundColor: tokens.colors.subtle
+    backgroundColor: tokens.colors.subtle,
+    transform: [{ scale: 0.98 }]
   },
   chipText: {
     ...tokens.type.label,

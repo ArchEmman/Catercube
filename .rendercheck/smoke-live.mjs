@@ -164,7 +164,7 @@ check(
   (window.document.body.innerText ?? '').match(/.{0,20}[·•].{0,20}/)?.[0] ?? ''
 );
 const sectionEl = [...window.document.querySelectorAll('div,span')].find(
-  (n) => (n.textContent ?? '').trim() === 'Menu for this event'
+  (n) => (n.textContent ?? '').trim() === 'On the table'
 );
 const sectionFont = sectionEl ? window.getComputedStyle(sectionEl).fontFamily : '';
 check('section titles set in Newsreader (bundled serif)', sectionFont.includes('Newsreader'), sectionFont.slice(0, 60));

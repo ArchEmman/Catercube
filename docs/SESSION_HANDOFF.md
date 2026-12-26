@@ -1,5 +1,54 @@
 # CaterCube session handoff
 
+**Update (Session 36, 2026-12-14 — "MORE LIFE": Session-35 is rejected as lifeless; research-led,
+ink-tile system now leads the product; all gates green; no merge/APK/EAS/V2-B; awaiting approval):**
+
+- **What the owner said:** not approved, "this looks lifeless, more life, more excitement without
+  losing the plot", with Apple / Linear / Muji / Airbnb / Aesop / Stripe / Framer as the references
+  to study and translate — not copy.
+- **Research first, written down:** `docs/UX_BRAND_RESEARCH_S36.md` records what each of the seven
+  products actually does and what CaterCube took or refused, with the sources read this session. The
+  shared concept: **one surface rhythm (light → light → dark) instead of decoration; type as the
+  illustration; one chromatic voice; whitespace as the material; density in behaviour
+  (pressed/focused/disabled states + 120–180 ms motion), not in more widgets.**
+- **The design change (`tokens.ts` v6 + screens):**
+  - **Ink tiles.** `#0b1114` with one raised step, `#151d21`. Welcome opens on a full-bleed ink band
+    (mark + 42 px Newsreader headline + diamond mark), the host Overview is an **ink hero**
+    (date line, `80` guests at 44 px, venue, dark-tone stage rail, live status), and every
+    caterer/crew/supervisor event card opens with a matching **ink stub** (guest figure, place,
+    state). Elevation is a luminance step, never a shadow.
+  - **Brand at two ends.** Petrol `#0f4150` on light; `brandBright #7fe0cf` on ink (12.2:1) for the
+    current stage, completed rail and live dot; `brandBrightInk #0b4b45` for small labels on light
+    (10.0:1). Status hues remain state-only, always with words.
+  - **Type does the shouting.** New roles `displayXL` 42/44 (−1.0 tracking), `titleL` 28/33,
+    `numericHero` 44/46 (−1.6), `bodyLarge` 18/27, `labelSmall` 12/16; all figures tabular.
+  - **White space instead of boxes.** Overview nested cards replaced by one white sheet with
+    hairline-separated sections sharing a single left edge; "Next step" is set as type, not a grey
+    box; radii 8/12/16/22.
+  - **Tactility.** `motion` tokens (120/180/240) now exist in the design system; pressed feedback
+    (scale 0.98 + tone change) on primary, secondary, chip and CTA controls; reduced-motion gating
+    unchanged; the stage rail lights only behind completed stages (connectors are positional, so
+    progress reads as one line).
+- **Two harness discoveries (recorded, do not re-chase):** (1) the raster engine positions siblings
+  from a layout height that ignores a wrapper's padding when text wraps inside it — fix by putting
+  background/radius on the outer box and all padding on an inner box (now the pattern in both ink
+  tiles); (2) flex children with `height` but no basis measure 0 px wide there, so rail connectors
+  carry `minWidth: 6` (they render continuously in the real bundle, where the smoke run reads the
+  DOM).
+- **Copy changed only where the structure did:** "Menu for this event" → "On the table" (smoke pin
+  updated); the estimate total moved under its heading so a long figure can never clip.
+- **Gates (all re-run on the final tree):** `npx tsc --noEmit` clean · mobile **458/458** · root
+  **458/458** · third suite **105/105** · core **403/403** · contrast **44 pairs / 0 fails**
+  (`signin-contrast.test.ts` **41/41**, now asserting every ink-tile pair) · live-bundle smoke
+  **131/131**.
+- **Evidence:** `docs/ux-audit/after/*-320.png` (8 screens, regenerated on this build),
+  `docs/ux-audit/rejected-s34/` (previous candidate), `docs/UX_BRAND_RESEARCH_S36.md`,
+  `docs/UX_REDESIGN_DIRECTION.md` (current section). Live preview: `.rendercheck/serve-live.mjs` on
+  `0.0.0.0:8080` serving the rebuilt bundle.
+- **Still unverified:** native fonts and text scaling, TalkBack/VoiceOver, gestures, safe-area insets,
+  real-device performance; raster PNGs use DejaVu metrics, so they prove layout/overflow/colour but
+  not typeface fidelity. No APK/EAS run, no merge, no production claim.
+
 **Update (Session 35, 2026-12-14 — V1 VISUAL REDESIGN, pass 5 of 5: the Session-34 neutral
 result is NOT approved either; a single cool-palette system with a new display face now
 covers every V1 role; the three render defects from the pass-4 critique are fixed; all

@@ -15,7 +15,10 @@ const T = {
   brandPressed: '#0a2f3b', brandSubtle: '#e2ecef', textPrimary: '#12161a', textSecondary: '#4d545e',
   textOnBrand: '#ffffff', border: '#d8dee4', borderStrong: '#6f7883',
   safe: '#146b3a', safeBg: '#e3efe7', warn: '#8a5300', warnBg: '#fbf0de',
-  danger: '#9e2b20', dangerBg: '#fbe9e7', chrome: '#0c0f12'
+  danger: '#9e2b20', dangerBg: '#fbe9e7', chrome: '#0c0f12',
+  // Session-36 ink tiles + brand punctuation (Apple-tile rhythm, Linear luminance stacking).
+  ink: '#0b1114', inkRaised: '#151d21', inkText: '#f4f8f9', inkMuted: '#9fb0b6',
+  brandBright: '#7fe0cf', brandBrightInk: '#0b4b45', focusRing: '#12666f'
 };
 const pairs = [
   ['body text on card', T.textSecondary, T.surface, 13, 'normal'],
@@ -51,7 +54,18 @@ const pairs = [
   ['overview meta line', T.textSecondary, T.surface, 13, 'normal'],
   ['tab label (inactive)', T.textSecondary, T.surface, 12, 'normal'],
   ['brand link on canvas', T.brand, T.canvas, 13, 'normal'],
-  ['control border on surface (UI)', T.borderStrong, T.surface, 15, 'normal', 'ui']
+  ['control border on surface (UI)', T.borderStrong, T.surface, 15, 'normal', 'ui'],
+  // Session-36: ink tiles and the bright brand punctuation that sits on them.
+  ['ink tile body text', T.inkText, T.ink, 16, 'normal'],
+  ['ink tile muted caption', T.inkMuted, T.ink, 13, 'normal'],
+  ['ink tile hero figure', T.inkText, T.ink, 44, 'bold'],
+  ['ink tile brand marker/label', T.brandBright, T.ink, 13, 'normal'],
+  ['ink tile nested surface', T.inkText, T.inkRaised, 16, 'normal'],
+  ['ink tile muted on raised', T.inkMuted, T.inkRaised, 13, 'normal'],
+  ['bright brand figure on ink', T.brandBright, T.inkRaised, 28, 'bold'],
+  ['bright brand on light surface', T.brandBrightInk, T.surface, 13, 'normal'],
+  ['bright brand on canvas', T.brandBrightInk, T.canvas, 13, 'normal'],
+  ['focus ring on surface (UI)', T.focusRing, T.surface, 15, 'normal', 'ui']
 ];
 const rows = pairs.map(([name, fg, bg, size, weight, kind]) => {
   const r = ratio(fg, bg);

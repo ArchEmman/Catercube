@@ -147,7 +147,7 @@ write(
   'Real EventOverviewCard + PreviewChip with the fixture-derived model. This is the tab content rendered inside the workspace frame on page 2.',
   React.createElement(
     'div',
-    { style: { backgroundColor: '#faf9f6', padding: '16px', display: 'flex', flexDirection: 'column', gap: '12px', minHeight: '100vh' } },
+    { style: { backgroundColor: '#eef1f3', padding: '16px', display: 'flex', flexDirection: 'column', gap: '12px', minHeight: '100vh' } },
     React.createElement(PreviewChip),
     React.createElement(EventOverviewCard, { model: overview })
   )

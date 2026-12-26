@@ -55,7 +55,15 @@ const c = {
   warnBg: token('warnBg'),
   danger: token('danger'),
   dangerBg: token('dangerBg'),
-  chrome: token('chrome')
+  chrome: token('chrome'),
+  // Session-36 ink tiles + the brand hue at its bright end (punctuation on dark surfaces).
+  ink: token('ink'),
+  inkRaised: token('inkRaised'),
+  inkText: token('inkText'),
+  inkMuted: token('inkMuted'),
+  brandBright: token('brandBright'),
+  brandBrightInk: token('brandBrightInk'),
+  focusRing: token('focusRing')
 };
 
 /** Every foreground/background pair the screens render. */
@@ -98,7 +106,16 @@ const pairs: ReadonlyArray<readonly [string, string, string, number]> = [
   ['app-bar persona caption on chrome', c.textOnBrand, c.chrome, 4.5],
   // Interactive control borders are UI components: ≥3:1 against their field
   ['control border on surface', c.borderStrong, c.surface, 3],
-  ['control border on canvas', c.borderStrong, c.canvas, 3]
+  ['control border on canvas', c.borderStrong, c.canvas, 3],
+  // Ink tiles (the dark band on welcome + overview): every text pair that sits on them.
+  ['ink tile venue/status text', c.inkText, c.ink, 4.5],
+  ['ink tile date/caption', c.inkMuted, c.ink, 4.5],
+  ['ink tile nested text', c.inkText, c.inkRaised, 4.5],
+  ['ink tile muted on nested surface', c.inkMuted, c.inkRaised, 4.5],
+  ['ink tile current-stage label', c.brandBright, c.ink, 4.5],
+  ['bright brand on a light surface', c.brandBrightInk, c.surface, 4.5],
+  ['bright brand on canvas', c.brandBrightInk, c.canvas, 4.5],
+  ['focus ring on surface (UI)', c.focusRing, c.surface, 3]
 ];
 
 describe('sign-in contrast (WCAG 2.2 AA)', () => {

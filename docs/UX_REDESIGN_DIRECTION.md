@@ -1,5 +1,40 @@
 # CaterCube visual direction note — current system + derivation history
 
+**CURRENT (Session 36, 2026-12-14) — "alive but on-task": the ink-tile system.** Session 35 was
+rejected as lifeless. The concept now comes from research into seven reference products
+(`docs/UX_BRAND_RESEARCH_S36.md`): they share one surface rhythm, type that does the shouting, a
+single chromatic voice, whitespace as material, and *interaction completeness* rather than more
+widgets.
+
+- **The signature: alternating surfaces.** The welcome opens on a full-bleed **ink band** (mark +
+  42 px Newsreader headline), the host Overview is an ink hero tile (date, `80` guests at 44 px,
+  venue, stage rail, live status) followed by a light sheet, and every event card in the
+  caterer/crew/supervisor views opens with the same ink stub (guest figure, place, state). Ink is
+  `#0b1114` with one raised step `#151d21`; elevation is a luminance step, never a shadow.
+- **One hue, two ends.** Brand petrol `#0f4150` on light surfaces; `brandBright #7fe0cf` on ink
+  (12.2:1) as punctuation — current stage, completed rail, live status dot. `brandBrightInk
+  #0b4b45` is its light-surface twin for small labels (10.0:1). Status only ever appears on real
+  states, and always with words.
+- **Type as illustration.** Newsreader 400/600 for display/titles (tracking tightens with size:
+  −1.0 at 42 px); IBM Plex Sans 400/600 for body, controls and every figure (tabular). New roles:
+  `displayXL` 42/44, `titleL` 28/33, `numericHero` 44/46 (−1.6 tracking), `bodyLarge` 18/27,
+  `labelSmall` 12/16.
+- **Whitespace over boxes.** Nested card borders are gone from the Overview: menu, estimate and
+  safety are hairline-separated sections sharing one left edge on a single white sheet. The
+  "Next step" instruction is type, not another grey box. Radii: 8/12/16/22.
+- **Interaction completeness.** Motion tokens 120/180/240 ms, eased; pressed feedback (scale 0.98 +
+  tone change) on primary, secondary, chip and CTA controls; reduced-motion still gates every
+  entrance animation; disabled and error states keep their written reasons.
+- **Honesty untouched.** Every dark tile carries the same words as before — synthetic venue,
+  demo caterer, pilot city, "sent to the caterer — awaiting response". No invented imagery.
+
+**Still not approved by the owner; no merge, no APK, no EAS, no V2-B.**
+
+---
+
+## Superseded history
+
+
 **CURRENT (Session 35, 2026-12-14) — "coordinated service", one cool system.** This is the
 candidate awaiting owner approval; everything below it is history. The Session-34 neutral build
 was **not** approved, and the brief's house rules removed the last warm/editorial traces.

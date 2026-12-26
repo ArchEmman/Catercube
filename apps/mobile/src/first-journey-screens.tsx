@@ -81,7 +81,15 @@ export function JourneyStrip(): React.JSX.Element {
  * a filled brand marker and a "Now" caption, future stages an open ring. The state is in the words
  * and the accessible label as well as the glyph, so nothing depends on colour.
  */
-export function StageRibbon({ stageIndex }: { stageIndex: number }): React.JSX.Element {
+export function StageRibbon({
+  stageIndex,
+  tone = 'light'
+}: {
+  stageIndex: number;
+  /** `dark` renders the same rail on an ink tile: light markers, brand-bright punctuation. */
+  tone?: 'light' | 'dark';
+}): React.JSX.Element {
+  const dark = tone === 'dark';
   const stages = ['Plan', 'Safety', 'Send', 'Track'];
   return (
     <View
@@ -93,11 +101,25 @@ export function StageRibbon({ stageIndex }: { stageIndex: number }): React.JSX.E
       {stages.map((label, i) => {
         const complete = i < stageIndex;
         const current = i === stageIndex;
+        // Connectors are positional, not per-cell: the rail is "lit" up to and including the
+        // current stage's incoming segment, so progress reads as one continuous line.
+        const litLeft = i <= stageIndex;
+        const litRight = i < stageIndex;
         return (
           <View key={label} style={ribbonStyles.cell}>
             <View style={ribbonStyles.markerRow}>
               {i > 0 ? (
-                <View style={[ribbonStyles.connector, complete || current ? ribbonStyles.connectorDone : null]} />
+                <View
+                  style={[
+                    ribbonStyles.connector,
+                    dark && ribbonStyles.connectorDark,
+                    litLeft
+                      ? dark
+                        ? ribbonStyles.connectorDoneDark
+                        : ribbonStyles.connectorDone
+                      : null
+                  ]}
+                />
               ) : (
                 <View style={ribbonStyles.connectorSpacer} />
               )}
@@ -105,30 +127,55 @@ export function StageRibbon({ stageIndex }: { stageIndex: number }): React.JSX.E
               <View
                 style={[
                   ribbonStyles.marker,
-                  complete && ribbonStyles.markerComplete,
-                  current && ribbonStyles.markerCurrent
+                  dark && ribbonStyles.markerDark,
+                  complete && (dark ? ribbonStyles.markerCompleteDark : ribbonStyles.markerComplete),
+                  current && (dark ? ribbonStyles.markerCurrentDark : ribbonStyles.markerCurrent)
                 ]}
               >
                 {complete ? (
-                  <Icon name="check" size={10} strokeWidth={2.4} color={tokens.colors.brand} />
+                  <Icon
+                    name="check"
+                    size={10}
+                    strokeWidth={2.4}
+                    color={dark ? tokens.colors.brandBright : tokens.colors.brand}
+                  />
                 ) : current ? (
-                  <View style={ribbonStyles.markerCore} />
+                  <View
+                    style={[ribbonStyles.markerCore, dark && ribbonStyles.markerCoreDark]}
+                  />
                 ) : null}
               </View>
               <View style={ribbonStyles.markerSpacer} />
               {i < stages.length - 1 ? (
-                <View style={[ribbonStyles.connector, complete ? ribbonStyles.connectorDone : null]} />
+                <View
+                  style={[
+                    ribbonStyles.connector,
+                    dark && ribbonStyles.connectorDark,
+                    litRight
+                      ? dark
+                        ? ribbonStyles.connectorDoneDark
+                        : ribbonStyles.connectorDone
+                      : null
+                  ]}
+                />
               ) : (
                 <View style={ribbonStyles.connectorSpacer} />
               )}
             </View>
             <Text
-              style={[ribbonStyles.label, complete && ribbonStyles.labelDone, current && ribbonStyles.labelCurrent]}
+              style={[
+                ribbonStyles.label,
+                dark && ribbonStyles.labelDark,
+                complete && (dark ? ribbonStyles.labelDoneDark : ribbonStyles.labelDone),
+                current && (dark ? ribbonStyles.labelCurrentDark : ribbonStyles.labelCurrent)
+              ]}
               numberOfLines={1}
             >
               {label}
             </Text>
-            {current ? <Text style={ribbonStyles.nowTag}>Now</Text> : null}
+            {current ? (
+              <Text style={[ribbonStyles.nowTag, dark && ribbonStyles.nowTagDark]}>Now</Text>
+            ) : null}
           </View>
         );
       })}
@@ -191,17 +238,21 @@ export function WelcomeScreen({ onAck }: { onAck: () => void }): React.JSX.Eleme
 
   return (
     <View style={welcomeStyles.screen}>
-      <Animated.View style={[welcomeStyles.top, { opacity: copy }]}>
-        <Animated.Image
-          source={require('../assets/brand/catercube-icon.png')}
-          accessibilityLabel="CaterCube logo mark"
-          style={welcomeStyles.logo}
-        />
-        <Text style={welcomeStyles.headline}>{FIRST_RUN_HEADLINE}</Text>
-        <Text style={welcomeStyles.body}>{FIRST_RUN_BODY}</Text>
+      {/* The first tile is the dark one: the mark and the promise, nothing else. Content lightens
+          as the eye moves down — dark hero, light body — the same rhythm the app keeps throughout. */}
+      <Animated.View style={[welcomeStyles.hero, { opacity: copy }]}>
+        <View style={welcomeStyles.heroInner}>
+          <Animated.Image
+            source={require('../assets/brand/catercube-icon.png')}
+            accessibilityLabel="CaterCube logo mark"
+            style={welcomeStyles.logo}
+          />
+          <Text style={welcomeStyles.headline}>{FIRST_RUN_HEADLINE}</Text>
+        </View>
       </Animated.View>
 
-      <Animated.View style={{ opacity: copy }}>
+      <Animated.View style={[welcomeStyles.body, { opacity: copy }]}>
+        <Text style={welcomeStyles.bodyText}>{FIRST_RUN_BODY}</Text>
         <JourneyStrip />
       </Animated.View>
 
@@ -252,36 +303,37 @@ function Fact({
 /** The pilot's first useful screen: the synthetic event workspace, derived from fixture facts. */
 export function EventOverviewCard({ model }: { model: EventOverviewModel }): React.JSX.Element {
   const safetyNeedsAttention = /not (read|confirmed)|pending/i.test(model.fieldReadLabel);
+  const toneSafe = model.statusTone === 'safe';
+  const toneDanger = model.statusTone === 'danger';
   return (
-    <View style={overviewStyles.card}>
-      {/* Hero: what, when, where — the one thing to read first. */}
-      <Text style={overviewStyles.eventTitle}>{model.dateLabel}</Text>
-      <Text style={overviewStyles.eventSummary}>
-        {model.guestCount} guests, {model.venue}
-      </Text>
-      <Text style={overviewStyles.eventCaterer}>Catered by {model.catererName}</Text>
-
-      <View style={overviewStyles.statusRow}>
-        <View
-          style={[
-            overviewStyles.statusDot,
-            model.statusTone === 'safe' && overviewStyles.statusDotSafe,
-            model.statusTone === 'danger' && overviewStyles.statusDotDanger
-          ]}
-        />
-        <Text
-          style={[
-            overviewStyles.statusText,
-            model.statusTone === 'safe' && overviewStyles.statusTextSafe,
-            model.statusTone === 'danger' && overviewStyles.statusTextDanger
-          ]}
-        >
-          {model.statusLabel}
-        </Text>
+    <View style={overviewStyles.stack}>
+      {/* THE INK TILE — the wait-what moment of the app. One dark band, three facts, the rail:
+          what the event is, who is coming, where the night has got to. Alternating light and dark
+          tiles is the rhythm (Apple); the dark surface is a luminance step, not a shadow (Linear). */}
+      <View style={overviewStyles.hero}>
+        <View style={overviewStyles.heroInner}>
+        <Text style={overviewStyles.heroDate}>{model.dateLabel}</Text>
+        <View style={overviewStyles.heroFigureRow}>
+          <Text style={overviewStyles.heroFigure}>{model.guestCount}</Text>
+          <Text style={overviewStyles.heroFigureUnit}>guests</Text>
+        </View>
+        <Text style={overviewStyles.heroVenue}>{model.venue}</Text>
+        <Text style={overviewStyles.heroCaterer}>Catered by {model.catererName}</Text>
+        <StageRibbon stageIndex={model.journeyStageIndex} tone="dark" />
+        <View style={overviewStyles.heroStatusRow}>
+          <View
+            style={[
+              overviewStyles.heroDot,
+              toneSafe && overviewStyles.heroDotSafe,
+              toneDanger && overviewStyles.heroDotDanger
+            ]}
+          />
+          <Text style={overviewStyles.heroStatusText}>{model.statusLabel}</Text>
+        </View>
+        </View>
       </View>
 
-      <StageRibbon stageIndex={model.journeyStageIndex} />
-
+      {/* THE ONE INSTRUCTION — set as type, not inside another box. */}
       {model.nextStep ? (
         <View style={overviewStyles.nextStep}>
           <Text style={overviewStyles.nextStepLabel}>Next step</Text>
@@ -289,50 +341,55 @@ export function EventOverviewCard({ model }: { model: EventOverviewModel }): Rea
         </View>
       ) : null}
 
-      <View style={overviewStyles.section}>
-        <Text style={overviewStyles.sectionTitle}>Menu for this event</Text>
-        {model.menuHighlights.map((item, index) => (
-          <View
-            key={item.key}
-            style={[overviewStyles.menuRow, index === 0 && overviewStyles.menuRowFirst]}
-          >
-            <Text style={overviewStyles.menuName}>{item.name}</Text>
-            <Text style={overviewStyles.menuMeta}>
-              {item.category}. {item.allergenNote}
-            </Text>
-          </View>
-        ))}
-      </View>
-
-      <View style={overviewStyles.section}>
-        <Text style={overviewStyles.sectionTitle}>Quote</Text>
-        <Text style={overviewStyles.quoteLabel}>Total estimate</Text>
-        <Text style={overviewStyles.quoteTotal}>{model.totalEstimateValue}</Text>
-        <Text style={overviewStyles.quoteNote}>{model.rateNotice}</Text>
-        <Text style={overviewStyles.quoteEquipment}>{model.equipmentLine}</Text>
-      </View>
-
-      {/* Safety gets the strongest surface on the card: a bordered block with a warning register
-          when a party has not confirmed the brief yet. Words carry the state. */}
-      <View style={[overviewStyles.safetyBlock, safetyNeedsAttention && overviewStyles.safetyBlockAttention]}>
-        <View style={overviewStyles.safetyHead}>
-          <Icon
-            name={safetyNeedsAttention ? 'bang' : 'check'}
-            size={15}
-            strokeWidth={2.2}
-            color={safetyNeedsAttention ? tokens.colors.warn : tokens.colors.safe}
-          />
-          <Text style={overviewStyles.safetyTitle}>Allergy &amp; dietary safety</Text>
+      {/* THE QUIET SHEET — everything else, separated by hairlines instead of nested cards. */}
+      <View style={overviewStyles.sheet}>
+        <View style={overviewStyles.sectionFirst}>
+          <Text style={overviewStyles.sectionTitle}>On the table</Text>
+          {model.menuHighlights.map((item, index) => (
+            <View
+              key={item.key}
+              style={[overviewStyles.menuRow, index === 0 && overviewStyles.menuRowFirst]}
+            >
+              <Text style={overviewStyles.menuName}>{item.name}</Text>
+              <Text style={overviewStyles.menuMeta}>
+                {item.category}. {item.allergenNote}
+              </Text>
+            </View>
+          ))}
         </View>
-        <Fact label="Allergens on site" value={model.allergensLabel} />
-        {model.dietaryLabel ? <Fact label="Dietary" value={model.dietaryLabel} /> : null}
-        {model.hostNotesLabel ? <Fact label="Host notes" value={model.hostNotesLabel} /> : null}
-        <Fact label="Caterer" value={model.vendorAckLabel} />
-        <Fact
-          label="Field team"
-          value={model.fieldReadLabel}
-          tone={safetyNeedsAttention ? 'warn' : 'default'}
-        />
+
+        <View style={overviewStyles.section}>
+          <Text style={overviewStyles.sectionTitle}>Estimate</Text>
+          <Text style={overviewStyles.quoteTotal}>{model.totalEstimateValue}</Text>
+          <Text style={overviewStyles.quoteNote}>{model.rateNotice}</Text>
+          <Text style={overviewStyles.quoteEquipment}>{model.equipmentLine}</Text>
+        </View>
+
+        <View
+          style={[
+            overviewStyles.safetyBlock,
+            safetyNeedsAttention && overviewStyles.safetyBlockAttention
+          ]}
+        >
+          <View style={overviewStyles.safetyHead}>
+            <Icon
+              name={safetyNeedsAttention ? 'bang' : 'check'}
+              size={15}
+              strokeWidth={2.2}
+              color={safetyNeedsAttention ? tokens.colors.warn : tokens.colors.safe}
+            />
+            <Text style={overviewStyles.safetyTitle}>Allergy &amp; dietary safety</Text>
+          </View>
+          <Fact label="Allergens on site" value={model.allergensLabel} />
+          {model.dietaryLabel ? <Fact label="Dietary" value={model.dietaryLabel} /> : null}
+          {model.hostNotesLabel ? <Fact label="Host notes" value={model.hostNotesLabel} /> : null}
+          <Fact label="Caterer" value={model.vendorAckLabel} />
+          <Fact
+            label="Field team"
+            value={model.fieldReadLabel}
+            tone={safetyNeedsAttention ? 'warn' : 'default'}
+          />
+        </View>
       </View>
     </View>
   );
@@ -411,7 +468,11 @@ const ribbonStyles = StyleSheet.create({
   },
   connector: {
     flex: 1,
+    // minWidth keeps the rail legible in the raster harness (which measures flex-zero children
+    // as 18 px wide); on device and in the browser the connector simply fills the space.
+    minWidth: 6,
     height: 2,
+    alignSelf: 'center',
     backgroundColor: tokens.colors.border
   },
   connectorDone: {
@@ -464,6 +525,40 @@ const ribbonStyles = StyleSheet.create({
     fontSize: 11,
     lineHeight: 14,
     color: tokens.colors.brand
+  },
+  // Dark-tile variants: light hairlines, brand-bright punctuation (10.9–12.2:1 on ink).
+  connectorDark: {
+    backgroundColor: tokens.colors.inkBorder
+  },
+  connectorDoneDark: {
+    backgroundColor: tokens.colors.brandBright
+  },
+  markerDark: {
+    borderColor: tokens.colors.inkBorder,
+    backgroundColor: 'transparent'
+  },
+  markerCompleteDark: {
+    borderColor: tokens.colors.brandBright,
+    backgroundColor: tokens.colors.inkRaised
+  },
+  markerCurrentDark: {
+    borderColor: tokens.colors.brandBright,
+    backgroundColor: tokens.colors.brandBright
+  },
+  markerCoreDark: {
+    backgroundColor: tokens.colors.ink
+  },
+  labelDark: {
+    color: tokens.colors.inkMuted
+  },
+  labelDoneDark: {
+    color: tokens.colors.inkText
+  },
+  labelCurrentDark: {
+    color: tokens.colors.brandBright
+  },
+  nowTagDark: {
+    color: tokens.colors.brandBright
   }
 });
 
@@ -471,25 +566,40 @@ const welcomeStyles = StyleSheet.create({
   screen: {
     flex: 1,
     backgroundColor: tokens.colors.canvas,
-    paddingHorizontal: tokens.spacing.lg,
-    paddingTop: tokens.spacing.xl,
     paddingBottom: tokens.spacing.lg
   },
-  top: {
+  hero: {
+    // Background and radius on the outer box, padding on the inner one: the painted tile can never
+    // grow past the space the layout reserved for it.
+    backgroundColor: tokens.colors.ink,
+    borderBottomLeftRadius: tokens.radius.xl,
+    borderBottomRightRadius: tokens.radius.xl,
+    overflow: 'hidden'
+  },
+  heroInner: {
+    paddingHorizontal: tokens.spacing.lg,
+    paddingTop: tokens.spacing.xl + tokens.spacing.md,
+    paddingBottom: tokens.spacing.xl,
     gap: tokens.spacing.md
   },
   logo: {
-    width: 64,
-    height: 64,
-    borderRadius: 14
+    width: 56,
+    height: 56,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: tokens.colors.inkBorder
   },
   headline: {
-    ...tokens.type.display,
-    color: tokens.colors.textPrimary,
-    marginTop: tokens.spacing.sm
+    ...tokens.type.displayXL,
+    color: tokens.colors.inkText
   },
   body: {
-    ...tokens.type.body,
+    paddingHorizontal: tokens.spacing.lg,
+    paddingTop: tokens.spacing.md,
+    gap: tokens.spacing.md
+  },
+  bodyText: {
+    ...tokens.type.bodyLarge,
     color: tokens.colors.textSecondary
   },
   ctaWrap: {
@@ -497,6 +607,7 @@ const welcomeStyles = StyleSheet.create({
     // even when the screen is short or the text is scaled up and the auto margin collapses.
     marginTop: 'auto',
     paddingTop: tokens.spacing.lg,
+    paddingHorizontal: tokens.spacing.lg,
     gap: tokens.spacing.sm
   },
   cta: {
@@ -508,7 +619,8 @@ const welcomeStyles = StyleSheet.create({
     paddingHorizontal: tokens.spacing.md
   },
   ctaPressed: {
-    backgroundColor: tokens.colors.brandPressed
+    backgroundColor: tokens.colors.brandPressed,
+    transform: [{ scale: 0.98 }]
   },
   ctaText: {
     ...tokens.type.control,
@@ -523,82 +635,118 @@ const welcomeStyles = StyleSheet.create({
 });
 
 const overviewStyles = StyleSheet.create({
-  card: {
-    backgroundColor: tokens.colors.surface,
-    borderColor: tokens.colors.border,
-    borderRadius: tokens.radius.lg,
-    borderWidth: StyleSheet.hairlineWidth,
-    padding: tokens.spacing.lg,
+  stack: {
+    gap: tokens.spacing.md
+  },
+  /* ---- ink tile ---- */
+  hero: {
+    // Background + radius on the outer box; all padding lives on the inner box so the tile's
+    // painted edge and its laid-out height can never disagree.
+    backgroundColor: tokens.colors.ink,
+    borderRadius: tokens.radius.xl,
+    overflow: 'hidden'
+  },
+  heroInner: {
+    paddingHorizontal: tokens.spacing.lg,
+    paddingTop: tokens.spacing.lg,
+    paddingBottom: tokens.spacing.lg,
     gap: 2
   },
-  eventTitle: {
-    ...tokens.type.title,
-    color: tokens.colors.textPrimary
+  heroDate: {
+    ...tokens.type.label,
+    color: tokens.colors.inkMuted
   },
-  eventSummary: {
-    ...tokens.type.body,
-    color: tokens.colors.textPrimary,
+  heroFigureRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-end',
+    gap: 8,
     marginTop: 6
   },
-  eventCaterer: {
-    ...tokens.type.caption,
-    color: tokens.colors.textSecondary,
-    marginTop: 2
+  heroFigure: {
+    ...tokens.type.numericHero,
+    color: tokens.colors.inkText
   },
-  statusRow: {
-    // Status as a line: dot + words. No capsule to mis-shape when the label wraps.
+  heroFigureUnit: {
+    ...tokens.type.bodyLarge,
+    color: tokens.colors.inkMuted,
+    marginBottom: 7
+  },
+  heroVenue: {
+    ...tokens.type.body,
+    color: tokens.colors.inkText,
+    marginTop: 4
+  },
+  heroCaterer: {
+    ...tokens.type.caption,
+    color: tokens.colors.inkMuted
+  },
+  heroStatusRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    marginTop: tokens.spacing.md
+    marginTop: tokens.spacing.md,
+    paddingTop: tokens.spacing.sm,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: tokens.colors.inkBorder
   },
-  statusDot: {
+  heroDot: {
     width: 8,
     height: 8,
     borderRadius: 4,
-    backgroundColor: tokens.colors.textSecondary,
+    backgroundColor: tokens.colors.inkMuted,
     flexShrink: 0
   },
-  statusDotSafe: {
-    backgroundColor: tokens.colors.safe
+  heroDotSafe: {
+    backgroundColor: tokens.colors.brandBright
   },
-  statusDotDanger: {
-    backgroundColor: tokens.colors.danger
+  heroDotDanger: {
+    backgroundColor: '#ffb4a8'
   },
-  statusText: {
-    ...tokens.type.bodyStrong,
+  heroStatusText: {
+    ...tokens.type.caption,
+    fontSize: 14,
+    lineHeight: 20,
     flexShrink: 1,
-    color: tokens.colors.textPrimary
+    color: tokens.colors.inkText
   },
-  statusTextSafe: {
-    color: tokens.colors.safe
-  },
-  statusTextDanger: {
-    color: tokens.colors.danger
-  },
+  /* ---- the one instruction ---- */
   nextStep: {
-    backgroundColor: tokens.colors.subtle,
-    borderRadius: tokens.radius.md,
-    marginTop: tokens.spacing.md,
-    padding: tokens.spacing.md,
-    gap: 4
+    gap: 3,
+    marginTop: tokens.spacing.xs,
+    paddingHorizontal: tokens.spacing.xs
   },
   nextStepLabel: {
     ...tokens.type.label,
-    color: tokens.colors.textSecondary
+    color: tokens.colors.brandBrightInk
   },
   nextStepText: {
-    ...tokens.type.body,
+    ...tokens.type.bodyLarge,
     color: tokens.colors.textPrimary
+  },
+  /* ---- quiet sheet ---- */
+  sheet: {
+    backgroundColor: tokens.colors.surface,
+    borderRadius: tokens.radius.xl,
+    paddingHorizontal: tokens.spacing.lg,
+    paddingBottom: tokens.spacing.lg,
+    paddingTop: tokens.spacing.sm
+  },
+  sectionFirst: {
+    gap: 6,
+    paddingTop: tokens.spacing.md
   },
   section: {
     marginTop: tokens.spacing.lg,
-    gap: 6
+    paddingTop: tokens.spacing.lg,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: tokens.colors.border,
+    gap: 4
   },
   sectionTitle: {
-    ...tokens.type.section,
-    color: tokens.colors.textPrimary,
-    marginBottom: 2
+    ...tokens.type.title,
+    fontSize: 21,
+    lineHeight: 27,
+    color: tokens.colors.textPrimary
   },
   menuRow: {
     paddingTop: tokens.spacing.sm + 2,
@@ -618,12 +766,12 @@ const overviewStyles = StyleSheet.create({
     ...tokens.type.caption,
     color: tokens.colors.textSecondary
   },
-  quoteLabel: {
-    ...tokens.type.label,
-    color: tokens.colors.textSecondary
-  },
   quoteTotal: {
     ...tokens.type.numericLarge,
+    fontSize: 32,
+    lineHeight: 36,
+    letterSpacing: -0.8,
+    marginTop: 2,
     color: tokens.colors.textPrimary
   },
   quoteNote: {

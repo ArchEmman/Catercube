@@ -1112,26 +1112,25 @@ export default function App({
                 ) : (
                   scopedBookings.map((b) => (
                     <View key={b.id} style={styles.card}>
-                      <Text style={styles.sectionTitle}>{b.guestCount} guests</Text>
-                      {/* The caterer has no stage timeline, so the status line is the only
-                          state readout there. Hosts, crew and supervisors read the timeline's
-                          current row instead — one progress display per card, not two. */}
-                      {principal.role === 'vendor' ? (
-                        <View style={styles.statusLine}>
-                          <View style={[styles.statusDot, statusDotStyles(b.status)]} />
-                          <Text style={[styles.statusText, statusTextStyles(b.status)]}>
-                            {humanStatus(b.status)}
+                      {/* Every event card opens with the same ink stub: the one number, the place,
+                          the state. It is what makes a job scannable from across a kitchen. */}
+                      <View style={styles.inkStub}>
+                        <View style={styles.inkStubInner}>
+                          <Text style={styles.inkStubFigure}>{b.guestCount} guests</Text>
+                          <Text style={styles.inkStubVenue}>
+                            {(b.venueSummary.split(' (CaterCube pickup')[0] ?? '').trim()}
                           </Text>
+                          {/* One progress readout per card: the caterer has no stage timeline, so
+                              the status line is it; every other role reads the timeline below. */}
+                          {principal.role === 'vendor' ? (
+                            <View style={styles.inkStubStatusRow}>
+                              <View style={[styles.inkStubDot, inkStubDotStyles(b.status)]} />
+                              <Text style={styles.inkStubStatus}>{humanStatus(b.status)}</Text>
+                            </View>
+                          ) : null}
                         </View>
-                      ) : (
-                        <Text style={[styles.statusText, statusTextStyles(b.status)]}>
-                          {humanStatus(b.status)}
-                        </Text>
-                      )}
+                      </View>
 
-                      <Text style={styles.bodyPrimary}>
-                        {(b.venueSummary.split(' (CaterCube pickup')[0] ?? '').trim()}
-                      </Text>
                       {b.venueSummary.includes('(CaterCube pickup') ? (
                         <Text style={styles.caption}>
                           CaterCube pickup — the exact client venue stays hidden from the caterer.
@@ -1860,6 +1859,13 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center'
   },
+  // Status dot tints on an ink stub: meaningful tint plus the words beside it (never colour-only).
+  inkStubDotSafe: {
+    backgroundColor: tokens.colors.brandBright
+  },
+  inkStubDotDanger: {
+    backgroundColor: '#ffb4a8'
+  },
   switchBtnPressed: {
     // White at low opacity: perceivable on the near-black header without a layout shift.
     backgroundColor: 'rgba(255, 255, 255, 0.16)'
@@ -1993,6 +1999,44 @@ const styles = StyleSheet.create({
     marginTop: tokens.spacing.sm
   },
   /* ---- Safety: the strongest surface inside a job card ---- */
+  inkStub: {
+    // Ink block inside a light card: the same alternating-surface rhythm as the Overview hero.
+    backgroundColor: tokens.colors.ink,
+    borderRadius: tokens.radius.lg,
+    marginBottom: tokens.spacing.sm,
+    overflow: 'hidden'
+  },
+  inkStubInner: {
+    paddingHorizontal: tokens.spacing.md,
+    paddingVertical: tokens.spacing.md,
+    gap: 3
+  },
+  inkStubFigure: {
+    ...tokens.type.numericLarge,
+    color: tokens.colors.inkText
+  },
+  inkStubVenue: {
+    ...tokens.type.caption,
+    color: tokens.colors.inkText
+  },
+  inkStubStatusRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginTop: 2
+  },
+  inkStubDot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    backgroundColor: tokens.colors.inkMuted,
+    flexShrink: 0
+  },
+  inkStubStatus: {
+    ...tokens.type.label,
+    flexShrink: 1,
+    color: tokens.colors.inkText
+  },
   safetyBlock: {
     backgroundColor: tokens.colors.canvas,
     borderRadius: tokens.radius.md,
@@ -2194,10 +2238,12 @@ const styles = StyleSheet.create({
     color: tokens.colors.textOnBrand
   },
   primaryBtnPressed: {
-    backgroundColor: tokens.colors.brandPressed
+    backgroundColor: tokens.colors.brandPressed,
+    transform: [{ scale: 0.98 }]
   },
   secondaryBtnPressed: {
-    backgroundColor: tokens.colors.pressOverlay
+    backgroundColor: tokens.colors.pressOverlay,
+    transform: [{ scale: 0.98 }]
   },
   secondaryBtn: {
     minHeight: tokens.touchTargetMin + 4,
@@ -2408,6 +2454,13 @@ function tabIcon(id: string): IconName {
 }
 
 /** Status dot colour: only a real status earns a status hue; words always carry it. */
+function inkStubDotStyles(status: string): object {
+  const tone = statusToneFor(status);
+  if (tone === 'danger') return styles.inkStubDotDanger;
+  if (tone === 'safe') return styles.inkStubDotSafe;
+  return { backgroundColor: tokens.colors.inkMuted };
+}
+
 function statusDotStyles(status: string): object {
   const tone = statusToneFor(status);
   if (tone === 'danger') return { backgroundColor: tokens.colors.danger };

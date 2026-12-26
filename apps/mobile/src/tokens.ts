@@ -39,6 +39,8 @@ export interface TypeRole {
   readonly fontWeight: '400' | '500' | '600' | '700';
   /** Numeric roles use tabular figures so counts and money align in columns. */
   readonly fontVariant?: readonly ['tabular-nums'];
+  /** Optical tracking: large sizes tighten, small sizes stay neutral (never decorative). */
+  readonly letterSpacing?: number;
 }
 
 export interface TokenSet {
@@ -70,6 +72,19 @@ export interface TokenSet {
     readonly dangerBg: string;
     /** Near-black header — the approved logo identity. */
     readonly chrome: string;
+    /** Ink tile: the dark band that alternates with light content (hero moments, totals). */
+    readonly ink: string;
+    /** One luminance step up from `ink`, for content nested inside an ink tile. */
+    readonly inkRaised: string;
+    readonly inkText: string;
+    readonly inkMuted: string;
+    readonly inkBorder: string;
+    /** The brand hue at its lightest usable value — markers and figures on ink tiles. */
+    readonly brandBright: string;
+    /** The same hue darkened for text/markers on light surfaces. */
+    readonly brandBrightInk: string;
+    /** Keyboard/focus ring (web + hardware keyboards); never the only state cue. */
+    readonly focusRing: string;
     /** Neutral pressed overlay for secondary/ghost controls. */
     readonly pressOverlay: string;
   };
@@ -77,6 +92,7 @@ export interface TokenSet {
     readonly sm: number;
     readonly md: number;
     readonly lg: number;
+    readonly xl: number;
     readonly pill: number;
   };
   readonly spacing: {
@@ -91,8 +107,19 @@ export interface TokenSet {
   /** 52 dp primary action height: comfortable thumb target at the bottom of a phone. */
   readonly primaryControlHeight: number;
   readonly fonts: { readonly display: string; readonly displayRegular: string; readonly body: string; readonly bodyStrong: string };
+  /** Motion: designed curves and durations, not platform defaults. */
+  readonly motion: {
+    /** Instant acknowledgement (press, toggle). */
+    readonly fast: number;
+    /** Standard state change. */
+    readonly base: number;
+    /** Entrance / larger spatial change. */
+    readonly slow: number;
+  };
   readonly type: {
+    readonly displayXL: TypeRole;
     readonly display: TypeRole;
+    readonly titleL: TypeRole;
     readonly title: TypeRole;
     readonly section: TypeRole;
     readonly body: TypeRole;
@@ -102,6 +129,9 @@ export interface TokenSet {
     readonly control: TypeRole;
     readonly numeric: TypeRole;
     readonly numericLarge: TypeRole;
+    readonly numericHero: TypeRole;
+    readonly bodyLarge: TypeRole;
+    readonly labelSmall: TypeRole;
   };
 }
 
@@ -125,12 +155,21 @@ const palette: TokenSet = {
     danger: '#9e2b20',
     dangerBg: '#fbe9e7',
     chrome: '#0c0f12',
-    pressOverlay: 'rgba(18, 22, 26, 0.06)'
+    pressOverlay: 'rgba(18, 22, 26, 0.06)',
+    ink: '#0b1114',
+    inkRaised: '#151d21',
+    inkText: '#f4f8f9',
+    inkMuted: '#9fb0b6',
+    inkBorder: 'rgba(255, 255, 255, 0.12)',
+    brandBright: '#7fe0cf',
+    brandBrightInk: '#0b4b45',
+    focusRing: '#12666f'
   },
-  radius: { sm: 8, md: 12, lg: 16, pill: 999 },
+  radius: { sm: 8, md: 12, lg: 16, xl: 22, pill: 999 },
   spacing: { xs: 4, sm: 8, md: 16, lg: 24, xl: 32 },
   touchTargetMin: 44,
   primaryControlHeight: 52,
+  motion: { fast: 120, base: 180, slow: 240 },
   fonts: {
     display: 'Newsreader_600SemiBold',
     displayRegular: 'Newsreader_400Regular',
@@ -138,8 +177,34 @@ const palette: TokenSet = {
     bodyStrong: 'IBMPlexSans_600SemiBold'
   },
   type: {
-    display: { fontFamily: 'Newsreader_600SemiBold', fontSize: 32, lineHeight: 38, fontWeight: '600' },
-    title: { fontFamily: 'Newsreader_600SemiBold', fontSize: 24, lineHeight: 30, fontWeight: '600' },
+    displayXL: {
+      fontFamily: 'Newsreader_600SemiBold',
+      fontSize: 42,
+      lineHeight: 44,
+      fontWeight: '600',
+      letterSpacing: -1
+    },
+    display: {
+      fontFamily: 'Newsreader_600SemiBold',
+      fontSize: 34,
+      lineHeight: 38,
+      fontWeight: '600',
+      letterSpacing: -0.7
+    },
+    titleL: {
+      fontFamily: 'Newsreader_600SemiBold',
+      fontSize: 28,
+      lineHeight: 33,
+      fontWeight: '600',
+      letterSpacing: -0.4
+    },
+    title: {
+      fontFamily: 'Newsreader_600SemiBold',
+      fontSize: 24,
+      lineHeight: 30,
+      fontWeight: '600',
+      letterSpacing: -0.2
+    },
     section: { fontFamily: 'Newsreader_600SemiBold', fontSize: 19, lineHeight: 25, fontWeight: '600' },
     body: { fontFamily: 'IBMPlexSans_400Regular', fontSize: 16, lineHeight: 24, fontWeight: '400' },
     bodyStrong: { fontFamily: 'IBMPlexSans_600SemiBold', fontSize: 16, lineHeight: 24, fontWeight: '600' },
@@ -158,7 +223,29 @@ const palette: TokenSet = {
       fontSize: 26,
       lineHeight: 32,
       fontWeight: '600',
-      fontVariant: ['tabular-nums']
+      fontVariant: ['tabular-nums'],
+      letterSpacing: -0.3
+    },
+    /** The one big number on a screen (guest count, event total). */
+    numericHero: {
+      fontFamily: 'IBMPlexSans_600SemiBold',
+      fontSize: 44,
+      lineHeight: 46,
+      fontWeight: '600',
+      fontVariant: ['tabular-nums'],
+      letterSpacing: -1.6
+    },
+    bodyLarge: {
+      fontFamily: 'IBMPlexSans_400Regular',
+      fontSize: 18,
+      lineHeight: 27,
+      fontWeight: '400'
+    },
+    labelSmall: {
+      fontFamily: 'IBMPlexSans_600SemiBold',
+      fontSize: 12,
+      lineHeight: 16,
+      fontWeight: '600'
     }
   }
 };
