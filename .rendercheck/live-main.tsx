@@ -13,8 +13,7 @@ import App from '../apps/mobile/App';
 function LivePreview() {
   return (
     <div
-      id="phone"
-      style={{ height: '100%', overflow: 'hidden', position: 'relative' }}
+      style={{ height: '100%', minHeight: 0, display: 'flex', flexDirection: 'column' }}
     >
       <App />
     </div>

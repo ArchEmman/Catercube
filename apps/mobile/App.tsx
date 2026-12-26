@@ -784,7 +784,11 @@ export default function App({
         </View>
       ) : null}
 
-      <ScrollView ref={scrollRef} contentContainerStyle={styles.scrollContent}>
+      <ScrollView
+        ref={scrollRef}
+        style={styles.scrollArea}
+        contentContainerStyle={styles.scrollContent}
+      >
         {auth.mode.kind === 'enabled' ? (
           /*
            * Real provider mode. Exactly one of these renders, and none of them can reach the demo
@@ -1874,6 +1878,12 @@ const styles = StyleSheet.create({
     color: tokens.colors.textOnBrand,
     fontSize: 14,
     fontWeight: '600'
+  },
+  scrollArea: {
+    // flex:1 keeps the scroll area inside the screen on device; minHeight:0 lets it shrink below
+    // its content in the browser build too, so the react-native-web ScrollView actually scrolls.
+    flex: 1,
+    minHeight: 0
   },
   scrollContent: {
     padding: tokens.spacing.md,

@@ -108,10 +108,18 @@ const liveHtml = `<!doctype html><html lang="en"><head><meta charset="utf-8">
 <title>CaterCube pilot · LIVE interactive preview</title>
 <style>
   html,body{margin:0;padding:0;height:100%;background:#0c0f12;font-family:system-ui,-apple-system,"Segoe UI",sans-serif}
-  #phone{height:100%;max-width:430px;margin:0 auto;background:#eef1f3;overflow:hidden;position:relative}
+  /* 100% first, then 100dvh where supported: on a phone browser the dynamic viewport keeps the
+     last row reachable when the toolbars collapse. */
+  #phone{height:100%;height:100dvh;max-width:430px;margin:0 auto;background:#eef1f3;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;position:relative;display:flex;flex-direction:column;flex:1}
+  /* The app root is flex:1 (correct on a phone, where the OS gives it the screen). A browser has
+     to be told the height explicitly, or the RN-web ScrollView grows with its content and nothing
+     can scroll: the mount point is absolutely filled, and every flex child may shrink. */
+  #root{position:relative;height:100%;flex:1;min-height:0}
+  #root > div{height:100%;min-height:0;display:flex;flex-direction:column}
+  #root > div > div{flex:1;min-height:0}
   @media (min-width:500px){
     body{padding:16px 0}
-    #phone{height:calc(100% - 32px);border-radius:24px;box-shadow:0 24px 70px rgba(0,0,0,.55)}
+    #phone{height:calc(100% - 32px);height:calc(100dvh - 32px);border-radius:24px;box-shadow:0 24px 70px rgba(0,0,0,.55)}
   }
 </style></head><body>
 <div id="phone"><div id="root" style="height:100%"></div></div>
