@@ -155,12 +155,12 @@ check(
     overviewText.includes('80')
 );
 
-// — Single-hue vivid system (Session 41, ultra palette). Literals track tokens.ts: chrome #141033,
-//   brand #3a2ed0. They move with the palette, never on their own. —
+// — Single-hue warm system (Session 42, ember palette). Literals track tokens.ts: chrome #1b1310,
+//   brand #b23f14. They move with the palette, never on their own. —
 const chromeEls = [...window.document.querySelectorAll('div')].filter(
-  (n) => window.getComputedStyle(n).backgroundColor === 'rgb(20, 16, 51)'
+  (n) => window.getComputedStyle(n).backgroundColor === 'rgb(27, 19, 16)'
 );
-check('header chrome is the deep ink field (ultra palette)', chromeEls.length >= 1, `found ${chromeEls.length}`);
+check('header chrome is the espresso field (ember palette)', chromeEls.length >= 1, `found ${chromeEls.length}`);
 check('app bar names the active role', text().includes('Event host') && text().includes('Priya Sharma'));
 check(
   'no uppercase eyebrow labels anywhere',
@@ -185,7 +185,7 @@ const activeTabLabel = activeTab
   ? [...activeTab.querySelectorAll('div,span')].find((n) => (n.textContent ?? '').trim() === 'Overview')
   : null;
 const activeTabColor = activeTabLabel ? window.getComputedStyle(activeTabLabel).color : '';
-check('active tab label wears the one brand hue', activeTabColor === 'rgb(58, 46, 208)', activeTabColor);
+check('active tab label wears the one brand hue', activeTabColor === 'rgb(178, 63, 20)', activeTabColor);
 check(
   'tab bar shows three host destinations',
   [...window.document.querySelectorAll('[role="tab"]')].length === 3,

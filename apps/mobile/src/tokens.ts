@@ -154,6 +154,7 @@ export interface TokenSet {
  * Native and Jest default to `harbour`, which is what the preview ships.
  */
 type PaletteName =
+  | 'ember'
   | 'ultra'
   | 'harbour'
   | 'tide'
@@ -182,6 +183,45 @@ const SEMANTIC = {
 } as const;
 
 const PALETTES: Record<PaletteName, TokenSet['colors']> = {
+  /**
+   * H - "Marigold & espresso". Session 42's answer to the reset: the purple direction is frozen and
+   * this pass starts from the supplied reference sheets again.
+   *
+   * The pack's warm ladders are the evidence (Screenshot_20261226-231332: five steps from marigold
+   * through rust to near-black over a warm-black dashboard; 230647: bronze glass floating over a warm
+   * dark ground; 231328: a single-hue ladder where the light end stays warm). CaterCube's ladder:
+   *
+   *   cream #faf3ea / paper #fffdf9 / cloth #f7e3d1 / BURNT MARIGOLD #b23f14 / espresso #1b1310
+   *   (ground)       (raised)       (tint, line)   (brand: max chroma)          (deep field)
+   *
+   * The signal is the same warm family walked up or down: amber glow #f6a85c on espresso (9.30:1),
+   * deep rust #8f320d on paper (7.44:1). Green and cherry keep their semantic jobs and never decorate.
+   */
+  ember: {
+    canvas: '#faf3ea',
+    paper: '#fffdf9',
+    surface: '#ffffff',
+    subtle: '#f7e3d1',
+    brand: '#b23f14',
+    brandPressed: '#8f320d',
+    brandSubtle: '#f7e3d1',
+    textPrimary: '#1b1310',
+    textSecondary: '#4a3a30',
+    border: '#f0dcc4',
+    borderStrong: '#7c6353',
+    chrome: '#1b1310',
+    ink: '#1b1310',
+    inkRaised: '#2a1d17',
+    inkText: '#fdf4e9',
+    inkMuted: '#cdb9a6',
+    inkBorder: 'rgba(253, 244, 233, 0.18)',
+    brandBright: '#f6a85c',
+    brandBrightInk: '#8f320d',
+    focusRing: '#8f320d',
+    scrim: 'rgba(27, 19, 16, 0.88)',
+    scrimSoft: 'rgba(27, 19, 16, 0.58)',
+    ...SEMANTIC
+  },
   /**
    * G - "Ultramarine & lilac". Session 41's answer to the muted-palette verdict.
    *
@@ -387,6 +427,7 @@ const PALETTES: Record<PaletteName, TokenSet['colors']> = {
 const REQUESTED: string | undefined =
   typeof process !== 'undefined' && process.env ? process.env.CATERCUBE_PALETTE : undefined;
 const PALETTE_NAMES: readonly PaletteName[] = [
+  'ember',
   'ultra',
   'harbour',
   'tide',
@@ -395,10 +436,10 @@ const PALETTE_NAMES: readonly PaletteName[] = [
   'graphite',
   'indigo'
 ];
-/** Default is `ultra` (Session 41). Other known names still render, for comparison evidence. */
+/** Default is `ember` (Session 42). Other known names still render, for comparison evidence. */
 export const paletteName: PaletteName = PALETTE_NAMES.includes(REQUESTED as PaletteName)
   ? (REQUESTED as PaletteName)
-  : 'ultra';
+  : 'ember';
 
 const palette: TokenSet = {
   colors: { ...PALETTES[paletteName] },

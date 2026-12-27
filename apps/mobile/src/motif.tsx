@@ -1,38 +1,85 @@
 /**
- * The CaterCube "setting" motif (Session 40).
+ * The CaterCube motif and state marks (session 42).
  *
- * A single, composed ornament — not a scatter of icons. The vocabulary is three catering marks
- * drawn from the same stroke grid as the icon family: a plate (ring), a glass (smaller ring on a
- * stem), and a place marker (short rule). They repeat in a strict rhythm — plate, cutlery rule,
- * glass — so the band reads as a laid table seen edge-on: a frieze, the way a menu card or a
- * place setting is bordered in print.
+ * Two jobs, kept apart on purpose:
  *
- * Rules for use:
- *   one frieze per screen, always horizontal, always at a surface edge (never behind text);
- *   one rule glyph as a section divider; nowhere else.
- * Drawn with Views only (no SVG dependency), at 1 dp stroke, in a low-contrast line tone, so it can
- * never be mistaken for content or for a status colour.
+ *  1. `TableVignette` / `BrassRule` — a composed catering illustration: a cloche on a plate,
+ *     set above a brass rule, drawn from plain Views so it renders identically in the app, in a
+ *     browser, and in the static evidence harness. It appears ONCE per screen, at a surface edge,
+ *     never behind text, never repeated as a loading-like strip. Session 41's repeating
+ *     "dot | dot | dot" frieze was removed: it read as progress chrome because it repeated.
+ *
+ *  2. `StageMark` / `StateWord` — the one state language used by the timeline, the stage ribbon,
+ *     the planner rail and the step headers. Three states, three SHAPES (square / ringed disc /
+ *     hollow ring), three WORDS (Done / Now / Next) and three weights. Colour is never the only
+ *     carrier, and no state is drawn with a checkmark: a tick belongs inside a consent box, not in
+ *     punctuation.
  */
 import React from 'react';
-import { StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
+import { StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
 import { tokens } from './tokens';
 
-function mark(tone: 'light' | 'dark') {
-  // On the deep field the ornament takes the brand's own lilac at decorative weight (6.76:1 on
-  // ink): a composed edge, never loud enough to read as status.
-  return tone === 'dark' ? tokens.colors.brandBright : tokens.colors.border;
+export type StageState = 'done' | 'current' | 'upcoming';
+
+function stateColor(state: StageState, tone: 'light' | 'dark'): string {
+  const dark = tone === 'dark';
+  if (state === 'done') return dark ? tokens.colors.brandBright : tokens.colors.brand;
+  if (state === 'current') return dark ? tokens.colors.inkText : tokens.colors.brand;
+  return dark ? tokens.colors.inkMuted : tokens.colors.borderStrong;
 }
 
-/** A ring: the plate, and (smaller) the glass bowl. */
-function Ring({
-  size,
-  color,
-  strokeWidth = 1
+/**
+ * The state mark. Shape carries the state:
+ *   done      a filled SQUARE (a finished block)
+ *   current   a filled DISC inside a halo ring (the one you are standing on)
+ *   upcoming  a hollow RING (not yet)
+ */
+export function StageMark({
+  state,
+  tone = 'light',
+  size = 10
 }: {
-  size: number;
-  color: string;
-  strokeWidth?: number;
+  state: StageState;
+  tone?: 'light' | 'dark';
+  size?: number;
 }): React.JSX.Element {
+  const color = stateColor(state, tone);
+  if (state === 'done') {
+    return (
+      <View
+        accessibilityElementsHidden
+        importantForAccessibility="no"
+        style={{
+          width: size,
+          height: size,
+          borderRadius: Math.max(2, Math.round(size * 0.2)),
+          backgroundColor: color
+        }}
+      />
+    );
+  }
+  if (state === 'current') {
+    const halo = size + 7;
+    return (
+      <View
+        accessibilityElementsHidden
+        importantForAccessibility="no"
+        style={{
+          width: halo,
+          height: halo,
+          borderRadius: halo / 2,
+          borderWidth: 1,
+          borderColor: color,
+          alignItems: 'center',
+          justifyContent: 'center'
+        }}
+      >
+        <View
+          style={{ width: size + 1, height: size + 1, borderRadius: (size + 1) / 2, backgroundColor: color }}
+        />
+      </View>
+    );
+  }
   return (
     <View
       accessibilityElementsHidden
@@ -41,61 +88,118 @@ function Ring({
         width: size,
         height: size,
         borderRadius: size / 2,
-        borderWidth: strokeWidth,
+        borderWidth: 1.5,
         borderColor: color
       }}
     />
   );
 }
 
-/** One laid place: plate dot · cutlery rule · glass dot. */
-function PlaceSetting({ tone }: { tone: 'light' | 'dark' }): React.JSX.Element {
-  const color = mark(tone);
+/** The word that goes with the mark. `upcoming` says nothing: silence is the third state. */
+export function StateWord({
+  state,
+  tone = 'light'
+}: {
+  state: StageState;
+  tone?: 'light' | 'dark';
+}): React.JSX.Element | null {
+  if (state === 'upcoming') return null;
+  const color =
+    tone === 'dark'
+      ? state === 'current'
+        ? tokens.colors.inkText
+        : tokens.colors.inkMuted
+      : state === 'current'
+        ? tokens.colors.brand
+        : tokens.colors.textSecondary;
   return (
-    <View style={styles.place} accessibilityElementsHidden importantForAccessibility="no">
-      <View style={[styles.plate, { backgroundColor: color }]} />
-      <View style={[styles.cutlery, { backgroundColor: color }]} />
-      <View style={[styles.glassDot, { backgroundColor: color }]} />
+    <View accessibilityElementsHidden importantForAccessibility="no" style={styles.wordWrap}>
+      <Text style={[styles.wordLabel, { color }, state === 'current' && styles.wordLabelCurrent]}>
+        {state === 'done' ? 'Done' : 'Now'}
+      </Text>
     </View>
   );
 }
 
 /**
- * The frieze itself: a repeating row of place settings, clipped by its container so it always ends
- * flush with the surface it belongs to (no half-places, no ragged edge).
+ * The illustration: a cloche on a plate above a brass rule. One per screen, at an edge.
+ * Tone `dark` draws it in the warm amber signal on the deep field; `light` in the brand ink.
  */
-export function SettingFrieze({
-  tone = 'light',
-  count = 6,
-  style
+/** One centred rule of a drawing. Flex spacers centre it: `justifyContent` is not honoured by
+ *  every renderer this app is evidenced in, a flex spacer is. */
+function Step({
+  width,
+  height = 2,
+  color,
+  opacity = 1
 }: {
-  tone?: 'light' | 'dark';
-  count?: number;
-  style?: StyleProp<ViewStyle>;
+  width: number;
+  height?: number;
+  color: string;
+  opacity?: number;
 }): React.JSX.Element {
   return (
-    <View
-      style={[styles.frieze, style]}
-      accessibilityElementsHidden
-      importantForAccessibility="no-hide-descendants"
-      pointerEvents="none"
-    >
-      {Array.from({ length: count }).map((_, i) => (
-        <PlaceSetting key={i} tone={tone} />
-      ))}
+    <View style={styles.stepRow}>
+      <View style={styles.spacer} />
+      <View style={{ width, height, backgroundColor: color, opacity }} />
+      <View style={styles.spacer} />
     </View>
   );
 }
 
-/** A divider: one place setting centred between two hairlines. */
-export function MotifRule({
+/**
+ * The illustration: a cloche on a plate, drawn in stacked brass rules.
+ *
+ * Deliberately built from rules and squares rather than arcs: the drawing then renders identically
+ * in the app, in a browser, and in the static evidence harness, and it never depends on a
+ * `border-radius` that some renderers drop. It is one drawing per screen, at a surface edge.
+ */
+export function TableVignette({
   tone = 'light',
   style
 }: {
   tone?: 'light' | 'dark';
   style?: StyleProp<ViewStyle>;
 }): React.JSX.Element {
-  const color = mark(tone);
+  const dark = tone === 'dark';
+  const brass = dark ? tokens.colors.brandBright : tokens.colors.brand;
+  const soft = dark ? tokens.colors.brandBright : tokens.colors.brand;
+  return (
+    <View
+      style={[styles.vignette, style]}
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+      pointerEvents="none"
+    >
+      {/* The dome widens quickly, then holds a flat shoulder for its last three rules — that
+          profile is what makes a stack of rules read as a cloche rather than as a mound. */}
+      <Step width={5} height={5} color={brass} />
+      <Step width={16} color={brass} opacity={0.8} />
+      <Step width={28} color={brass} opacity={0.85} />
+      <Step width={38} color={brass} opacity={0.9} />
+      <Step width={48} color={brass} opacity={0.95} />
+      <Step width={56} color={brass} />
+      <Step width={62} color={brass} />
+      <Step width={64} color={brass} />
+      <Step width={64} color={brass} />
+      <Step width={64} color={brass} />
+      <View style={styles.stepGap} />
+      <Step width={96} color={brass} />
+      <View style={styles.stepGap} />
+      <Step width={34} color={soft} opacity={0.45} />
+    </View>
+  );
+}
+
+/** A brass divider: a long rule, a short rule, and nothing else. */
+export function BrassRule({
+  tone = 'light',
+  style
+}: {
+  tone?: 'light' | 'dark';
+  style?: StyleProp<ViewStyle>;
+}): React.JSX.Element {
+  const color = tone === 'dark' ? tokens.colors.inkBorder : tokens.colors.border;
   return (
     <View
       style={[styles.rule, style]}
@@ -103,50 +207,55 @@ export function MotifRule({
       importantForAccessibility="no-hide-descendants"
       pointerEvents="none"
     >
-      <View style={[styles.ruleLine, { backgroundColor: color }]} />
-      <PlaceSetting tone={tone} />
-      <View style={[styles.ruleLine, { backgroundColor: color }]} />
+      <View style={[styles.ruleLong, { backgroundColor: color }]} />
+      <View style={[styles.ruleShort, { backgroundColor: color }]} />
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  frieze: {
-    flexDirection: 'row',
-    alignItems: 'flex-end',
-    overflow: 'hidden',
-    height: 20,
+  /* ---- illustration ---- */
+  vignette: {
     alignSelf: 'stretch',
-    gap: 18
+    gap: 2
   },
-  place: {
+  stepRow: {
     flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5
+    alignItems: 'center'
   },
-  plate: {
-    width: 6,
-    height: 6,
-    borderRadius: 3
+  spacer: {
+    flex: 1
   },
-  cutlery: {
-    width: 1,
-    height: 11,
-    opacity: 0.9
+  stepGap: {
+    height: 4
   },
-  glassDot: {
-    width: 3,
-    height: 3,
-    borderRadius: 2
-  },
+  /* ---- divider ---- */
   rule: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 12,
+    gap: 8,
     alignSelf: 'stretch'
   },
-  ruleLine: {
-    flex: 1,
-    height: StyleSheet.hairlineWidth
+  ruleLong: {
+    height: 1,
+    flex: 1
+  },
+  ruleShort: {
+    height: 1,
+    width: 26
+  },
+  /* ---- state word ---- */
+  wordWrap: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4
+  },
+  wordLabel: {
+    ...tokens.type.labelSmall,
+    fontSize: 11
+  },
+  wordLabelCurrent: {
+    ...tokens.type.labelSmall,
+    fontSize: 11
   }
 });

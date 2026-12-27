@@ -1,3 +1,4 @@
+import { StageMark, StateWord } from './motif';
 import React, { useEffect, useRef, useState } from 'react';
 import { findNodeHandle, Image, StyleSheet, Text, TextInput, View, Pressable } from 'react-native';
 import {
@@ -65,7 +66,9 @@ import { vendorEmblemFor } from './vendor-identities';
  */
 
 /**
- * Selectable chip (V1 findings round 2: selected state without decorative checkmarks).
+ * Selectable chip. The selected state is carried by FILL, BORDER WIDTH and TEXT WEIGHT — never by a
+ * tick: session 42 removed the inline check because a checkmark outside a consent box reads as
+ * punctuation. `aria-checked` still states the truth to assistive tech.
  *
  * Selection reads through THREE token channels at once — fill (ivory `subtle`), border
  * (1px `border` → 2px `borderStrong`), and typography (600 → 700) — so it never depends on
@@ -98,11 +101,6 @@ function Chip({
         pressed && builderStyles.chipPressed
       ]}
     >
-      {selected ? (
-        <View style={{ marginRight: 6 }} accessibilityElementsHidden importantForAccessibility="no">
-          <Icon name="check" size={12} strokeWidth={2.4} color={tokens.colors.brand} />
-        </View>
-      ) : null}
       <Text style={[builderStyles.chipText, selected ? builderStyles.chipTextSelected : null]}>
         {label}
       </Text>
@@ -440,15 +438,21 @@ export function PlanEventCard({
           accessibilityElementsHidden
           importantForAccessibility="no"
         >
+          {/* Eight steps, three acts, one state language: each step is a mark, not a bar
+              fragment. Act boundaries get extra space so the rail reads as 2 + 3 + 3. */}
           {stepStates.map((state, index) => (
             <View
               key={index}
               style={[
-                builderStyles.progressCell,
-                state === 'done' && builderStyles.progressCellDone,
-                state === 'current' && builderStyles.progressCellCurrent
+                builderStyles.progressMark,
+                (index === 2 || index === 5) && builderStyles.progressMarkActGap
               ]}
-            />
+            >
+              <StageMark
+                state={state === 'done' ? 'done' : state === 'current' ? 'current' : 'upcoming'}
+                size={8}
+              />
+            </View>
           ))}
         </View>
       </View>
@@ -1063,17 +1067,15 @@ export function EventTimeline({ status }: { status: string }): React.JSX.Element
             accessibilityElementsHidden
             importantForAccessibility="no"
           >
-            <Icon
-              name={stage.state === 'done' ? 'check' : stage.state === 'current' ? 'dot' : 'ring'}
-              size={stage.state === 'current' ? 11 : 13}
-              strokeWidth={2}
-              color={
+            <StageMark
+              state={
                 stage.state === 'done'
-                  ? tokens.colors.safe
+                  ? 'done'
                   : stage.state === 'current'
-                    ? tokens.colors.brand
-                    : tokens.colors.borderStrong
+                    ? 'current'
+                    : 'upcoming'
               }
+              size={9}
             />
           </View>
           {index < stages.length - 1 ? (
@@ -1087,16 +1089,22 @@ export function EventTimeline({ status }: { status: string }): React.JSX.Element
             />
           ) : null}
           </View>
-          <Text
-            style={[
-              builderStyles.timelineLabel,
-              stage.state === 'current' && builderStyles.timelineLabelCurrent,
-              stage.state === 'pending' && builderStyles.timelineLabelPending
-            ]}
-          >
-            {stage.label}
-            {stage.state === 'current' ? ' — now' : ''}
-          </Text>
+          <View style={builderStyles.timelineText}>
+            <Text
+              style={[
+                builderStyles.timelineLabel,
+                stage.state === 'current' && builderStyles.timelineLabelCurrent,
+                stage.state === 'pending' && builderStyles.timelineLabelPending
+              ]}
+            >
+              {stage.label}
+            </Text>
+            <StateWord
+              state={
+                stage.state === 'done' ? 'done' : stage.state === 'current' ? 'current' : 'upcoming'
+              }
+            />
+          </View>
         </View>
       ))}
     </View>
@@ -1140,14 +1148,9 @@ function StepHeader({
         state === 'done' ? ', done' : state === 'current' ? ', you are here' : ''
       }`}
     >
+      {/* The numeral always stays: shape and fill carry the state, the number carries the step. */}
       <View style={[stepStyles.marker, markerState]}>
-        {state === 'done' ? (
-          <View accessibilityElementsHidden importantForAccessibility="no">
-            <Icon name="check" size={12} strokeWidth={2.8} color={tokens.colors.textOnBrand} />
-          </View>
-        ) : (
-          <Text style={[stepStyles.number, numberState]}>{step}</Text>
-        )}
+        <Text style={[stepStyles.number, numberState]}>{step}</Text>
       </View>
       <View style={stepStyles.textCol}>
         <View style={stepStyles.titleRow}>
@@ -1225,8 +1228,11 @@ const stepStyles = StyleSheet.create({
     backgroundColor: tokens.colors.brand
   },
   markerDone: {
-    // Completed: a solid brand disc with a white tick, identical on every screen that shows steps.
-    backgroundColor: tokens.colors.brand
+    // Completed: a SQUARE with a brand numeral, the same shape language as the rails.
+    borderRadius: 5,
+    backgroundColor: tokens.colors.brandSubtle,
+    borderWidth: 1,
+    borderColor: tokens.colors.brand
   },
   number: {
     ...tokens.type.labelSmall,
@@ -1312,11 +1318,11 @@ const actStyles = StyleSheet.create({
     backgroundColor: tokens.colors.brandSubtle,
     borderRadius: tokens.radius.lg,
     borderLeftWidth: 3,
-    borderLeftColor: 'rgba(58, 46, 208, 0.22)',
+    borderLeftColor: 'rgba(178, 63, 20, 0.28)',
     gap: tokens.spacing.sm
   },
   blockLive: {
-    backgroundColor: '#efeaff',
+    backgroundColor: '#fcefe1',
     borderLeftColor: tokens.colors.brand
   },
   row: {
@@ -1335,9 +1341,9 @@ const actStyles = StyleSheet.create({
     borderRadius: 13,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: 'rgba(58, 46, 208, 0.14)',
+    backgroundColor: 'rgba(178, 63, 20, 0.14)',
     borderWidth: 1,
-    borderColor: 'rgba(58, 46, 208, 0.35)',
+    borderColor: 'rgba(178, 63, 20, 0.38)',
     marginTop: 2,
     flexShrink: 0
   },
@@ -1451,19 +1457,16 @@ const builderStyles = StyleSheet.create({
   },
   progressMeter: {
     flexDirection: 'row',
-    gap: 4
+    alignItems: 'center',
+    gap: 8
   },
-  progressCell: {
-    flex: 1,
-    height: 4,
-    borderRadius: 2,
-    backgroundColor: tokens.colors.border
+  progressMark: {
+    width: 15,
+    alignItems: 'center',
+    justifyContent: 'center'
   },
-  progressCellDone: {
-    backgroundColor: tokens.colors.brand
-  },
-  progressCellCurrent: {
-    backgroundColor: tokens.colors.brandBrightInk
+  progressMarkActGap: {
+    marginLeft: 10
   },
   vendorRow: {
     alignItems: 'flex-start',
@@ -1984,6 +1987,10 @@ const builderStyles = StyleSheet.create({
     flex: 1,
     fontSize: 13,
     lineHeight: 20
+  },
+  timelineText: {
+    flex: 1,
+    gap: 2
   },
   timelineLabelCurrent: {
     fontWeight: '700'

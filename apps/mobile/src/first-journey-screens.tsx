@@ -19,7 +19,7 @@ import {
 import { tokens } from './tokens';
 import { backdropAvailable, compositionName, type Composition } from './composition';
 import { Icon } from './icon';
-import { MotifRule, SettingFrieze } from './motif';
+import { BrassRule, StageMark, StateWord, TableVignette } from './motif';
 
 /**
  * Presentational surfaces for the redesigned pilot first journey.
@@ -104,10 +104,10 @@ export function StageRibbon({
         .join(', ')}.`}
     >
       {stages.map((label, i) => {
-        const complete = i < stageIndex;
-        const current = i === stageIndex;
-        // Three states, three carriers: the marker's shape (filled / ringed / hollow), the word
-        // beneath it (Done / Now / Next) and the label's weight. Colour is never the only signal.
+        const state: 'done' | 'current' | 'upcoming' =
+          i < stageIndex ? 'done' : i === stageIndex ? 'current' : 'upcoming';
+        // The state language is shared with the timeline and the planner: a square is done, a
+        // ringed disc is now, a hollow ring is not yet — plus the word and the label's weight.
         return (
           <View
             key={label}
@@ -115,39 +115,23 @@ export function StageRibbon({
             accessibilityElementsHidden
             importantForAccessibility="no"
           >
-            {/* The marker is a typographic glyph, not a drawn shape: it survives every renderer,
-                scales with the text settings, and keeps three distinct shapes for three states. */}
-            <Text
-              style={[
-                ribbonStyles.mark,
-                dark && ribbonStyles.markDark,
-                complete && (dark ? ribbonStyles.markDoneDark : ribbonStyles.markDone),
-                current && (dark ? ribbonStyles.markNowDark : ribbonStyles.markNow)
-              ]}
-            >
-              {complete ? '●' : current ? '◉' : '○'}
-            </Text>
+            <View style={ribbonStyles.markRow}>
+              <StageMark state={state} tone={dark ? 'dark' : 'light'} size={9} />
+            </View>
             <Text
               style={[
                 ribbonStyles.label,
                 dark && ribbonStyles.labelDark,
-                complete && (dark ? ribbonStyles.labelDoneDark : ribbonStyles.labelDone),
-                current && (dark ? ribbonStyles.labelCurrentDark : ribbonStyles.labelCurrent)
+                state === 'done' && (dark ? ribbonStyles.labelDoneDark : ribbonStyles.labelDone),
+                state === 'current' && (dark ? ribbonStyles.labelCurrentDark : ribbonStyles.labelCurrent)
               ]}
               numberOfLines={1}
             >
               {label}
             </Text>
-            <Text
-              style={[
-                ribbonStyles.state,
-                dark && ribbonStyles.stateDark,
-                current && (dark ? ribbonStyles.stateNowDark : ribbonStyles.stateNow)
-              ]}
-              numberOfLines={1}
-            >
-              {complete ? 'Done' : current ? 'Now' : 'Next'}
-            </Text>
+            <View style={ribbonStyles.stateRow}>
+              <StateWord state={state} tone={dark ? 'dark' : 'light'} />
+            </View>
           </View>
         );
       })}
@@ -214,15 +198,20 @@ export function WelcomeScreen({ onAck }: { onAck: () => void }): React.JSX.Eleme
           as the eye moves down — dark hero, light body — the same rhythm the app keeps throughout. */}
       <Animated.View style={[welcomeStyles.hero, { opacity: copy }]}>
         <View style={welcomeStyles.heroInner}>
-          <Animated.Image
-            source={require('../assets/brand/catercube-icon.png')}
-            accessibilityLabel="CaterCube logo mark"
-            style={welcomeStyles.logo}
-          />
+          {/* The supplied mark is a near-black tile; on an espresso field it would disappear, so it
+              sits on a brass plate — a warm ring around the mark, with the mark itself untouched. */}
+          <View style={welcomeStyles.plateRow}>
+            <View style={welcomeStyles.logoPlate}>
+              <Animated.Image
+                source={require('../assets/brand/catercube-icon.png')}
+                accessibilityLabel="CaterCube logo mark"
+                style={welcomeStyles.logo}
+              />
+            </View>
+          </View>
           <Text style={welcomeStyles.headline}>{FIRST_RUN_HEADLINE}</Text>
-          {/* One motif, at the foot of the band: the setting frieze that also borders the event
-              header. It carries identity, not information, and is hidden from screen readers. */}
-          <SettingFrieze tone="dark" count={6} style={welcomeStyles.frieze} />
+          {/* One illustration per screen, at the foot of the band: a cloche on a plate. */}
+          <TableVignette tone="dark" style={welcomeStyles.vignette} />
         </View>
       </Animated.View>
 
@@ -341,25 +330,15 @@ const ribbonStyles = StyleSheet.create({
     alignItems: 'flex-start',
     gap: 3
   },
-  mark: {
-    fontSize: 12,
-    lineHeight: 16,
-    color: tokens.colors.textSecondary
+  markRow: {
+    // A ROW, not a column: a fixed-size shape inside a stretched column fills the width.
+    flexDirection: 'row',
+    alignItems: 'center',
+    height: 17
   },
-  markDark: {
-    color: tokens.colors.inkMuted
-  },
-  markDone: {
-    color: tokens.colors.brand
-  },
-  markDoneDark: {
-    color: tokens.colors.brandBright
-  },
-  markNow: {
-    color: tokens.colors.brand
-  },
-  markNowDark: {
-    color: tokens.colors.brandBright
+  stateRow: {
+    minHeight: 14,
+    justifyContent: 'center'
   },
   label: {
     ...tokens.type.labelSmall,
@@ -423,12 +402,31 @@ const welcomeStyles = StyleSheet.create({
     paddingBottom: tokens.spacing.xl,
     gap: tokens.spacing.md
   },
+  plateRow: {
+    flexDirection: 'row',
+    justifyContent: 'flex-start'
+  },
+  logoPlate: {
+    // The supplied mark is a near-black tile; the plate is a warm brass ring AROUND it. A row
+    // wrapper keeps the plate at its own size instead of stretching to the column.
+    width: 66,
+    height: 66,
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: 5,
+    borderRadius: 19,
+    backgroundColor: tokens.colors.inkRaised,
+    borderWidth: 1,
+    borderColor: 'rgba(246, 168, 92, 0.55)'
+  },
   logo: {
     width: 56,
     height: 56,
-    borderRadius: 14,
-    borderWidth: 1,
-    borderColor: tokens.colors.inkBorder
+    borderRadius: 14
+  },
+  vignette: {
+    marginTop: tokens.spacing.xs,
+    marginBottom: tokens.spacing.xs
   },
   headline: {
     ...tokens.type.displayXL,
@@ -578,7 +576,7 @@ function EventHeader({
         </Text>
       </View>
       <StageRibbon stageIndex={model.journeyStageIndex} tone="light" />
-      {useMist ? <MotifRule tone="light" style={overviewStyles.progressRule} /> : null}
+      {useMist ? <BrassRule tone="light" style={overviewStyles.progressRule} /> : null}
       {statusRow}
     </View>
   );
@@ -586,7 +584,7 @@ function EventHeader({
   if (useMist) {
     return (
       <View style={overviewStyles.mist}>
-        <SettingFrieze tone="dark" count={7} style={overviewStyles.mistFrieze} />
+        <TableVignette tone="dark" style={overviewStyles.mistVignette} />
         <Text style={overviewStyles.mistDate}>{model.dateLabel}</Text>
         <View style={overviewStyles.mistFigureRow}>
           <Text style={overviewStyles.mistFigure}>{model.guestCount}</Text>
@@ -739,7 +737,8 @@ const overviewStyles = StyleSheet.create({
     borderBottomRightRadius: tokens.radius.xl,
     gap: 2
   },
-  mistFrieze: {
+  mistVignette: {
+    alignSelf: 'flex-start',
     marginBottom: tokens.spacing.md
   },
   mistDate: {
@@ -774,10 +773,10 @@ const overviewStyles = StyleSheet.create({
     color: tokens.colors.inkMuted
   },
   glassPanel: {
-    // Selective glass: one panel per screen, over a solid deep ground, at 90 % opacity. Text on the
-    // composite measures 12.4:1 (primary) and 6.3:1 (secondary) - measured, not guessed.
+    // Selective glass: one panel per screen, over the solid espresso field, at 92 % opacity. Text is
+    // measured against the COMPOSITE (#ebe0d1): 14.05:1 primary, 8.31:1 secondary.
     marginTop: tokens.spacing.lg,
-    backgroundColor: 'rgba(237, 233, 255, 0.90)',
+    backgroundColor: 'rgba(253, 242, 226, 0.92)',
     borderRadius: tokens.radius.lg,
     borderWidth: 1,
     borderColor: 'rgba(255, 255, 255, 0.30)',
@@ -786,7 +785,7 @@ const overviewStyles = StyleSheet.create({
     gap: 2
   },
   glassPanelOpaque: {
-    backgroundColor: '#d7d3eb'
+    backgroundColor: '#ebe0d1'
   },
   glassLabel: {
     ...tokens.type.labelSmall,
