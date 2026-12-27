@@ -19,6 +19,7 @@ import {
 import { tokens } from './tokens';
 import { backdropAvailable, compositionName, type Composition } from './composition';
 import { Icon } from './icon';
+import { MotifRule, SettingFrieze } from './motif';
 
 /**
  * Presentational surfaces for the redesigned pilot first journey.
@@ -219,6 +220,9 @@ export function WelcomeScreen({ onAck }: { onAck: () => void }): React.JSX.Eleme
             style={welcomeStyles.logo}
           />
           <Text style={welcomeStyles.headline}>{FIRST_RUN_HEADLINE}</Text>
+          {/* One motif, at the foot of the band: the setting frieze that also borders the event
+              header. It carries identity, not information, and is hidden from screen readers. */}
+          <SettingFrieze tone="dark" count={6} style={welcomeStyles.frieze} />
         </View>
       </Animated.View>
 
@@ -396,6 +400,10 @@ const ribbonStyles = StyleSheet.create({
 });
 
 const welcomeStyles = StyleSheet.create({
+  frieze: {
+    marginTop: tokens.spacing.lg,
+    marginBottom: tokens.spacing.xs
+  },
   screen: {
     flex: 1,
     backgroundColor: tokens.colors.canvas,
@@ -531,6 +539,9 @@ function EventHeader({
   const toneDanger = model.statusTone === 'danger';
   const stagesDone = Math.min(model.journeyStageIndex, 4);
   const useField = composition === 'field' && allowBackdrop && backdropAvailable;
+  // The frieze composition is light-first: the event sits on the brightest surface on the screen,
+  // bordered by the setting motif, and the dark slab disappears entirely.
+  const useFrieze = composition === 'frieze';
 
   const body = (
     <>
@@ -546,7 +557,18 @@ function EventHeader({
 
   return (
     <View style={overviewStyles.stack}>
-      {useField ? (
+      {useFrieze ? (
+        <View style={overviewStyles.friezeHead}>
+          <SettingFrieze tone="light" count={7} style={overviewStyles.friezeBand} />
+          <Text style={overviewStyles.friezeDate}>{model.dateLabel}</Text>
+          <View style={overviewStyles.friezeFigureRow}>
+            <Text style={overviewStyles.friezeFigure}>{model.guestCount}</Text>
+            <Text style={overviewStyles.friezeFigureUnit}>guests</Text>
+          </View>
+          <Text style={overviewStyles.friezeVenue}>{model.venue}</Text>
+          <Text style={overviewStyles.friezeCaterer}>Catered by {model.catererName}</Text>
+        </View>
+      ) : useField ? (
         <ImageBackground
           source={BACKDROP as never}
           style={overviewStyles.field}
@@ -572,7 +594,7 @@ function EventHeader({
           whatever the photograph happens to be doing. */}
       <View
         style={[
-          overviewStyles.sheetHead,
+          useFrieze ? overviewStyles.sheetHeadBare : overviewStyles.sheetHead,
           useField && overviewStyles.sheetHeadGlass,
           useField && { marginTop: -28 }
         ]}
@@ -582,6 +604,7 @@ function EventHeader({
           <Text style={overviewStyles.sheetProgressValue}>{stagesDone} of 4 done</Text>
         </View>
         <StageRibbon stageIndex={model.journeyStageIndex} tone="light" />
+        {useFrieze ? <MotifRule tone="light" style={overviewStyles.progressRule} /> : null}
         <View style={overviewStyles.sheetStatusRow}>
           <View
             style={[
@@ -683,6 +706,60 @@ export function EventOverviewCard({
 const overviewStyles = StyleSheet.create({
   stack: {
     gap: tokens.spacing.lg
+  },
+
+  /* ---- the frieze: light-first header on the brightest surface, bordered by the motif ---- */
+  friezeHead: {
+    marginHorizontal: -tokens.spacing.md,
+    paddingHorizontal: tokens.spacing.md + 2,
+    paddingBottom: tokens.spacing.md,
+    backgroundColor: tokens.colors.paper,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: tokens.colors.border,
+    gap: 2
+  },
+  friezeBand: {
+    marginBottom: tokens.spacing.sm,
+    marginHorizontal: -tokens.spacing.md
+  },
+  friezeDate: {
+    ...tokens.type.label,
+    color: tokens.colors.textSecondary
+  },
+  friezeFigureRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-end',
+    gap: 10,
+    marginTop: 2
+  },
+  friezeFigure: {
+    ...tokens.type.numericHero,
+    fontSize: 54,
+    lineHeight: 58,
+    letterSpacing: -1.6,
+    color: tokens.colors.textPrimary
+  },
+  friezeFigureUnit: {
+    ...tokens.type.bodyLarge,
+    color: tokens.colors.textSecondary,
+    marginBottom: 9
+  },
+  friezeVenue: {
+    ...tokens.type.body,
+    color: tokens.colors.textPrimary,
+    marginTop: 2
+  },
+  friezeCaterer: {
+    ...tokens.type.caption,
+    color: tokens.colors.textSecondary
+  },
+  sheetHeadBare: {
+    paddingTop: tokens.spacing.xs,
+    paddingBottom: tokens.spacing.sm,
+    gap: 2
+  },
+  progressRule: {
+    marginTop: tokens.spacing.sm
   },
 
   /* ---- the field: illustrative backdrop, solid scrim, glass sheet lapping it ---- */

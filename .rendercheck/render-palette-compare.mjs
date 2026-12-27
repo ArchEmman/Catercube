@@ -13,13 +13,13 @@ const here = fileURLToPath(new URL('.', import.meta.url));
 const outDir = fileURLToPath(new URL('../docs/ux-audit/palette-compare/', import.meta.url));
 mkdirSync(outDir, { recursive: true });
 
-const palettes = ['harbour', 'tide', 'paper'];
-// screen key → [rendered page, raster output name]
+const palettes = (process.env.CATERCUBE_PALETTES ?? 'chalk,graphite,indigo').split(',');
+// the four screens named in the brief: intro, overview, planner, service tracking
 const screens = {
+  intro: ['firstjourney-launch', 'intro'],
   overview: ['firstjourney-workspace', 'overview'],
   planner: ['eventbuilder-draft', 'planner'],
-  vendor: ['firstjourney-vendor-requests', 'vendor'],
-  field: ['firstjourney-supervisor-view', 'field']
+  service: ['eventbuilder-reconciliation', 'service']
 };
 
 for (const palette of palettes) {

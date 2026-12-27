@@ -153,16 +153,24 @@ export interface TokenSet {
  * be rendered in every candidate for comparison (see .rendercheck/render-palette-compare.mjs).
  * Native and Jest default to `harbour`, which is what the preview ships.
  */
-type PaletteName = 'harbour' | 'tide' | 'paper';
+type PaletteName = 'harbour' | 'tide' | 'paper' | 'chalk' | 'graphite' | 'indigo';
 
+/**
+ * Semantic colours are FIXED across every direction and are never used decoratively:
+ *   safe   a green that only ever means "confirmed / no conflict"
+ *   danger a cherry red that only ever means "conflict / error / missed"
+ *   warn   the smallest possible step away from safe and danger, for "needs a human"
+ * Every one of them is accompanied by a word and a glyph, because the two surface tints are within
+ * 1.05 of each other in luminance (see docs/ART_DIRECTION_S39.md §4).
+ */
 const SEMANTIC = {
   textOnBrand: '#ffffff',
   safe: '#146b3a',
   safeBg: '#e3efe7',
   warn: '#8a5300',
   warnBg: '#fbf0de',
-  danger: '#9e2b20',
-  dangerBg: '#fbe9e7',
+  danger: '#a4142c',
+  dangerBg: '#fbe7ea',
   pressOverlay: 'rgba(10, 20, 24, 0.06)'
 } as const;
 
@@ -221,6 +229,88 @@ const PALETTES: Record<PaletteName, TokenSet['colors']> = {
     scrimSoft: 'rgba(11, 17, 20, 0.58)',
     ...SEMANTIC
   },
+  // D · "Chalk & navy" (Session 40 candidate) — paper ground, navy ink, a sky signal that is
+  // clearly not the semantic green. Ramp: chalk #F2F5F8 → paper #FCFDFE → line #D3DCE4 → navy #16324F.
+  chalk: {
+    canvas: '#f2f5f8',
+    paper: '#fcfdfe',
+    surface: '#ffffff',
+    subtle: '#e6ecf2',
+    brand: '#16324f',
+    brandPressed: '#0f2539',
+    brandSubtle: '#dce6ef',
+    textPrimary: '#0b1620',
+    textSecondary: '#46535f',
+    border: '#d3dce4',
+    borderStrong: '#68757f',
+    chrome: '#0b1620',
+    ink: '#0b1620',
+    inkRaised: '#152535',
+    inkText: '#f4f8fb',
+    inkMuted: '#9fb0bd',
+    inkBorder: 'rgba(255, 255, 255, 0.12)',
+    brandBright: '#9ccdf0',
+    brandBrightInk: '#1d5a86',
+    focusRing: '#1d5a86',
+    scrim: 'rgba(11, 22, 32, 0.86)',
+    scrimSoft: 'rgba(11, 22, 32, 0.56)',
+    ...SEMANTIC
+  },
+  // E · "Bone & graphite" — the most neutral: no hue competition at all, hierarchy entirely from
+  // value. Ramp: bone #F4F5F4 → paper #FDFDFC → line #D6D8D7 → graphite #22262A.
+  graphite: {
+    canvas: '#f4f5f4',
+    paper: '#fdfdfc',
+    surface: '#ffffff',
+    subtle: '#e9eae9',
+    brand: '#22262a',
+    brandPressed: '#111417',
+    brandSubtle: '#e2e4e4',
+    textPrimary: '#121517',
+    textSecondary: '#4b5054',
+    border: '#d6d8d7',
+    borderStrong: '#6d7175',
+    chrome: '#121517',
+    ink: '#121517',
+    inkRaised: '#202529',
+    inkText: '#f5f6f6',
+    inkMuted: '#a2a7aa',
+    inkBorder: 'rgba(255, 255, 255, 0.12)',
+    brandBright: '#d7dadb',
+    brandBrightInk: '#3a4045',
+    focusRing: '#3a4045',
+    scrim: 'rgba(18, 21, 23, 0.86)',
+    scrimSoft: 'rgba(18, 21, 23, 0.56)',
+    ...SEMANTIC
+  },
+  // F · "Slate & indigo" — indigo brand on a chalk-slate ground, periwinkle signal; the most
+  // chromatic of the three while staying out of the semantic greens and reds.
+  // Ramp: slate #EEF0F6 → paper #FBFCFE → line #D2D6E2 → indigo #2A3670.
+  indigo: {
+    canvas: '#eef0f6',
+    paper: '#fbfcfe',
+    surface: '#ffffff',
+    subtle: '#e3e6f0',
+    brand: '#2a3670',
+    brandPressed: '#1e2755',
+    brandSubtle: '#dfe3f2',
+    textPrimary: '#0d1122',
+    textSecondary: '#4a5069',
+    border: '#d2d6e2',
+    borderStrong: '#6b7290',
+    chrome: '#0d1122',
+    ink: '#0d1122',
+    inkRaised: '#1b2140',
+    inkText: '#f4f5fb',
+    inkMuted: '#a3a9c4',
+    inkBorder: 'rgba(255, 255, 255, 0.12)',
+    brandBright: '#b9c6f5',
+    brandBrightInk: '#3a4a9e',
+    focusRing: '#3a4a9e',
+    scrim: 'rgba(13, 17, 34, 0.86)',
+    scrimSoft: 'rgba(13, 17, 34, 0.56)',
+    ...SEMANTIC
+  },
   // C · "Ink & paper" — near-neutral ground, ink panels carry the identity, signal only on light.
   paper: {
     canvas: '#f3f5f6',
@@ -252,7 +342,13 @@ const PALETTES: Record<PaletteName, TokenSet['colors']> = {
 const REQUESTED: string | undefined =
   typeof process !== 'undefined' && process.env ? process.env.CATERCUBE_PALETTE : undefined;
 const PALETTE_NAME: PaletteName =
-  REQUESTED === 'tide' || REQUESTED === 'paper' ? REQUESTED : 'harbour';
+  REQUESTED === 'tide' ||
+  REQUESTED === 'paper' ||
+  REQUESTED === 'chalk' ||
+  REQUESTED === 'graphite' ||
+  REQUESTED === 'indigo'
+    ? REQUESTED
+    : 'harbour';
 export const paletteName: PaletteName = PALETTE_NAME;
 
 const palette: TokenSet = {

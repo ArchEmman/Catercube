@@ -9,12 +9,13 @@
  * The choice is a build/render flag (CATERCUBE_COMPOSITION) so both can be rendered from the same
  * components and reviewed side by side, and so the owner's decision is a one-line change.
  */
-export type Composition = 'plate' | 'field';
+export type Composition = 'frieze' | 'plate' | 'field';
 
 const requested =
   typeof process !== 'undefined' && process.env ? process.env.CATERCUBE_COMPOSITION : undefined;
 
-export const compositionName: Composition = requested === 'field' ? 'field' : 'plate';
+export const compositionName: Composition =
+  requested === 'field' || requested === 'plate' ? requested : 'frieze';
 
 /**
  * The opaque fallback is a first-class path, not an error state: reduced transparency, a device

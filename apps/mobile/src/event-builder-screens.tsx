@@ -110,6 +110,56 @@ function Chip({
   );
 }
 
+/**
+ * An acceptance control, not a chip.
+ *
+ * The old pill put the tick inside the label, so the label shifted when the state changed and the
+ * tick read as decoration. Here the box is a fixed 22 dp square that never resizes, the row border
+ * width never changes (no reflow), the label is aligned to the box's first line, and the state is
+ * carried three ways: box fill, tick glyph, and the words "Accepted" / "Not accepted yet".
+ */
+function ConsentRow({
+  label,
+  selected,
+  onPress,
+  hint
+}: {
+  label: string;
+  selected: boolean;
+  onPress: () => void;
+  hint?: string;
+}): React.JSX.Element {
+  return (
+    <Pressable
+      accessibilityRole="checkbox"
+      accessibilityState={{ checked: selected }}
+      aria-checked={selected}
+      accessibilityLabel={label}
+      accessibilityHint={hint}
+      onPress={onPress}
+      style={({ pressed }) => [
+        consentStyles.row,
+        selected && consentStyles.rowSelected,
+        pressed && builderStyles.chipPressed
+      ]}
+    >
+      <View style={[consentStyles.box, selected && consentStyles.boxSelected]}>
+        {selected ? (
+          <View accessibilityElementsHidden importantForAccessibility="no">
+            <Icon name="check" size={13} strokeWidth={2.8} color={tokens.colors.textOnBrand} />
+          </View>
+        ) : null}
+      </View>
+      <View style={consentStyles.textCol}>
+        <Text style={builderStyles.body}>{label}</Text>
+        <Text style={[consentStyles.state, selected && consentStyles.stateOn]}>
+          {selected ? 'Accepted' : 'Not accepted yet'}
+        </Text>
+      </View>
+    </Pressable>
+  );
+}
+
 function FieldError({ message }: { message: string | undefined }): React.JSX.Element | null {
   if (!message) return null;
   return <Text style={builderStyles.fieldError}>{message}</Text>;
@@ -856,7 +906,7 @@ export function PlanEventCard({
                     <View style={builderStyles.flagCol}>
                       <Text style={builderStyles.flagText}>{flag.message}</Text>
                       {flag.requiresClientAcknowledgement ? (
-                        <Chip
+                        <ConsentRow
                           label="I have read this"
                           selected={draft.acknowledgedFlagIds.includes(flag.id)}
                           onPress={() =>
@@ -924,8 +974,9 @@ export function PlanEventCard({
           <View ref={setSectionRef('terms')} style={builderStyles.section}>
             <StepHeader step="8" title="Pilot terms" state={stepStates[7]} />
             <Text style={builderStyles.termsText}>{BOOKING_TERMS_TEXT}</Text>
-            <Chip
+            <ConsentRow
               label="I accept the pilot booking terms"
+              hint="Required before the request can be sent"
               selected={draft.acceptedTerms}
               onPress={() => handleDraft({ acceptedTerms: !draft.acceptedTerms })}
             />
@@ -1092,7 +1143,7 @@ function StepHeader({
       <View style={[stepStyles.marker, markerState]}>
         {state === 'done' ? (
           <View accessibilityElementsHidden importantForAccessibility="no">
-            <Icon name="check" size={12} strokeWidth={2.6} color={tokens.colors.brand} />
+            <Icon name="check" size={12} strokeWidth={2.8} color={tokens.colors.textOnBrand} />
           </View>
         ) : (
           <Text style={[stepStyles.number, numberState]}>{step}</Text>
@@ -1101,7 +1152,11 @@ function StepHeader({
       <View style={stepStyles.textCol}>
         <View style={stepStyles.titleRow}>
           <Text style={builderStyles.sectionTitle}>{title}</Text>
-          {state === 'current' ? <Text style={stepStyles.nowTag}>You are here</Text> : null}
+          {state === 'current' ? (
+            <Text style={stepStyles.nowTag}>You are here</Text>
+          ) : state === 'done' ? (
+            <Text style={stepStyles.doneTag}>Done</Text>
+          ) : null}
         </View>
         {support ? <Text style={builderStyles.body}>{support}</Text> : null}
       </View>
@@ -1160,7 +1215,8 @@ const stepStyles = StyleSheet.create({
     backgroundColor: tokens.colors.brand
   },
   markerDone: {
-    backgroundColor: tokens.colors.brandSubtle
+    // Completed: a solid brand disc with a white tick, identical on every screen that shows steps.
+    backgroundColor: tokens.colors.brand
   },
   number: {
     ...tokens.type.labelSmall,
@@ -1187,6 +1243,54 @@ const stepStyles = StyleSheet.create({
     ...tokens.type.labelSmall,
     color: tokens.colors.brandBrightInk,
     flexShrink: 0
+  },
+  doneTag: {
+    ...tokens.type.labelSmall,
+    color: tokens.colors.textSecondary,
+    flexShrink: 0
+  }
+});
+
+const consentStyles = StyleSheet.create({
+  row: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 12,
+    minHeight: tokens.touchTargetMin,
+    paddingVertical: tokens.spacing.sm + 2,
+    paddingHorizontal: tokens.spacing.sm + 2,
+    borderWidth: 1,
+    borderColor: tokens.colors.borderStrong,
+    borderRadius: tokens.radius.md
+  },
+  rowSelected: {
+    backgroundColor: tokens.colors.brandSubtle,
+    borderColor: tokens.colors.brand
+  },
+  box: {
+    width: 22,
+    height: 22,
+    borderRadius: 5,
+    borderWidth: 1.5,
+    borderColor: tokens.colors.borderStrong,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: 1
+  },
+  boxSelected: {
+    backgroundColor: tokens.colors.brand,
+    borderColor: tokens.colors.brand
+  },
+  textCol: {
+    flex: 1,
+    gap: 1
+  },
+  state: {
+    ...tokens.type.labelSmall,
+    color: tokens.colors.textSecondary
+  },
+  stateOn: {
+    color: tokens.colors.brand
   }
 });
 
