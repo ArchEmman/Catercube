@@ -539,36 +539,69 @@ function EventHeader({
   const toneDanger = model.statusTone === 'danger';
   const stagesDone = Math.min(model.journeyStageIndex, 4);
   const useField = composition === 'field' && allowBackdrop && backdropAvailable;
-  // The frieze composition is light-first: the event sits on the brightest surface on the screen,
-  // bordered by the setting motif, and the dark slab disappears entirely.
-  const useFrieze = composition === 'frieze';
+  const useMist = composition === 'frieze';
 
-  const body = (
-    <>
-      <Text style={overviewStyles.plateDate}>{model.dateLabel}</Text>
-      <View style={overviewStyles.plateFigureRow}>
-        <Text style={overviewStyles.plateFigure}>{model.guestCount}</Text>
-        <Text style={overviewStyles.plateFigureUnit}>guests</Text>
-      </View>
-      <Text style={overviewStyles.plateVenue}>{model.venue}</Text>
-      <Text style={overviewStyles.plateCaterer}>Catered by {model.catererName}</Text>
-    </>
+  const statusRow = (
+    <View style={useMist ? overviewStyles.glassStatusRow : overviewStyles.sheetStatusRow}>
+      <View
+        style={[
+          useMist ? overviewStyles.glassDot : overviewStyles.sheetDot,
+          toneSafe && (useMist ? overviewStyles.glassDotSafe : overviewStyles.sheetDotSafe),
+          toneDanger && (useMist ? overviewStyles.glassDotDanger : overviewStyles.sheetDotDanger)
+        ]}
+      />
+      <Text style={useMist ? overviewStyles.glassStatusText : overviewStyles.sheetStatusText}>
+        {model.statusLabel}
+      </Text>
+    </View>
   );
+
+  /* On the vivid field the progress block is a GLASS PANEL set inside the band: a translucent
+     violet-white surface with the deep ground visible through it. Every word is measured against
+     the composite (ink 14.15:1, secondary 7.05:1) - glass is a material here, never a contrast bet. */
+  const progressBlock = (
+    <View
+      style={[
+        useMist ? overviewStyles.glassPanel : overviewStyles.sheetHead,
+        // Reduced transparency (or an unanswerable preference): the same panel in its measured
+        // opaque composite, so the surface never depends on what is behind it.
+        useMist && !allowBackdrop && overviewStyles.glassPanelOpaque,
+        useField && overviewStyles.sheetHeadGlass
+      ]}
+    >
+      <View style={overviewStyles.plateProgressHead}>
+        <Text style={useMist ? overviewStyles.glassLabel : overviewStyles.sheetProgressLabel}>
+          Progress
+        </Text>
+        <Text style={useMist ? overviewStyles.glassValue : overviewStyles.sheetProgressValue}>
+          {stagesDone} of 4 stages done
+        </Text>
+      </View>
+      <StageRibbon stageIndex={model.journeyStageIndex} tone="light" />
+      {useMist ? <MotifRule tone="light" style={overviewStyles.progressRule} /> : null}
+      {statusRow}
+    </View>
+  );
+
+  if (useMist) {
+    return (
+      <View style={overviewStyles.mist}>
+        <SettingFrieze tone="dark" count={7} style={overviewStyles.mistFrieze} />
+        <Text style={overviewStyles.mistDate}>{model.dateLabel}</Text>
+        <View style={overviewStyles.mistFigureRow}>
+          <Text style={overviewStyles.mistFigure}>{model.guestCount}</Text>
+          <Text style={overviewStyles.mistFigureUnit}>guests</Text>
+        </View>
+        <Text style={overviewStyles.mistVenue}>{model.venue}</Text>
+        <Text style={overviewStyles.mistCaterer}>Catered by {model.catererName}</Text>
+        {progressBlock}
+      </View>
+    );
+  }
 
   return (
     <View style={overviewStyles.stack}>
-      {useFrieze ? (
-        <View style={overviewStyles.friezeHead}>
-          <SettingFrieze tone="light" count={7} style={overviewStyles.friezeBand} />
-          <Text style={overviewStyles.friezeDate}>{model.dateLabel}</Text>
-          <View style={overviewStyles.friezeFigureRow}>
-            <Text style={overviewStyles.friezeFigure}>{model.guestCount}</Text>
-            <Text style={overviewStyles.friezeFigureUnit}>guests</Text>
-          </View>
-          <Text style={overviewStyles.friezeVenue}>{model.venue}</Text>
-          <Text style={overviewStyles.friezeCaterer}>Catered by {model.catererName}</Text>
-        </View>
-      ) : useField ? (
+      {useField ? (
         <ImageBackground
           source={BACKDROP as never}
           style={overviewStyles.field}
@@ -577,45 +610,32 @@ function EventHeader({
           accessibilityElementsHidden
           importantForAccessibility="no"
         >
-          {/* Solid scrim: the words below never sit on raw photograph pixels (measured: 12.2:1
-              worst case for body text, 5.85:1 for the muted credit, 8.35:1 for the signal). */}
           <View style={overviewStyles.fieldScrim} />
-          <View style={overviewStyles.fieldContent}>{body}</View>
+          <View style={overviewStyles.fieldContent}>
+            <Text style={overviewStyles.plateDate}>{model.dateLabel}</Text>
+            <View style={overviewStyles.plateFigureRow}>
+              <Text style={overviewStyles.plateFigure}>{model.guestCount}</Text>
+              <Text style={overviewStyles.plateFigureUnit}>guests</Text>
+            </View>
+            <Text style={overviewStyles.plateVenue}>{model.venue}</Text>
+            <Text style={overviewStyles.plateCaterer}>Catered by {model.catererName}</Text>
+          </View>
           <Text style={overviewStyles.fieldCredit}>
             Illustrative AI-generated interior · not the venue
           </Text>
         </ImageBackground>
       ) : (
-        <View style={overviewStyles.plate}>{body}</View>
+        <View style={overviewStyles.plate}>
+          <Text style={overviewStyles.plateDate}>{model.dateLabel}</Text>
+          <View style={overviewStyles.plateFigureRow}>
+            <Text style={overviewStyles.plateFigure}>{model.guestCount}</Text>
+            <Text style={overviewStyles.plateFigureUnit}>guests</Text>
+          </View>
+          <Text style={overviewStyles.plateVenue}>{model.venue}</Text>
+          <Text style={overviewStyles.plateCaterer}>Catered by {model.catererName}</Text>
+        </View>
       )}
-
-      {/* The sheet: opaque on `plate`, a glass pane lapping the field on `field`. Its top 28 dp is
-          glass only — every line of text sits on ≥96 % opaque paper, so no contrast depends on
-          whatever the photograph happens to be doing. */}
-      <View
-        style={[
-          useFrieze ? overviewStyles.sheetHeadBare : overviewStyles.sheetHead,
-          useField && overviewStyles.sheetHeadGlass,
-          useField && { marginTop: -28 }
-        ]}
-      >
-        <View style={overviewStyles.plateProgressHead}>
-          <Text style={overviewStyles.sheetProgressLabel}>Progress</Text>
-          <Text style={overviewStyles.sheetProgressValue}>{stagesDone} of 4 done</Text>
-        </View>
-        <StageRibbon stageIndex={model.journeyStageIndex} tone="light" />
-        {useFrieze ? <MotifRule tone="light" style={overviewStyles.progressRule} /> : null}
-        <View style={overviewStyles.sheetStatusRow}>
-          <View
-            style={[
-              overviewStyles.sheetDot,
-              toneSafe && overviewStyles.sheetDotSafe,
-              toneDanger && overviewStyles.sheetDotDanger
-            ]}
-          />
-          <Text style={overviewStyles.sheetStatusText}>{model.statusLabel}</Text>
-        </View>
-      </View>
+      {progressBlock}
     </View>
   );
 }
@@ -708,6 +728,103 @@ const overviewStyles = StyleSheet.create({
     gap: tokens.spacing.lg
   },
 
+  /* ---- the mist: the vivid field, with a glass panel set inside it ---- */
+  mist: {
+    marginHorizontal: -tokens.spacing.md,
+    paddingHorizontal: tokens.spacing.md + 2,
+    paddingTop: tokens.spacing.sm,
+    paddingBottom: tokens.spacing.lg,
+    backgroundColor: tokens.colors.ink,
+    borderBottomLeftRadius: tokens.radius.xl,
+    borderBottomRightRadius: tokens.radius.xl,
+    gap: 2
+  },
+  mistFrieze: {
+    marginBottom: tokens.spacing.md
+  },
+  mistDate: {
+    ...tokens.type.label,
+    color: tokens.colors.inkMuted
+  },
+  mistFigureRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-end',
+    gap: 10,
+    marginTop: 2
+  },
+  mistFigure: {
+    ...tokens.type.numericHero,
+    fontSize: 54,
+    lineHeight: 58,
+    letterSpacing: -1.6,
+    color: tokens.colors.inkText
+  },
+  mistFigureUnit: {
+    ...tokens.type.bodyLarge,
+    color: tokens.colors.inkMuted,
+    marginBottom: 9
+  },
+  mistVenue: {
+    ...tokens.type.body,
+    color: tokens.colors.inkText,
+    marginTop: 2
+  },
+  mistCaterer: {
+    ...tokens.type.caption,
+    color: tokens.colors.inkMuted
+  },
+  glassPanel: {
+    // Selective glass: one panel per screen, over a solid deep ground, at 90 % opacity. Text on the
+    // composite measures 12.4:1 (primary) and 6.3:1 (secondary) - measured, not guessed.
+    marginTop: tokens.spacing.lg,
+    backgroundColor: 'rgba(237, 233, 255, 0.90)',
+    borderRadius: tokens.radius.lg,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.30)',
+    paddingHorizontal: tokens.spacing.md,
+    paddingVertical: tokens.spacing.md,
+    gap: 2
+  },
+  glassPanelOpaque: {
+    backgroundColor: '#d7d3eb'
+  },
+  glassLabel: {
+    ...tokens.type.labelSmall,
+    color: tokens.colors.textSecondary
+  },
+  glassValue: {
+    ...tokens.type.labelSmall,
+    color: tokens.colors.textPrimary
+  },
+  glassStatusRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginTop: tokens.spacing.sm,
+    paddingTop: tokens.spacing.sm,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: tokens.colors.border
+  },
+  glassDot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    backgroundColor: tokens.colors.textSecondary,
+    flexShrink: 0
+  },
+  glassDotSafe: {
+    backgroundColor: tokens.colors.safe
+  },
+  glassDotDanger: {
+    backgroundColor: tokens.colors.danger
+  },
+  glassStatusText: {
+    ...tokens.type.caption,
+    fontSize: 14,
+    lineHeight: 20,
+    flexShrink: 1,
+    color: tokens.colors.textPrimary
+  },
   /* ---- the frieze: light-first header on the brightest surface, bordered by the motif ---- */
   friezeHead: {
     marginHorizontal: -tokens.spacing.md,

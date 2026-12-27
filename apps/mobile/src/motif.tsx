@@ -18,7 +18,9 @@ import { StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import { tokens } from './tokens';
 
 function mark(tone: 'light' | 'dark') {
-  return tone === 'dark' ? tokens.colors.inkBorder : tokens.colors.border;
+  // On the deep field the ornament takes the brand's own lilac at decorative weight (6.76:1 on
+  // ink): a composed edge, never loud enough to read as status.
+  return tone === 'dark' ? tokens.colors.brandBright : tokens.colors.border;
 }
 
 /** A ring: the plate, and (smaller) the glass bowl. */

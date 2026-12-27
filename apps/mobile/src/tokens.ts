@@ -153,7 +153,14 @@ export interface TokenSet {
  * be rendered in every candidate for comparison (see .rendercheck/render-palette-compare.mjs).
  * Native and Jest default to `harbour`, which is what the preview ships.
  */
-type PaletteName = 'harbour' | 'tide' | 'paper' | 'chalk' | 'graphite' | 'indigo';
+type PaletteName =
+  | 'ultra'
+  | 'harbour'
+  | 'tide'
+  | 'paper'
+  | 'chalk'
+  | 'graphite'
+  | 'indigo';
 
 /**
  * Semantic colours are FIXED across every direction and are never used decoratively:
@@ -175,6 +182,44 @@ const SEMANTIC = {
 } as const;
 
 const PALETTES: Record<PaletteName, TokenSet['colors']> = {
+  /**
+   * G - "Ultramarine & lilac". Session 41's answer to the muted-palette verdict.
+   *
+   * The supplied reference sheets all show colour as a FIVE-STEP RAMP rather than a single accent:
+   * a near-white, a low-chroma tint, one full-chroma mid, and two deep darks. CaterCube's ramp is
+   *
+   *   mist #f3f1fe / paper #fbfaff / lilac #e4deff / ULTRAVIOLET #3a2ed0 / ink #141033
+   *   (ground)      (raised)          (tint, line)      (brand: max chroma)    (deep field)
+   *
+   * Saturation peaks once, in the brand. The signal is the same hue walked up or down the ramp
+   * (electric #a78bff on ink, deep violet #5b3fd9 on light) - never a second hue family. Green and
+   * cherry stay semantic and only appear on real states.
+   */
+  ultra: {
+    canvas: '#f3f1fe',
+    paper: '#fbfaff',
+    surface: '#ffffff',
+    subtle: '#e9e5fb',
+    brand: '#3a2ed0',
+    brandPressed: '#2c22a8',
+    brandSubtle: '#e4deff',
+    textPrimary: '#141033',
+    textSecondary: '#4a4560',
+    border: '#dcd7f1',
+    borderStrong: '#6f6a8f',
+    chrome: '#141033',
+    ink: '#141033',
+    inkRaised: '#221a56',
+    inkText: '#f4f2ff',
+    inkMuted: '#b9b3d6',
+    inkBorder: 'rgba(255, 255, 255, 0.16)',
+    brandBright: '#a78bff',
+    brandBrightInk: '#5b3fd9',
+    focusRing: '#5b3fd9',
+    scrim: 'rgba(20, 16, 51, 0.86)',
+    scrimSoft: 'rgba(20, 16, 51, 0.56)',
+    ...SEMANTIC
+  },
   // B · "Deep harbour" — the session-37 choice: one cool blue-green family, wide value range,
   // paper as the raised ground, a signal end that works on ink and on light.
   harbour: {
@@ -341,18 +386,22 @@ const PALETTES: Record<PaletteName, TokenSet['colors']> = {
 
 const REQUESTED: string | undefined =
   typeof process !== 'undefined' && process.env ? process.env.CATERCUBE_PALETTE : undefined;
-const PALETTE_NAME: PaletteName =
-  REQUESTED === 'tide' ||
-  REQUESTED === 'paper' ||
-  REQUESTED === 'chalk' ||
-  REQUESTED === 'graphite' ||
-  REQUESTED === 'indigo'
-    ? REQUESTED
-    : 'harbour';
-export const paletteName: PaletteName = PALETTE_NAME;
+const PALETTE_NAMES: readonly PaletteName[] = [
+  'ultra',
+  'harbour',
+  'tide',
+  'paper',
+  'chalk',
+  'graphite',
+  'indigo'
+];
+/** Default is `ultra` (Session 41). Other known names still render, for comparison evidence. */
+export const paletteName: PaletteName = PALETTE_NAMES.includes(REQUESTED as PaletteName)
+  ? (REQUESTED as PaletteName)
+  : 'ultra';
 
 const palette: TokenSet = {
-  colors: { ...PALETTES[PALETTE_NAME] },
+  colors: { ...PALETTES[paletteName] },
   radius: { sm: 8, md: 12, lg: 16, xl: 22, pill: 999 },
   spacing: { xs: 4, sm: 8, md: 16, lg: 24, xl: 32 },
   touchTargetMin: 44,

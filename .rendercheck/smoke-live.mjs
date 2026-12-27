@@ -145,13 +145,22 @@ check(
   'overview carries no food photography (owner rule, restored in session 38)',
   [...window.document.querySelectorAll('img')].filter((n) => (n.getAttribute('src') ?? '').startsWith('data:image/jpeg')).length === 0
 );
-check('overview still names the event, its headcount and its progress', text().includes('Progress') && text().includes('of 4 done'));
-
-// — Neutral single-hue system (owner reset): computed styles in the real bundle —
-const chromeEls = [...window.document.querySelectorAll('div')].filter(
-  (n) => window.getComputedStyle(n).backgroundColor === 'rgb(10, 16, 20)'
+// Session 41 copy: "3 of 4 stages done" on the glass progress panel.
+const overviewText = text();
+check(
+  'overview still names the event, its headcount and its progress',
+  overviewText.includes('Progress') &&
+    /of 4 (stages )?done/.test(overviewText) &&
+    overviewText.includes('Hall B') &&
+    overviewText.includes('80')
 );
-check('header chrome is near-black (approved identity)', chromeEls.length >= 1, `found ${chromeEls.length}`);
+
+// — Single-hue vivid system (Session 41, ultra palette). Literals track tokens.ts: chrome #141033,
+//   brand #3a2ed0. They move with the palette, never on their own. —
+const chromeEls = [...window.document.querySelectorAll('div')].filter(
+  (n) => window.getComputedStyle(n).backgroundColor === 'rgb(20, 16, 51)'
+);
+check('header chrome is the deep ink field (ultra palette)', chromeEls.length >= 1, `found ${chromeEls.length}`);
 check('app bar names the active role', text().includes('Event host') && text().includes('Priya Sharma'));
 check(
   'no uppercase eyebrow labels anywhere',
@@ -176,7 +185,7 @@ const activeTabLabel = activeTab
   ? [...activeTab.querySelectorAll('div,span')].find((n) => (n.textContent ?? '').trim() === 'Overview')
   : null;
 const activeTabColor = activeTabLabel ? window.getComputedStyle(activeTabLabel).color : '';
-check('active tab label wears the one brand hue', activeTabColor === 'rgb(11, 58, 70)', activeTabColor);
+check('active tab label wears the one brand hue', activeTabColor === 'rgb(58, 46, 208)', activeTabColor);
 check(
   'tab bar shows three host destinations',
   [...window.document.querySelectorAll('[role="tab"]')].length === 3,

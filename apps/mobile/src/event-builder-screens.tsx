@@ -1176,18 +1176,28 @@ function ActHeader({
   const done = span.filter((state) => state === 'done').length;
   const live = span.some((state) => state === 'current');
   const range = act.from === act.to ? `Step ${act.from}` : `Steps ${act.from}–${act.to}`;
+  const ordinal = PLAN_ACTS.findIndex((entry) => entry.from === act.from) + 1;
   return (
-    <View style={actStyles.block}>
+    /* An act is a CHUNK, not a paragraph: tinted band, numbered disc, named title, done count.
+       Six bands scan as six stages instead of one long document. */
+    <View style={[actStyles.block, live && actStyles.blockLive]}>
       <View style={actStyles.row}>
-        <Text style={actStyles.title}>{act.title}</Text>
+        <View style={[actStyles.disc, live && actStyles.discLive]}>
+          <Text style={[actStyles.discText, live && actStyles.discTextLive]}>{ordinal}</Text>
+        </View>
+        <View style={actStyles.titleCol}>
+          <Text style={actStyles.title}>{act.title}</Text>
+          <Text style={actStyles.support}>
+            {range}. {act.support}
+          </Text>
+        </View>
+      </View>
+      <View style={actStyles.footRow}>
         <Text style={[actStyles.count, live && actStyles.countLive]}>
           {done} of {span.length} done
         </Text>
+        {live ? <Text style={actStyles.live}>· this is where you are</Text> : null}
       </View>
-      <Text style={actStyles.support}>
-        {range}. {act.support}
-      </Text>
-      {live ? <Text style={actStyles.live}>This is where you are</Text> : null}
     </View>
   );
 }
@@ -1296,17 +1306,59 @@ const consentStyles = StyleSheet.create({
 
 const actStyles = StyleSheet.create({
   block: {
-    marginTop: tokens.spacing.lg,
-    paddingTop: tokens.spacing.md,
-    borderTopWidth: 1,
-    borderTopColor: tokens.colors.borderStrong,
-    gap: 2
+    marginTop: tokens.spacing.md,
+    paddingHorizontal: tokens.spacing.md,
+    paddingVertical: tokens.spacing.md,
+    backgroundColor: tokens.colors.brandSubtle,
+    borderRadius: tokens.radius.lg,
+    borderLeftWidth: 3,
+    borderLeftColor: 'rgba(58, 46, 208, 0.22)',
+    gap: tokens.spacing.sm
+  },
+  blockLive: {
+    backgroundColor: '#efeaff',
+    borderLeftColor: tokens.colors.brand
   },
   row: {
     flexDirection: 'row',
-    alignItems: 'baseline',
-    justifyContent: 'space-between',
-    gap: 10
+    alignItems: 'flex-start',
+    gap: tokens.spacing.sm
+  },
+  titleCol: {
+    flexShrink: 1,
+    paddingRight: tokens.spacing.xs,
+    gap: 2
+  },
+  disc: {
+    width: 26,
+    height: 26,
+    borderRadius: 13,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'rgba(58, 46, 208, 0.14)',
+    borderWidth: 1,
+    borderColor: 'rgba(58, 46, 208, 0.35)',
+    marginTop: 2,
+    flexShrink: 0
+  },
+  discLive: {
+    backgroundColor: tokens.colors.brand,
+    borderColor: tokens.colors.brand
+  },
+  discText: {
+    ...tokens.type.labelSmall,
+    fontSize: 12,
+    color: tokens.colors.brand
+  },
+  discTextLive: {
+    color: tokens.colors.textOnBrand
+  },
+  footRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    gap: 6,
+    paddingLeft: 26 + tokens.spacing.sm
   },
   title: {
     ...tokens.type.title,
@@ -1328,8 +1380,7 @@ const actStyles = StyleSheet.create({
   },
   live: {
     ...tokens.type.labelSmall,
-    color: tokens.colors.brandBrightInk,
-    marginTop: 3
+    color: tokens.colors.brandBrightInk
   }
 });
 
@@ -1447,8 +1498,11 @@ const builderStyles = StyleSheet.create({
     gap: 2
   },
   vendorNameRow: {
+    // Name and Selected tag share a line until the name needs the width; then the tag wraps under
+    // it rather than being clipped at 320 dp.
     flexDirection: 'row',
-    alignItems: 'flex-start',
+    flexWrap: 'wrap',
+    alignItems: 'center',
     justifyContent: 'space-between',
     gap: 8
   },
