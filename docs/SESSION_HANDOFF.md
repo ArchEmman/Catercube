@@ -1,5 +1,93 @@
 # CaterCube session handoff
 
+**Update (Session 38, 2026-12-14 — preview REJECTED; provenance fixed; overview and planner rebuilt;
+all local gates green; nothing merged; awaiting approval):**
+
+The owner rejected the Session-37 preview: *"the same event-overview structure with a photo band and
+overlapping panel; that is not the substantial redesign requested"*, and noted that the planner
+grouping the report called out as pending was indeed pending. Both are addressed here, and the
+preview now proves its own provenance.
+
+### 1 · Provenance (first, because it was the first question)
+
+- `docs/PREVIEW_PROVENANCE.md` documents it. `build-live.mjs` now records the commit, whether the
+  tree was dirty, the build stamp, the token version and the **sha256 of `live.js`** into
+  `out/build.json`, and the same short commit + stamp are printed in the page title, two meta tags
+  and the on-screen build tag.
+- The two stamps: `20261227000714` was the build of `1b025da` (the pass reported); `20261227001155`
+  was a rebuild of the *same app bytes* after `10d6a5b`, which only changed the browser frame and
+  added the tag. No screen differed. The screenshot was therefore current for its commit, and the
+  report quoted a stamp that the code then changed — that is on the process, and the fix removes the
+  hand-quoted stamp entirely.
+- The preview must be opened with the cache-buster the live page itself carries: `/?v=<stamp>`.
+
+### 2 · Event overview — rebuilt, not re-skinned
+
+Photo band, overlapping panel, scrim and credit line are **deleted** (food photography is off this
+screen again, per the owner's instruction; the smoke suite now asserts *zero* JPEGs on it).
+
+New hierarchy, in reading order:
+1. **The plate** — an edge-to-edge ink band that bleeds through the 16 dp gutter and meets the
+   preview strip (square top edge, rounded bottom corners). Date, 80 guests at 44 px, venue, caterer,
+   `Progress 3 of 4 done`, the journey rail, and the live status line.
+2. **The instruction** — one sentence, set as type, no box.
+3. **The sheet** — money and safety on one paper ground separated by hairlines: Estimate with the
+   total at 34 px and a two-row ledger (Rates, Equipment), then the safety facts. No card-inside-card.
+4. **The table** — the menu, on the canvas, deliberately the quietest block.
+
+Depth is a luminance step (ink → paper → canvas), not a shadow, gradient or overlap. The previous
+pass's overlap gesture is gone; the composition change is a full-bleed band against an inset sheet.
+
+### 3 · Journey progress — three states, three carriers
+
+`StageRibbon` was rebuilt: **shape** (filled dot / ringed dot / hollow ring, as typographic glyphs so
+every renderer and every text-scale setting keeps them), **word** (`Done` / `Now` / `Next` under each
+stage), and **label weight**. Colour is now the fourth signal, never the only one. The count
+(`Progress 3 of 4 done`) sits above it.
+
+### 4 · Planner — grouping implemented
+
+- Three named acts (`PLAN_ACTS` in `event-builder.ts`): **The kitchen** (steps 1–2), **The event**
+  (3–5), **Safety, cost and send** (6–8), each with a rule above it and `n of m done` beside it.
+- A progress block above the first act: `6 of 8 steps done` + `Now on step 4 of 8` + an eight-cell
+  meter (done / current / upcoming) — the count is the fact, the meter is the shape.
+- Every `StepHeader` now carries a derived state: done (brand-subtle marker with a tick), current
+  (solid brand marker + the words "You are here"), upcoming (hairline marker).
+- State is **derived from the same draft the engine validates** (`planStepCompletion` →
+  `planStepStates` → `planProgress`), so the progress shown can never disagree with what a send
+  attempt complains about. Four new tests pin the grouping, the current/upcoming derivation, the
+  acknowledgement rule and the allergen rule.
+- `Send request to caterer` remains **enabled** at all times except during an actual send: pressing
+  it runs the real validation, shows the error summary, inline errors and scrolls to the first
+  invalid field (unchanged behaviour, re-read in this pass).
+
+### 5 · Guest count and vendors
+
+- `GuestCountControl` untouched: typeable exact count, ±1 nudge, ±10 secondary, clamped to the
+  vendor's real bounds.
+- Vendor rows now state what they are: `Sample menu: n dishes` and the line
+  **"Synthetic demo record: sample menu, not a real kitchen"** beside each fixture. The emblem tiles
+  remain illustrated marks with no people and no photography, and no row claims verification.
+
+### 6 · Evidence
+
+- `docs/ux-audit/after-v38/` — nine 320 px captures (welcome, overview, planner, planner-errors,
+  caterer orders, switcher, equipment, supervisor, host events) plus 390 px overview and planner.
+  `docs/ux-audit/after/` (Session 37) is, for this pass, the **before** set for the same screens.
+- Gates run this pass: `tsc --noEmit` clean · mobile suite **468 pass / 0 fail** · live smoke
+  **132/132** · `contrast.mjs` 51 pairs / 0 fails · renders as above.
+- **Not run / not verified:** no native device, no TalkBack, no OS font-scaling, no tablet or
+  desktop-width captures this pass; the raster harness mis-sizes raw `View` shapes (hence glyph
+  markers) and draws tab icons as empty boxes; larger-text behaviour on device remains unverified;
+  the Vercel project deploys `apps/admin`, which is *not* this preview.
+
+### 7 · Status
+
+Rejected-before, not approved-now. No merge to `93c`, no APK, no EAS, no V2-B, no production claim.
+Awaiting owner approval of the live preview.
+
+---
+
 **Update (Session 37, 2026-12-14 — colour study + spatial hero; owner brief re-opened the visual
 freeze; all gates green; nothing merged; awaiting approval of the live preview):**
 

@@ -31,6 +31,10 @@ import {
   equipmentCountGroups,
   equipmentReconciliationLines,
   equipmentReconciliationModel,
+  PLAN_ACTS,
+  planProgress,
+  planStepCompletion,
+  planStepStates,
   equipmentReturnFormState,
   errorSummaryEntries,
   eventDateIsoFromDraft,
@@ -1403,5 +1407,57 @@ describe('V1 findings round 2: custom requests, user-reported entries, submit re
     // …but its role is now advisory: every incomplete draft can still ATTEMPT a send, which is
     // what reveals errors. The always-enabled button + reveal behaviour is asserted in smoke.
     assert.equal(builderReady(validDraft()), true);
+  });
+});
+
+describe('planner grouping and step states (Session 38)', () => {
+  it('groups the eight steps into three contiguous acts that cover every step', () => {
+    assert.equal(PLAN_ACTS.length, 3);
+    assert.deepEqual(PLAN_ACTS.map((act) => [act.from, act.to]), [[1, 2], [3, 5], [6, 8]]);
+    for (let step = 1; step <= 8; step += 1) {
+      assert.equal(PLAN_ACTS.filter((act) => step >= act.from && step <= act.to).length, 1);
+    }
+  });
+
+  it('marks the first missing step current, the ones after it upcoming, and supplied ones done', () => {
+    const empty = createEmptyDraft();
+    const states = planStepStates(planStepCompletion(empty, 0));
+    assert.deepEqual(states, [
+      'current',
+      'upcoming',
+      'done',
+      'upcoming',
+      'done',
+      'done',
+      'upcoming',
+      'upcoming'
+    ]);
+    assert.deepEqual(planProgress(states), { done: 3, total: 8, currentStep: 1 });
+  });
+
+  it('counts an unacknowledged safety flag as an open step, and all eight when ready', () => {
+    const vendor = DEMO_VENDORS[0]!;
+    const filled: EventBuilderDraft = {
+      ...createEmptyDraft(),
+      vendorId: vendor.id,
+      selectedItemIds: [vendor.menuItems[0]!.id],
+      venueSummary: 'Community hall, 3rd cross, Indiranagar',
+      acceptedTerms: true
+    };
+    const open = planStepStates(planStepCompletion(filled, 1));
+    assert.equal(open[5], 'current');
+    assert.equal(planProgress(open).done, 7);
+    const ready = planStepStates(planStepCompletion(filled, 0));
+    assert.deepEqual(planProgress(ready), { done: 8, total: 8, currentStep: null });
+  });
+
+  it('asks for an allergen only when the host says there are allergies', () => {
+    const base = createEmptyDraft();
+    assert.equal(planStepCompletion(base, 0)[4], true);
+    assert.equal(planStepCompletion({ ...base, hasAllergies: true }, 0)[4], false);
+    assert.equal(
+      planStepCompletion({ ...base, hasAllergies: true, allergens: ['Peanuts'] }, 0)[4],
+      true
+    );
   });
 });

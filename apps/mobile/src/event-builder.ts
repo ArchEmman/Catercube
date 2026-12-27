@@ -346,6 +346,82 @@ export function builderReady(draft: EventBuilderDraft): boolean {
 }
 
 /**
+ * The planner's grouping and its step states (Session 38).
+ *
+ * The owner's finding was that eight numbered sections of equal weight read as one long page with
+ * no shape. The fix is not a wizard — the host's real task is to review one document, jump back to
+ * the venue, then send — but three named acts, each stating how much of itself is done, plus a
+ * per-step state the eye can follow: done, current (the first thing still missing), upcoming.
+ *
+ * State is DERIVED from the same draft the engine validates, so the progress the host sees can
+ * never disagree with what a send attempt would complain about.
+ */
+export type PlanStepState = 'done' | 'current' | 'upcoming';
+
+export interface PlanAct {
+  readonly title: string;
+  readonly support: string;
+  /** Inclusive step numbers, 1-based. */
+  readonly from: number;
+  readonly to: number;
+}
+
+export const PLAN_ACTS: readonly PlanAct[] = [
+  { title: 'The kitchen', support: 'Who cooks, and what is on the table.', from: 1, to: 2 },
+  {
+    title: 'The event',
+    support: 'How many guests, the room, and what they cannot eat.',
+    from: 3,
+    to: 5
+  },
+  {
+    title: 'Safety, cost and send',
+    support: 'Read the review, check the quote, accept the terms.',
+    from: 6,
+    to: 8
+  }
+];
+
+/** One boolean per step, in step order: has this step's required input been supplied? */
+export function planStepCompletion(
+  draft: EventBuilderDraft,
+  pendingAcknowledgements: number
+): readonly boolean[] {
+  return [
+    draft.vendorId !== null,
+    draft.selectedItemIds.length > 0,
+    draft.guestCount > 0,
+    draft.venueSummary.trim().length >= 6,
+    !draft.hasAllergies ||
+      draft.allergens.length + draft.customReportedAllergies.length > 0,
+    pendingAcknowledgements === 0,
+    draft.vendorId !== null && draft.selectedItemIds.length > 0,
+    draft.acceptedTerms
+  ];
+}
+
+export function planStepStates(completion: readonly boolean[]): readonly PlanStepState[] {
+  const firstOpen = completion.findIndex((done) => !done);
+  return completion.map((done, index) => {
+    if (done) return 'done';
+    return index === firstOpen ? 'current' : 'upcoming';
+  });
+}
+
+export function planProgress(states: readonly PlanStepState[]): {
+  done: number;
+  total: number;
+  /** 1-based number of the current step, or null when every step is complete. */
+  currentStep: number | null;
+} {
+  return {
+    done: states.filter((state) => state === 'done').length,
+    total: states.length,
+    currentStep: states.indexOf('current') === -1 ? null : states.indexOf('current') + 1
+  };
+}
+
+/**
  * Venue requirement shown BESIDE the field. The bounds and the example must match exactly what
  * `createBookingRequest` accepts (≥6 and ≤240 characters) — pinned by test so copy and engine
  * can never drift apart.

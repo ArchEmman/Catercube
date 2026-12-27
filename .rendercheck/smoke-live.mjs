@@ -142,13 +142,10 @@ check(
   Boolean(window.document.querySelector('[aria-label^="Journey: Plan complete"]'))
 );
 check(
-  'overview carries exactly one hero photograph (spatial treatment, owner brief)',
-  [...window.document.querySelectorAll('img')].filter((n) => (n.getAttribute('src') ?? '').startsWith('data:image/jpeg')).length === 1
+  'overview carries no food photography (owner rule, restored in session 38)',
+  [...window.document.querySelectorAll('img')].filter((n) => (n.getAttribute('src') ?? '').startsWith('data:image/jpeg')).length === 0
 );
-check(
-  'the hero photograph is credited in words (illustrative, synthetic demo menu)',
-  text().includes('Illustrative dish photograph') && text().includes('synthetic demo menu')
-);
+check('overview still names the event, its headcount and its progress', text().includes('Progress') && text().includes('of 4 done'));
 
 // — Neutral single-hue system (owner reset): computed styles in the real bundle —
 const chromeEls = [...window.document.querySelectorAll('div')].filter(

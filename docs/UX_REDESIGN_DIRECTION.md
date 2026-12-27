@@ -1,26 +1,18 @@
 # CaterCube visual direction note — current system + derivation history
 
-**CURRENT (Session 37, 2026-12-14) — "deep harbour": one hue, wide value range, photography as the
-second voice.** The palette and its measured rationale live in `docs/COLOR_STUDY_S37.md`; this note
-records the visual system that uses it.
+**CURRENT (Session 38, 2026-12-14) — "deep harbour", composed by ground.** The Session-37 hero
+(photograph + lapping panel) was rejected as a reskin and is gone. What the system does now:
 
-- **Surfaces alternate in value.** Paper `#FBFDFD` (raised sheets) → canvas `#EDF2F4` (app ground) →
-  ink `#081014` (hero band, event stubs, totals). Depth is a luminance step, never a shadow.
-- **One hue, two ends.** Brand petrol `#0B3A46` for actions and links; `#5FE3C8` is the same hue's
-  bright end for the current stage, the completed rail and live dots on ink; `#0A6F5F` is its
-  light-surface twin for small signal labels ("Next step"). Nothing else is coloured except real
-  statuses (safe/warn/danger), always with words.
-- **The spatial treatment (one per screen).** The host hero is the ordered dish photograph above a
-  solid ink panel that laps it — the image gives material and depth, the panel guarantees legibility.
-  Fallback is a plain ink tile (reduced transparency, unknown preference, missing asset). No
-  gradients; no translucent type over imagery anywhere else in the app.
-- **Type as illustration.** Newsreader 400/600 for display (42/44 at the top of the scale, tracking
-  −1.0), IBM Plex Sans 400/600 for everything operational, tabular figures for money and counts.
-  Both OFL 1.1, bundled locally.
-- **Hairline sheets, not card grids.** Sections share one left edge with hairline separation; the one
-  instruction on a screen ("Next step") is set as type with a signal label.
-- **Motion and state.** 120/180/240 ms tokens; press feedback scale 0.98 + tone change on primary,
-  secondary, chip and CTA; reduced-motion gating unchanged.
+- **Composition, not decoration.** The event screen opens on an **edge-to-edge ink band** that bleeds
+  through the content gutter; everything below is inset on the canvas. Depth is a luminance step
+  (ink → paper → canvas), never a shadow, gradient or overlap. One paper sheet holds the money and
+  the safety facts, separated by hairlines; the menu sits quietly on the canvas as reference.
+- **Photography is off the event overview.** Dish photographs remain only where a host is choosing
+  food (planner rows), and every synthetic fixture states that it is synthetic in words.
+- **Progress carries three states three ways** — shape, word (`Done` / `Now` / `Next`), weight.
+- **The planner has three acts** with their own progress counts, and a derived per-step state, so the
+  page has a silhouette instead of eight equal sections.
+- Palette, type and motion are unchanged from the study in `docs/COLOR_STUDY_S37.md`.
 
 **Status: awaiting owner approval of the live preview. No merge, no APK/EAS, no V2-B.**
 

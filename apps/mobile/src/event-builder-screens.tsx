@@ -37,6 +37,11 @@ import {
   equipmentReconciliationLines,
   equipmentReconciliationModel,
   customEntryAddFailure,
+  PLAN_ACTS,
+  planProgress,
+  planStepCompletion,
+  planStepStates,
+  type PlanStepState,
   type BuilderFieldSection,
   type DemoEquipmentReturnInput,
   type EquipmentItemCounts,
@@ -181,6 +186,15 @@ export function PlanEventCard({
   const vendor = vendors.find((v) => v.id === draft.vendorId) ?? null;
   const quote = vendor ? builderQuote(draft, vendors) : null;
   const review = builderSafetyReview(draft, vendors);
+  // Progress is derived from the same draft the engine validates, so it cannot disagree with a
+  // send attempt. `pendingAcknowledgements` counts only flags that actually demand a tick.
+  const pendingAcknowledgements = review.flags.filter(
+    (flag: SafetyFlag) =>
+      flag.requiresClientAcknowledgement &&
+      !draft.acknowledgedFlagIds.includes(flag.id)
+  ).length;
+  const stepStates = planStepStates(planStepCompletion(draft, pendingAcknowledgements));
+  const progress = planProgress(stepStates);
   const dateLabel = formatEventDate(eventDateIsoFromDraft(draft, new Date().toISOString()));
 
   // Focus/scroll targets for a failed send attempt.
@@ -359,8 +373,39 @@ export function PlanEventCard({
         uses the same rules as the real product, and the caterer decides next.
       </Text>
 
+      {/* Progress in words AND marks: the count is the fact, the meter is the shape. */}
+      <View style={builderStyles.progressBlock}>
+        <View style={builderStyles.progressHead}>
+          <Text style={builderStyles.progressCount}>
+            {progress.done} of {progress.total} steps done
+          </Text>
+          <Text style={builderStyles.progressNow}>
+            {progress.currentStep === null
+              ? 'Ready to send'
+              : `Now on step ${progress.currentStep} of ${progress.total}`}
+          </Text>
+        </View>
+        <View
+          style={builderStyles.progressMeter}
+          accessibilityElementsHidden
+          importantForAccessibility="no"
+        >
+          {stepStates.map((state, index) => (
+            <View
+              key={index}
+              style={[
+                builderStyles.progressCell,
+                state === 'done' && builderStyles.progressCellDone,
+                state === 'current' && builderStyles.progressCellCurrent
+              ]}
+            />
+          ))}
+        </View>
+      </View>
+
+      <ActHeader act={PLAN_ACTS[0]!} states={stepStates} />
       <View style={builderStyles.section}>
-        <StepHeader step="1" title="Choose the caterer" />
+        <StepHeader step="1" title="Choose the caterer" state={stepStates[0]} />
         {vendors.map((option) => (
           <Pressable
             key={option.id}
@@ -407,6 +452,13 @@ export function PlanEventCard({
               </View>
               <Text style={builderStyles.body}>
                 {option.cuisines.join(', ')}. Serves {option.minGuests}–{option.maxGuests} guests.
+                {'\n'}
+                Sample menu: {option.menuItems.length} dishes.
+              </Text>
+              {/* Truth beside the identity: these kitchens are fixtures in a pilot, and the row
+                  says so before the host invests attention in it. Never a verification claim. */}
+              <Text style={builderStyles.syntheticNote}>
+                Synthetic demo record: sample menu, not a real kitchen
               </Text>
             </View>
           </Pressable>
@@ -419,7 +471,7 @@ export function PlanEventCard({
             ref={setSectionRef('menu')}
             style={builderStyles.section}
           >
-            <StepHeader step="2" title="Pick the dishes" />
+            <StepHeader step="2" title="Pick the dishes" state={stepStates[1]} />
             <Text style={builderStyles.body}>
               Per-plate price and allergen information come from the caterer's declared menu.
             </Text>
@@ -538,8 +590,9 @@ export function PlanEventCard({
             <FieldError message={fieldErrors?.menuSelections} />
           </View>
 
+          <ActHeader act={PLAN_ACTS[1]!} states={stepStates} />
           <View ref={setSectionRef('guests')} style={builderStyles.section}>
-            <StepHeader step="3" title="Guests and day" />
+            <StepHeader step="3" title="Guests and day" state={stepStates[2]} />
             {/* Precision + speed: type the exact count (numeric keypad), ±1 for nudges,
                 secondary ±10 for big moves — clamped to this vendor's real bounds. */}
             <GuestCountControl
@@ -578,7 +631,7 @@ export function PlanEventCard({
           </View>
 
           <View ref={setSectionRef('venue')} style={builderStyles.section}>
-            <StepHeader step="4" title="Where" />
+            <StepHeader step="4" title="Where" state={stepStates[3]} />
             {/* The requirement sits BESIDE the field (V1 findings round 2): the same bounds
                 and example the engine enforces, stated before any send attempt. */}
             <Text style={builderStyles.body}>{VENUE_REQUIREMENT_HINT}</Text>
@@ -605,7 +658,7 @@ export function PlanEventCard({
             }}
             style={builderStyles.section}
           >
-            <StepHeader step="5" title="Allergies and dietary needs" />
+            <StepHeader step="5" title="Allergies and dietary needs" state={stepStates[4]} />
             <Chip
               label="Guests with allergies expected"
               selected={draft.hasAllergies}
@@ -783,8 +836,9 @@ export function PlanEventCard({
             <FieldError message={fieldErrors?.freeTextNotes} />
           </View>
 
+          <ActHeader act={PLAN_ACTS[2]!} states={stepStates} />
           <View ref={setSectionRef('safety')} style={builderStyles.section}>
-            <StepHeader step="6" title="Safety review" />
+            <StepHeader step="6" title="Safety review" state={stepStates[5]} />
             {review.flags.length === 0 ? (
               <Text style={builderStyles.body}>
                 No dietary conflicts detected so far. The review runs again when you send the
@@ -824,7 +878,7 @@ export function PlanEventCard({
 
           {quote ? (
             <View style={builderStyles.section}>
-              <StepHeader step="7" title="Quote" support="An estimate, not a bill." />
+              <StepHeader step="7" title="Quote" support="An estimate, not a bill." state={stepStates[6]} />
               <View style={builderStyles.quoteTable}>
                 <View style={builderStyles.quoteRow}>
                   <Text style={builderStyles.quoteRowLabel}>Menu subtotal</Text>
@@ -868,7 +922,7 @@ export function PlanEventCard({
           ) : null}
 
           <View ref={setSectionRef('terms')} style={builderStyles.section}>
-            <StepHeader step="8" title="Pilot terms" />
+            <StepHeader step="8" title="Pilot terms" state={stepStates[7]} />
             <Text style={builderStyles.termsText}>{BOOKING_TERMS_TEXT}</Text>
             <Chip
               label="I accept the pilot booking terms"
@@ -1002,22 +1056,79 @@ export function EventTimeline({ status }: { status: string }): React.JSX.Element
  * Real step header: the number is part of the sequence (this planner is a linear 8-step job), the
  * title names the step, and the support line says what the step is for. No uppercase eyebrow.
  */
+/**
+ * A step's state is carried three ways at once — the marker's fill, the glyph inside it, and the
+ * words beside the title — so progress never depends on colour alone:
+ *   done      brand-subtle marker, tick glyph
+ *   current   solid brand marker, the number, and the words "You are here"
+ *   upcoming  hairline marker, the number, no word
+ */
 function StepHeader({
   step,
   title,
-  support
+  support,
+  state
 }: {
   step: string;
   title: string;
   support?: string;
+  state?: PlanStepState | undefined;
 }): React.JSX.Element {
+  const markerState =
+    state === 'done'
+      ? stepStyles.markerDone
+      : state === 'current'
+        ? stepStyles.markerCurrent
+        : stepStyles.markerUpcoming;
+  const numberState =
+    state === 'current' ? stepStyles.numberCurrent : state === 'done' ? stepStyles.numberDone : null;
   return (
-    <View style={stepStyles.header}>
-      <Text style={stepStyles.number}>{step}</Text>
+    <View
+      style={stepStyles.header}
+      accessibilityLabel={`Step ${step}, ${title}${
+        state === 'done' ? ', done' : state === 'current' ? ', you are here' : ''
+      }`}
+    >
+      <View style={[stepStyles.marker, markerState]}>
+        {state === 'done' ? (
+          <View accessibilityElementsHidden importantForAccessibility="no">
+            <Icon name="check" size={12} strokeWidth={2.6} color={tokens.colors.brand} />
+          </View>
+        ) : (
+          <Text style={[stepStyles.number, numberState]}>{step}</Text>
+        )}
+      </View>
       <View style={stepStyles.textCol}>
-        <Text style={builderStyles.sectionTitle}>{title}</Text>
+        <View style={stepStyles.titleRow}>
+          <Text style={builderStyles.sectionTitle}>{title}</Text>
+          {state === 'current' ? <Text style={stepStyles.nowTag}>You are here</Text> : null}
+        </View>
         {support ? <Text style={builderStyles.body}>{support}</Text> : null}
       </View>
+    </View>
+  );
+}
+
+/** One of the planner's three acts: a named span of steps and how much of it is done. */
+function ActHeader({
+  act,
+  states
+}: {
+  act: (typeof PLAN_ACTS)[number];
+  states: readonly PlanStepState[];
+}): React.JSX.Element {
+  const span = states.slice(act.from - 1, act.to);
+  const done = span.filter((state) => state === 'done').length;
+  const live = span.some((state) => state === 'current');
+  return (
+    <View style={actStyles.block}>
+      <View style={actStyles.row}>
+        <Text style={actStyles.title}>{act.title}</Text>
+        <Text style={[actStyles.count, live && actStyles.countLive]}>
+          {done} of {span.length} done
+        </Text>
+      </View>
+      <Text style={actStyles.support}>{act.support}</Text>
     </View>
   );
 }
@@ -1028,15 +1139,84 @@ const stepStyles = StyleSheet.create({
     alignItems: 'flex-start',
     gap: 12
   },
+  marker: {
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: 1
+  },
+  markerUpcoming: {
+    borderWidth: 1,
+    borderColor: tokens.colors.borderStrong,
+    backgroundColor: 'transparent'
+  },
+  markerCurrent: {
+    backgroundColor: tokens.colors.brand
+  },
+  markerDone: {
+    backgroundColor: tokens.colors.brandSubtle
+  },
   number: {
-    ...tokens.type.label,
-    color: tokens.colors.brand,
-    width: 16,
-    paddingTop: 3
+    ...tokens.type.labelSmall,
+    fontSize: 11,
+    color: tokens.colors.textSecondary
+  },
+  numberCurrent: {
+    color: tokens.colors.textOnBrand
+  },
+  numberDone: {
+    color: tokens.colors.brand
   },
   textCol: {
     flex: 1,
     gap: 2
+  },
+  titleRow: {
+    flexDirection: 'row',
+    alignItems: 'baseline',
+    justifyContent: 'space-between',
+    gap: 8
+  },
+  nowTag: {
+    ...tokens.type.labelSmall,
+    color: tokens.colors.brandBrightInk,
+    flexShrink: 0
+  }
+});
+
+const actStyles = StyleSheet.create({
+  block: {
+    marginTop: tokens.spacing.lg,
+    paddingTop: tokens.spacing.md,
+    borderTopWidth: 1,
+    borderTopColor: tokens.colors.borderStrong,
+    gap: 2
+  },
+  row: {
+    flexDirection: 'row',
+    alignItems: 'baseline',
+    justifyContent: 'space-between',
+    gap: 10
+  },
+  title: {
+    ...tokens.type.title,
+    fontSize: 22,
+    lineHeight: 28,
+    color: tokens.colors.textPrimary,
+    flexShrink: 1
+  },
+  count: {
+    ...tokens.type.labelSmall,
+    color: tokens.colors.textSecondary
+  },
+  countLive: {
+    color: tokens.colors.brandBrightInk
+  },
+  support: {
+    ...tokens.type.caption,
+    color: tokens.colors.textSecondary
   }
 });
 
@@ -1080,6 +1260,46 @@ const builderStyles = StyleSheet.create({
     // Section role: Newsreader — hospitality voice on structure; data stays Plex.
     ...tokens.type.section,
     color: tokens.colors.textPrimary
+  },
+  syntheticNote: {
+    ...tokens.type.labelSmall,
+    color: tokens.colors.textSecondary
+  },
+  progressBlock: {
+    gap: 8,
+    paddingTop: tokens.spacing.sm
+  },
+  progressHead: {
+    flexDirection: 'row',
+    alignItems: 'baseline',
+    justifyContent: 'space-between',
+    gap: 10
+  },
+  progressCount: {
+    ...tokens.type.bodyStrong,
+    color: tokens.colors.textPrimary
+  },
+  progressNow: {
+    ...tokens.type.labelSmall,
+    color: tokens.colors.brandBrightInk,
+    flexShrink: 1,
+    textAlign: 'right'
+  },
+  progressMeter: {
+    flexDirection: 'row',
+    gap: 4
+  },
+  progressCell: {
+    flex: 1,
+    height: 4,
+    borderRadius: 2,
+    backgroundColor: tokens.colors.border
+  },
+  progressCellDone: {
+    backgroundColor: tokens.colors.brand
+  },
+  progressCellCurrent: {
+    backgroundColor: tokens.colors.brandBrightInk
   },
   vendorRow: {
     alignItems: 'flex-start',

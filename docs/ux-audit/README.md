@@ -17,6 +17,8 @@ The screen-by-screen audit that preceded the code is `docs/UX_SCREEN_AUDIT_V2.md
 | `rejected-s34/*-320.png` | The **Session-34** neutral build (also not approved) — kept so the chain of evidence is auditable |
 | `after/{welcome,overview,planner,caterer-orders,switcher,equipment,supervisor,host-events}-320.png` | The **Session-37** "deep harbour" system (photo-backed hero, ink stubs, paper sheets), same pages, same width |
 
+| `after-v38/{welcome,overview,planner,planner-errors,caterer-orders,switcher,equipment,supervisor,host-events}-320.png` | **Session 38** — the composition rebuilt: edge-to-edge ink plate, one paper sheet for money and safety, the menu quiet on canvas, planner acts with derived step states. **This is the set the `after/` row above is compared against**: for this pass `after/` is the BEFORE. |
+| `after-v38/{overview,planner}-390.png` | The same two screens at 390 px, to check the band, sheet and act rules at a second width. |
 The owner's own 11 device screenshots (`Screenshot_20261214-*`) remain the primary "before"
 evidence for the original app; these folders are same-rasterizer, same-width comparisons of the
 three candidate builds.

@@ -10,6 +10,8 @@
  * provider URL/key/flag — so the app resolves to `demo_only` and every call stays local.
  */
 import { build } from 'esbuild';
+import { createHash } from 'node:crypto';
+import { execFileSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
@@ -102,11 +104,24 @@ await build({
   ]
 });
 
+/* Provenance, not decoration: the served page must name the commit its bytes came from and the
+   hash of those bytes, so "which build am I looking at" is answerable without trusting anyone. */
+const git = (args) => {
+  try {
+    return execFileSync('git', args, { cwd: fileURLToPath(new URL('..', import.meta.url)), encoding: 'utf8' }).trim();
+  } catch {
+    return '';
+  }
+};
+const COMMIT = git(['rev-parse', 'HEAD']);
+const COMMIT_SHORT = COMMIT.slice(0, 7);
+const DIRTY = git(['status', '--porcelain']) ? 'dirty' : 'clean';
 const BUILD_STAMP = new Date().toISOString().replace(/[^0-9]/g, '').slice(0, 14);
 const liveHtml = `<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>CaterCube pilot · LIVE interactive preview · build ${BUILD_STAMP}</title>
-<meta name="build" content="${BUILD_STAMP} · tokens v7 deep harbour">
+<title>CaterCube pilot · LIVE interactive preview · ${COMMIT_SHORT} · ${BUILD_STAMP}</title>
+<meta name="build" content="${COMMIT_SHORT} ${DIRTY} ${BUILD_STAMP} tokens-v8">
+<meta name="commit" content="${COMMIT}">
 <style>
   html,body{margin:0;padding:0;height:100%;background:#0a1014;font-family:system-ui,-apple-system,"Segoe UI",sans-serif}
   /* 100% first, then 100dvh where supported: on a phone browser the dynamic viewport keeps the
@@ -140,8 +155,22 @@ const liveHtml = `<!doctype html><html lang="en"><head><meta charset="utf-8">
   @media (prefers-reduced-motion:reduce){#buildtag{animation:none;opacity:.5}}
 </style></head><body>
 <div id="phone"><div id="root" style="height:100%"></div></div>
-<div id="buildtag">build ${BUILD_STAMP} · v7</div>
+<div id="buildtag">${COMMIT_SHORT}${DIRTY === 'dirty' ? '+dirty' : ''} · ${BUILD_STAMP}</div>
 <script src="live.js?v=${BUILD_STAMP}"></script>
 </body></html>`;
 writeFileSync(fileURLToPath(new URL('./out/live.html', import.meta.url)), liveHtml);
-console.log(`live preview bundle + page written to .rendercheck/out/ (build ${BUILD_STAMP})`);
+
+const bundleBytes = readFileSync(fileURLToPath(new URL('./out/live.js', import.meta.url)));
+const BUNDLE_SHA = createHash('sha256').update(bundleBytes).digest('hex');
+const manifest = {
+  commit: COMMIT,
+  commitShort: COMMIT_SHORT,
+  workingTree: DIRTY,
+  stamp: BUILD_STAMP,
+  tokens: 'v8',
+  bundle: { file: 'live.js', bytes: bundleBytes.length, sha256: BUNDLE_SHA },
+  builtAt: new Date().toISOString()
+};
+writeFileSync(fileURLToPath(new URL('./out/build.json', import.meta.url)), JSON.stringify(manifest, null, 2));
+console.log(`live preview bundle + page written to .rendercheck/out/`);
+console.log(`  commit ${COMMIT_SHORT} (${DIRTY}) · build ${BUILD_STAMP} · live.js sha256 ${BUNDLE_SHA.slice(0, 16)}…`);
