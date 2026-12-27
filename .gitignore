@@ -31,3 +31,6 @@ yarn-error.log*
 coverage/
 playwright-report/
 test-results/
+
+# owner-supplied UX reference pack (unsealed locally; never committed)
+.ux-ref/
