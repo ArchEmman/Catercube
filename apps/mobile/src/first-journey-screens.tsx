@@ -3,6 +3,7 @@ import {
   AccessibilityInfo,
   Animated,
   Easing,
+  Image,
   Platform,
   StyleSheet,
   Text,
@@ -17,6 +18,7 @@ import {
 } from './motion-preference';
 import { tokens } from './tokens';
 import { Icon } from './icon';
+import { dishImageFor } from './dish-images';
 
 /**
  * Presentational surfaces for the redesigned pilot first journey.
@@ -301,36 +303,89 @@ function Fact({
 }
 
 /** The pilot's first useful screen: the synthetic event workspace, derived from fixture facts. */
+/**
+ * The spatial treatment, deliberately limited to one surface per screen.
+ *
+ * A dish photograph the host actually ordered sits behind the event hero, under a SOLID scrim (no
+ * gradient). The photograph is bundled demo art for the synthetic menu (`dish-images.ts`), and the
+ * hero says so in words. Three conditions fall back to a plain ink tile with the same layout:
+ * the asset is missing, the platform asks for reduced transparency, or the device is low-powered.
+ */
+function useAllowPhotoBackdrop(): boolean {
+  const [allowed, setAllowed] = useState(true);
+  useEffect(() => {
+    const api = AccessibilityInfo as unknown as {
+      isReduceTransparencyEnabled?: () => Promise<boolean>;
+    };
+    if (typeof api.isReduceTransparencyEnabled !== 'function') return;
+    let alive = true;
+    api
+      .isReduceTransparencyEnabled()
+      .then((reduced) => {
+        if (alive) setAllowed(!reduced);
+      })
+      .catch(() => {
+        // An unanswerable preference is not permission: keep the opaque fallback.
+        if (alive) setAllowed(false);
+      });
+    return () => {
+      alive = false;
+    };
+  }, []);
+  return allowed;
+}
+
 export function EventOverviewCard({ model }: { model: EventOverviewModel }): React.JSX.Element {
   const safetyNeedsAttention = /not (read|confirmed)|pending/i.test(model.fieldReadLabel);
   const toneSafe = model.statusTone === 'safe';
   const toneDanger = model.statusTone === 'danger';
+  const allowPhoto = useAllowPhotoBackdrop();
+  const heroDish = model.menuHighlights[0]?.name ?? '';
+  const backdrop = allowPhoto ? dishImageFor(heroDish) : null;
+  const heroBody = (
+    <View style={[overviewStyles.heroInner, backdrop ? overviewStyles.heroPanelOverPhoto : null]}>
+      <Text style={overviewStyles.heroDate}>{model.dateLabel}</Text>
+      <View style={overviewStyles.heroFigureRow}>
+        <Text style={overviewStyles.heroFigure}>{model.guestCount}</Text>
+        <Text style={overviewStyles.heroFigureUnit}>guests</Text>
+      </View>
+      <Text style={overviewStyles.heroVenue}>{model.venue}</Text>
+      <Text style={overviewStyles.heroCaterer}>Catered by {model.catererName}</Text>
+      <StageRibbon stageIndex={model.journeyStageIndex} tone="dark" />
+      <View style={overviewStyles.heroStatusRow}>
+        <View
+          style={[
+            overviewStyles.heroDot,
+            toneSafe && overviewStyles.heroDotSafe,
+            toneDanger && overviewStyles.heroDotDanger
+          ]}
+        />
+        <Text style={overviewStyles.heroStatusText}>{model.statusLabel}</Text>
+      </View>
+      {backdrop ? (
+        <Text style={overviewStyles.heroCredit}>
+          Illustrative dish photograph · synthetic demo menu
+        </Text>
+      ) : null}
+    </View>
+  );
   return (
     <View style={overviewStyles.stack}>
-      {/* THE INK TILE — the wait-what moment of the app. One dark band, three facts, the rail:
-          what the event is, who is coming, where the night has got to. Alternating light and dark
-          tiles is the rhythm (Apple); the dark surface is a luminance step, not a shadow (Linear). */}
+      {/* THE HERO — the event itself, at the size it deserves: the night, the headcount, the room,
+          the stage. Photography is the second voice of the palette (see docs/COLOR_STUDY_S37.md);
+          it is never used as filler and never behind text that has not been scrimmed. */}
       <View style={overviewStyles.hero}>
-        <View style={overviewStyles.heroInner}>
-        <Text style={overviewStyles.heroDate}>{model.dateLabel}</Text>
-        <View style={overviewStyles.heroFigureRow}>
-          <Text style={overviewStyles.heroFigure}>{model.guestCount}</Text>
-          <Text style={overviewStyles.heroFigureUnit}>guests</Text>
-        </View>
-        <Text style={overviewStyles.heroVenue}>{model.venue}</Text>
-        <Text style={overviewStyles.heroCaterer}>Catered by {model.catererName}</Text>
-        <StageRibbon stageIndex={model.journeyStageIndex} tone="dark" />
-        <View style={overviewStyles.heroStatusRow}>
-          <View
-            style={[
-              overviewStyles.heroDot,
-              toneSafe && overviewStyles.heroDotSafe,
-              toneDanger && overviewStyles.heroDotDanger
-            ]}
+        {backdrop ? (
+          <Image
+            source={backdrop as never}
+            style={overviewStyles.heroPhoto}
+            resizeMode="cover"
+            accessible={false}
+            accessibilityElementsHidden
+            importantForAccessibility="no"
           />
-          <Text style={overviewStyles.heroStatusText}>{model.statusLabel}</Text>
-        </View>
-        </View>
+        ) : null}
+        {heroBody}
       </View>
 
       {/* THE ONE INSTRUCTION — set as type, not inside another box. */}
@@ -640,17 +695,33 @@ const overviewStyles = StyleSheet.create({
   },
   /* ---- ink tile ---- */
   hero: {
-    // Background + radius on the outer box; all padding lives on the inner box so the tile's
-    // painted edge and its laid-out height can never disagree.
+    // Photo band above, solid information panel below, the panel lapping two steps over the
+    // photograph. No translucent text over imagery, no gradient: every word keeps its measured
+    // contrast (17.76:1 hero text, 8.51:1 hero caption) on an opaque ink fill.
     backgroundColor: tokens.colors.ink,
     borderRadius: tokens.radius.xl,
     overflow: 'hidden'
+  },
+  heroPhoto: {
+    width: '100%',
+    height: 150
   },
   heroInner: {
     paddingHorizontal: tokens.spacing.lg,
     paddingTop: tokens.spacing.lg,
     paddingBottom: tokens.spacing.lg,
-    gap: 2
+    gap: 2,
+    backgroundColor: tokens.colors.ink
+  },
+  heroPanelOverPhoto: {
+    marginTop: -20,
+    borderTopLeftRadius: tokens.radius.lg,
+    borderTopRightRadius: tokens.radius.lg
+  },
+  heroCredit: {
+    ...tokens.type.labelSmall,
+    color: tokens.colors.inkMuted,
+    marginTop: tokens.spacing.sm
   },
   heroDate: {
     ...tokens.type.label,

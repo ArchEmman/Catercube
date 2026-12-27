@@ -15,11 +15,13 @@
  *   • Chrome is near-black per the approved cube-logo identity: neutral ink, not a second hue.
  *
  * Contrast is computed, not eyeballed (`.rendercheck/contrast.mjs` +
- * `src/signin-contrast.test.ts`):
- *   ink/canvas 16.02 · ink/surface 18.18 · secondary/canvas 6.74 · secondary/surface 7.65
- *   white/brand 11.10 · brand/canvas 9.78 · safe 5.56 on safeBg, 5.80 on canvas
- *   warn 5.61 on warnBg, 5.58 on canvas · danger 6.35 on dangerBg, 7.45 on surface
- *   white/chrome 19.22 · inactive tab 11.05 on chrome · control border 3.95 canvas / 4.48 surface
+ * `src/signin-contrast.test.ts`) — v7 "deep harbour", see `docs/COLOR_STUDY_S37.md`:
+ *   ink/canvas 16.52 · ink/paper 18.27 · ink/brandSubtle 15.27
+ *   secondary on canvas/paper/surface/subtle 6.78/7.49/7.65/6.34
+ *   white/brand 12.30 · white/brandPressed 15.11 · brand on canvas 10.90, on paper 12.04
+ *   inkText/ink 17.76 · inkMuted/ink 8.51 · brandBright/ink 12.16 · brandBrightInk/surface 6.08
+ *   safe 5.56 safeBg · warn 5.61 warnBg · danger 6.35 dangerBg
+ *   borderStrong/surface 4.54, /canvas 4.02 · focusRing/surface 7.33
  *
  * TYPE — two families, both OFL 1.1, bundled locally in `assets/fonts` (no network fonts):
  *   • Newsreader (Production Type, OFL 1.1) for display, screen titles and section titles. An
@@ -47,6 +49,8 @@ export interface TokenSet {
   readonly colors: {
     /** App ground behind content. */
     readonly canvas: string;
+    /** The raised paper surface: one step lighter than canvas, used for content sheets. */
+    readonly paper: string;
     /** Raised content surface (the few sheets that group a job). */
     readonly surface: string;
     /** Sunken neutral: contextual blocks, selected rows, secondary chrome. */
@@ -85,6 +89,9 @@ export interface TokenSet {
     readonly brandBrightInk: string;
     /** Keyboard/focus ring (web + hardware keyboards); never the only state cue. */
     readonly focusRing: string;
+    /** Solid scrims over photography. Never a gradient; always paired with an opaque fallback. */
+    readonly scrim: string;
+    readonly scrimSoft: string;
     /** Neutral pressed overlay for secondary/ghost controls. */
     readonly pressOverlay: string;
   };
@@ -137,33 +144,36 @@ export interface TokenSet {
 
 const palette: TokenSet = {
   colors: {
-    canvas: '#eef1f3',
+    canvas: '#edf2f4',
+    paper: '#fbfdfd',
     surface: '#ffffff',
-    subtle: '#e6eaee',
-    brand: '#0f4150',
-    brandPressed: '#0a2f3b',
-    brandSubtle: '#e2ecef',
-    textPrimary: '#12161a',
-    textSecondary: '#4d545e',
+    subtle: '#e4ebee',
+    brand: '#0b3a46',
+    brandPressed: '#072a34',
+    brandSubtle: '#ddebee',
+    textPrimary: '#0a1418',
+    textSecondary: '#4a555c',
     textOnBrand: '#ffffff',
-    border: '#d8dee4',
-    borderStrong: '#6f7883',
+    border: '#d5dee2',
+    borderStrong: '#6b7880',
     safe: '#146b3a',
     safeBg: '#e3efe7',
     warn: '#8a5300',
     warnBg: '#fbf0de',
     danger: '#9e2b20',
     dangerBg: '#fbe9e7',
-    chrome: '#0c0f12',
-    pressOverlay: 'rgba(18, 22, 26, 0.06)',
-    ink: '#0b1114',
-    inkRaised: '#151d21',
-    inkText: '#f4f8f9',
-    inkMuted: '#9fb0b6',
+    chrome: '#0a1014',
+    pressOverlay: 'rgba(10, 20, 24, 0.06)',
+    ink: '#081014',
+    inkRaised: '#102028',
+    inkText: '#f2f7f8',
+    inkMuted: '#9db0b6',
     inkBorder: 'rgba(255, 255, 255, 0.12)',
-    brandBright: '#7fe0cf',
-    brandBrightInk: '#0b4b45',
-    focusRing: '#12666f'
+    brandBright: '#5fe3c8',
+    brandBrightInk: '#0a6f5f',
+    focusRing: '#0b5f6b',
+    scrim: 'rgba(8, 16, 20, 0.74)',
+    scrimSoft: 'rgba(8, 16, 20, 0.56)'
   },
   radius: { sm: 8, md: 12, lg: 16, xl: 22, pill: 999 },
   spacing: { xs: 4, sm: 8, md: 16, lg: 24, xl: 32 },

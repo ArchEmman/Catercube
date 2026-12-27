@@ -1,5 +1,34 @@
 # CaterCube visual direction note — current system + derivation history
 
+**CURRENT (Session 37, 2026-12-14) — "deep harbour": one hue, wide value range, photography as the
+second voice.** The palette and its measured rationale live in `docs/COLOR_STUDY_S37.md`; this note
+records the visual system that uses it.
+
+- **Surfaces alternate in value.** Paper `#FBFDFD` (raised sheets) → canvas `#EDF2F4` (app ground) →
+  ink `#081014` (hero band, event stubs, totals). Depth is a luminance step, never a shadow.
+- **One hue, two ends.** Brand petrol `#0B3A46` for actions and links; `#5FE3C8` is the same hue's
+  bright end for the current stage, the completed rail and live dots on ink; `#0A6F5F` is its
+  light-surface twin for small signal labels ("Next step"). Nothing else is coloured except real
+  statuses (safe/warn/danger), always with words.
+- **The spatial treatment (one per screen).** The host hero is the ordered dish photograph above a
+  solid ink panel that laps it — the image gives material and depth, the panel guarantees legibility.
+  Fallback is a plain ink tile (reduced transparency, unknown preference, missing asset). No
+  gradients; no translucent type over imagery anywhere else in the app.
+- **Type as illustration.** Newsreader 400/600 for display (42/44 at the top of the scale, tracking
+  −1.0), IBM Plex Sans 400/600 for everything operational, tabular figures for money and counts.
+  Both OFL 1.1, bundled locally.
+- **Hairline sheets, not card grids.** Sections share one left edge with hairline separation; the one
+  instruction on a screen ("Next step") is set as type with a signal label.
+- **Motion and state.** 120/180/240 ms tokens; press feedback scale 0.98 + tone change on primary,
+  secondary, chip and CTA; reduced-motion gating unchanged.
+
+**Status: awaiting owner approval of the live preview. No merge, no APK/EAS, no V2-B.**
+
+---
+
+## Superseded history
+
+
 **CURRENT (Session 36, 2026-12-14) — "alive but on-task": the ink-tile system.** Session 35 was
 rejected as lifeless. The concept now comes from research into seven reference products
 (`docs/UX_BRAND_RESEARCH_S36.md`): they share one surface rhythm, type that does the shouting, a

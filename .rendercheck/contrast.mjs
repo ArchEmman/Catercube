@@ -11,14 +11,14 @@ const ratio = (a, b) => {
 };
 const T = {
   // Session-35 palette: cool neutrals, one brand hue (petrol), status colours only on statuses.
-  canvas: '#eef1f3', surface: '#ffffff', subtle: '#e6eaee', brand: '#0f4150',
-  brandPressed: '#0a2f3b', brandSubtle: '#e2ecef', textPrimary: '#12161a', textSecondary: '#4d545e',
-  textOnBrand: '#ffffff', border: '#d8dee4', borderStrong: '#6f7883',
+  // Session-37 "deep harbour" (docs/COLOR_STUDY_S37.md).
+  canvas: '#edf2f4', paper: '#fbfdfd', surface: '#ffffff', subtle: '#e4ebee', brand: '#0b3a46',
+  brandPressed: '#072a34', brandSubtle: '#ddebee', textPrimary: '#0a1418', textSecondary: '#4a555c',
+  textOnBrand: '#ffffff', border: '#d5dee2', borderStrong: '#6b7880',
   safe: '#146b3a', safeBg: '#e3efe7', warn: '#8a5300', warnBg: '#fbf0de',
-  danger: '#9e2b20', dangerBg: '#fbe9e7', chrome: '#0c0f12',
-  // Session-36 ink tiles + brand punctuation (Apple-tile rhythm, Linear luminance stacking).
-  ink: '#0b1114', inkRaised: '#151d21', inkText: '#f4f8f9', inkMuted: '#9fb0b6',
-  brandBright: '#7fe0cf', brandBrightInk: '#0b4b45', focusRing: '#12666f'
+  danger: '#9e2b20', dangerBg: '#fbe9e7', chrome: '#0a1014',
+  ink: '#081014', inkRaised: '#102028', inkText: '#f2f7f8', inkMuted: '#9db0b6',
+  brandBright: '#5fe3c8', brandBrightInk: '#0a6f5f', focusRing: '#0b5f6b'
 };
 const pairs = [
   ['body text on card', T.textSecondary, T.surface, 13, 'normal'],
@@ -65,7 +65,15 @@ const pairs = [
   ['bright brand figure on ink', T.brandBright, T.inkRaised, 28, 'bold'],
   ['bright brand on light surface', T.brandBrightInk, T.surface, 13, 'normal'],
   ['bright brand on canvas', T.brandBrightInk, T.canvas, 13, 'normal'],
-  ['focus ring on surface (UI)', T.focusRing, T.surface, 15, 'normal', 'ui']
+  ['focus ring on surface (UI)', T.focusRing, T.surface, 15, 'normal', 'ui'],
+  // Session-37 additions: the paper sheet and the signal end on light surfaces.
+  ['body text on paper', T.textSecondary, T.paper, 16, 'normal'],
+  ['heading on paper', T.textPrimary, T.paper, 22, 'normal'],
+  ['selected row text on brand tint', T.textPrimary, T.brandSubtle, 16, 'normal'],
+  ['signal label on surface', T.brandBrightInk, T.surface, 13, 'normal'],
+  ['signal label on paper', T.brandBrightInk, T.paper, 13, 'normal'],
+  ['focus ring on paper (UI)', T.focusRing, T.paper, 15, 'normal', 'ui'],
+  ['brand on paper', T.brand, T.paper, 13, 'normal']
 ];
 const rows = pairs.map(([name, fg, bg, size, weight, kind]) => {
   const r = ratio(fg, bg);

@@ -142,13 +142,17 @@ check(
   Boolean(window.document.querySelector('[aria-label^="Journey: Plan complete"]'))
 );
 check(
-  'overview carries no food photos (owner: imagery off the overview)',
-  [...window.document.querySelectorAll('img')].filter((n) => (n.getAttribute('src') ?? '').startsWith('data:image/jpeg')).length === 0
+  'overview carries exactly one hero photograph (spatial treatment, owner brief)',
+  [...window.document.querySelectorAll('img')].filter((n) => (n.getAttribute('src') ?? '').startsWith('data:image/jpeg')).length === 1
+);
+check(
+  'the hero photograph is credited in words (illustrative, synthetic demo menu)',
+  text().includes('Illustrative dish photograph') && text().includes('synthetic demo menu')
 );
 
 // — Neutral single-hue system (owner reset): computed styles in the real bundle —
 const chromeEls = [...window.document.querySelectorAll('div')].filter(
-  (n) => window.getComputedStyle(n).backgroundColor === 'rgb(12, 15, 18)'
+  (n) => window.getComputedStyle(n).backgroundColor === 'rgb(10, 16, 20)'
 );
 check('header chrome is near-black (approved identity)', chromeEls.length >= 1, `found ${chromeEls.length}`);
 check('app bar names the active role', text().includes('Event host') && text().includes('Priya Sharma'));
@@ -175,7 +179,7 @@ const activeTabLabel = activeTab
   ? [...activeTab.querySelectorAll('div,span')].find((n) => (n.textContent ?? '').trim() === 'Overview')
   : null;
 const activeTabColor = activeTabLabel ? window.getComputedStyle(activeTabLabel).color : '';
-check('active tab label wears the one brand hue', activeTabColor === 'rgb(15, 65, 80)', activeTabColor);
+check('active tab label wears the one brand hue', activeTabColor === 'rgb(11, 58, 70)', activeTabColor);
 check(
   'tab bar shows three host destinations',
   [...window.document.querySelectorAll('[role="tab"]')].length === 3,

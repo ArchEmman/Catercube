@@ -15,7 +15,7 @@ The screen-by-screen audit that preceded the code is `docs/UX_SCREEN_AUDIT_V2.md
 | --- | --- |
 | `before/{welcome,overview,planner,caterer-orders}-320.png` | The **Session-33** green/ivory/turmeric build (rejected) |
 | `rejected-s34/*-320.png` | The **Session-34** neutral build (also not approved) — kept so the chain of evidence is auditable |
-| `after/{welcome,overview,planner,caterer-orders,switcher,equipment,supervisor,host-events}-320.png` | The **Session-36** ink-tile system (dark hero bands + light sheets), same pages, same width |
+| `after/{welcome,overview,planner,caterer-orders,switcher,equipment,supervisor,host-events}-320.png` | The **Session-37** "deep harbour" system (photo-backed hero, ink stubs, paper sheets), same pages, same width |
 
 The owner's own 11 device screenshots (`Screenshot_20261214-*`) remain the primary "before"
 evidence for the original app; these folders are same-rasterizer, same-width comparisons of the
@@ -34,9 +34,11 @@ Verified programmatically on the final build:
 - **Structure probes:** no capsule-style status badge remains in the booking cards (status is a
   dot + words line, or the rail's current row); the planner's money rows keep `₹` figures whole
   beside wrapped labels; the guest control shows a 56 dp typeable field with −10/−1/+1/+10.
-- **Ink tiles:** the welcome band and the host hero are `#0b1114`; their text pairs measure
-  15.97–17.78:1, the bright brand punctuation on ink 12.19:1, and the same hue on light 9.97:1 —
-  all asserted in `src/signin-contrast.test.ts` (41 pairs) as well as `contrast.mjs` (44 pairs).
+- **Ink tiles and the spatial hero (Session 37):** the Overview carries exactly one photograph — the
+  ordered dish, above a solid ink panel that laps it by 20 dp — credited in words as an illustrative
+  dish photograph of the synthetic demo menu. Text on ink measures 17.76:1 (hero) and 8.51:1
+  (caption); the bright brand end measures 12.16:1 on ink and 6.08:1 on light. `contrast.mjs` asserts
+  51 pairs (0 failures) and `signin-contrast.test.ts` covers the paper and signal pairs.
 - **Real-bundle DOM (smoke 131/131):** the journey runs end to end in the built bundle — host →
   caterer → crew → supervisor — including the safety brief before acknowledgement, the simulated
   dispatch, the equipment return with its required discrepancy note, the supervisor closeout and

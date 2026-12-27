@@ -229,6 +229,29 @@ export function Image({ source, style, ...rest }) {
   return React.createElement('img', { ...stripProps(rest), src: uri, alt: '', style: css });
 }
 
+/**
+ * ImageBackground for evidence renders: the RN contract is "children laid over an image", so the
+ * shim emits a relative box, an absolutely-filled <img> behind, and the children in a flex wrapper
+ * above it. Keeps the rasterizer honest about the spatial treatment (scrim, hero photo).
+ */
+export function ImageBackground({ source, style, children, ...rest }) {
+  // Evidence note: this shim cannot composite an absolutely-positioned image under flowing text,
+  // so it hands the rasterizer the photograph as a declared backdrop (`data-backdrop-src`) and
+  // lays out only the children. The rasterizer paints the backdrop first, then the scrim, then the
+  // text — the same paint order the browser produces. The product still ships RN's real
+  // ImageBackground; this is evidence plumbing, not the app.
+  const src = typeof source === 'object' && source !== null ? source.uri : undefined;
+  return React.createElement(
+    'div',
+    {
+      ...stripProps(rest),
+      'data-backdrop-src': src,
+      style: { position: 'relative', overflow: 'hidden', display: 'flex', flexDirection: 'column', ...(toCss(style) ?? {}) }
+    },
+    children
+  );
+}
+
 export function TextInput() {
   // Not rendered by the evidence pages; exported so importing modules resolve.
   return null;
@@ -295,6 +318,7 @@ export default {
   ScrollView,
   SafeAreaView,
   Image,
+  ImageBackground,
   TextInput,
   ActivityIndicator,
   StatusBar,

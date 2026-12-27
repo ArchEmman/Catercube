@@ -56,6 +56,7 @@ const c = {
   danger: token('danger'),
   dangerBg: token('dangerBg'),
   chrome: token('chrome'),
+  paper: token('paper'),
   // Session-36 ink tiles + the brand hue at its bright end (punctuation on dark surfaces).
   ink: token('ink'),
   inkRaised: token('inkRaised'),
@@ -115,7 +116,14 @@ const pairs: ReadonlyArray<readonly [string, string, string, number]> = [
   ['ink tile current-stage label', c.brandBright, c.ink, 4.5],
   ['bright brand on a light surface', c.brandBrightInk, c.surface, 4.5],
   ['bright brand on canvas', c.brandBrightInk, c.canvas, 4.5],
-  ['focus ring on surface (UI)', c.focusRing, c.surface, 3]
+  ['focus ring on surface (UI)', c.focusRing, c.surface, 3],
+  // Session-37 "deep harbour": the paper sheet and the signal end on light surfaces.
+  ['body text on paper', c.textSecondary, c.paper, 4.5],
+  ['heading on paper', c.textPrimary, c.paper, 4.5],
+  ['selected row on brand tint', c.textPrimary, token('brandSubtle'), 4.5],
+  ['signal label on paper', c.brandBrightInk, c.paper, 4.5],
+  ['signal label on canvas', c.brandBrightInk, c.canvas, 4.5],
+  ['focus ring on paper (UI)', c.focusRing, c.paper, 3]
 ];
 
 describe('sign-in contrast (WCAG 2.2 AA)', () => {

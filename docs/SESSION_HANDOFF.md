@@ -1,5 +1,52 @@
 # CaterCube session handoff
 
+**Update (Session 37, 2026-12-14 — colour study + spatial hero; owner brief re-opened the visual
+freeze; all gates green; nothing merged; awaiting approval of the live preview):**
+
+- **The owner's three design-method prompts and twelve screenshots are NOT in this workspace.** I
+  searched the whole checkout (`find` for png/jpg/pdf + grep for `Screenshot_2026`): the repo holds
+  the brand assets, four dish photographs, two vendor tiles, the two earlier skill PDFs and the
+  product brief — no new prompts, no new screenshots. Everything below therefore follows the
+  written brief, the repo's own playbooks (`docs/skills/*`) and the assets that actually exist. The
+  screenshots that earlier sessions recorded as missing are still the only gap in the evidence
+  chain; I have not invented references to cover it.
+- **Colour harmony study first** (`docs/COLOR_STUDY_S37.md`): three candidate harmonies measured on
+  the same surfaces, with the reasoning and every WCAG ratio. Chosen: **"deep harbour"** — same
+  single hue family, but the value range widened (paper `#FBFDFD` → canvas `#EDF2F4` → ink
+  `#081014`) and the brand ramp given a usable bright end (`#5FE3C8` on ink, 12.16:1; `#0A6F5F` on
+  light, 6.08:1). Photography is the second voice, not a second accent colour.
+- **Tokens v7** (`apps/mobile/src/tokens.ts`): new `paper`, `ink`/`inkRaised`/`inkText`/`inkMuted`/
+  `inkBorder`, `brandBright`/`brandBrightInk`, `focusRing`, `scrim`/`scrimSoft`, motion
+  (120/180/240), radii to 22. Every screen inherits it from the one source of truth.
+- **The spatial treatment, deliberately limited**: the host hero is a dish photograph (the dish the
+  host actually ordered, from the repo's own `assets/menu`) above a solid ink panel that laps it by
+  20 dp. No gradient, no translucent text over imagery — every word sits on opaque ink, so contrast
+  is measured, not hoped (17.76:1 hero text, 8.51:1 caption). Opaque fallback: if
+  `AccessibilityInfo.isReduceTransparencyEnabled()` says so, if the API cannot answer, or if the
+  asset is missing, the same layout renders as a plain ink tile. The hero credits itself in words:
+  "Illustrative dish photograph · synthetic demo menu".
+- **Harness repairs needed to see it honestly** (recorded so they are not re-chased): the evidence
+  shim had no `ImageBackground`, and the rasteriser returned `NaN` for percentage-sized images
+  (`px()` keeps `100%` as a string). Both fixed: the shim hands the rasteriser a `data-backdrop-src`
+  and the rasteriser paints it behind the node's children; percentage image sizes now resolve
+  against the containing block.
+- **Pins updated to the new truth, not the old one**: smoke now asserts **exactly one** credited hero
+  photograph on Overview (was "no food photos", the Session-34 rule the brief supersedes), the new
+  chrome/aqua values, and the paper-sheet pair. 132/132 checks pass.
+- **Gates:** `tsc --noEmit` clean · mobile **458/458** · root 458/458 · core 403/403 ·
+  `contrast.mjs` **51 pairs / 0 fails** · `signin-contrast.test.ts` (paper + signal pairs added) ·
+  live-bundle smoke **132/132**.
+- **Not done in this pass, and not claimed:** the planner's act-grouping (decision recorded below),
+  the vendor identity pass beyond the existing synthetic tiles, tablet/desktop width checks,
+  larger-text runs, and every on-device check. No APK, no EAS, no merge, no production claim.
+
+**Planner decision (recorded, implementation next):** keep **one scrollable document with the eight
+numbered sections**, and add a persistent "Step n of 8" progress affordance plus act grouping
+(Plan / Safety & terms / Review & send) — a progressive, one-question-per-screen wizard would hide
+the estimate and the safety checklist from each other, and the host's real task is to review one
+document, jump back to the venue, then send. Numbering stays because the eight steps are a real
+sequence.
+
 **Update (Session 36, 2026-12-14 — "MORE LIFE": Session-35 is rejected as lifeless; research-led,
 ink-tile system now leads the product; all gates green; no merge/APK/EAS/V2-B; awaiting approval):**
 
