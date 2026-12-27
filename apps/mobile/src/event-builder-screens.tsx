@@ -1120,6 +1120,7 @@ function ActHeader({
   const span = states.slice(act.from - 1, act.to);
   const done = span.filter((state) => state === 'done').length;
   const live = span.some((state) => state === 'current');
+  const range = act.from === act.to ? `Step ${act.from}` : `Steps ${act.from}–${act.to}`;
   return (
     <View style={actStyles.block}>
       <View style={actStyles.row}>
@@ -1128,7 +1129,10 @@ function ActHeader({
           {done} of {span.length} done
         </Text>
       </View>
-      <Text style={actStyles.support}>{act.support}</Text>
+      <Text style={actStyles.support}>
+        {range}. {act.support}
+      </Text>
+      {live ? <Text style={actStyles.live}>This is where you are</Text> : null}
     </View>
   );
 }
@@ -1217,6 +1221,11 @@ const actStyles = StyleSheet.create({
   support: {
     ...tokens.type.caption,
     color: tokens.colors.textSecondary
+  },
+  live: {
+    ...tokens.type.labelSmall,
+    color: tokens.colors.brandBrightInk,
+    marginTop: 3
   }
 });
 

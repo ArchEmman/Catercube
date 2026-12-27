@@ -1,5 +1,27 @@
 # CaterCube session handoff
 
+**Update (Session 39, 2026-12-14 — art-direction pass; still NOT approved; no build, no merge):**
+
+- `docs/ART_DIRECTION_S39.md` is the deliverable: eight references mapped to principle + what not to
+  copy; the four V1 screens mapped to where/who/what/back; three palettes rendered on identical
+  screens and measured; deuteranopia/protanopia/greyscale testing with its finding; two spatial
+  compositions; and the planner contradiction explained and fixed.
+- **Palette variants are real**: `tokens.ts` carries `harbour` / `tide` / `paper`, selected by
+  `CATERCUBE_PALETTE`, rendered by `.rendercheck/render-palette-compare.mjs` and measured by
+  `.rendercheck/palette-audit.mjs`. Semantic colours are identical across all three.
+- **Two compositions**: `plate` (default) and `field` (`CATERCUBE_COMPOSITION=field`) — an
+  illustrative AI-generated empty banquet room under a 0.86 ink scrim with a 96 %-opaque glass sheet,
+  credited on the surface, with an opaque fallback (`CATERCUBE_NO_BACKDROP=1`) that is rendered as
+  evidence. Backdrop contrast measured over the real JPEG: 12.2 / 5.85 / 8.35 worst case.
+- **The “3 of 8 done while on step 1” contradiction is fixed**: step states are positional
+  (`planStepStates`), with a regression test that asserts `done === currentStep − 1`.
+- Evidence: `docs/ux-audit/{palette-compare,cvd,after-v39}/`; before = `docs/ux-audit/after-v38/`.
+- Gates: `tsc` clean, mobile **469/469**, smoke **132/132**, contrast 51/0, per-palette audit 0 fails.
+- **Not verified**: no browser click-through, no device/TalkBack/font-scaling, no tablet captures;
+  the rasteriser cannot composite the photographic backdrop, so `field` is not visually evidenced.
+
+---
+
 **Update (Session 38, 2026-12-14 — preview REJECTED; provenance fixed; overview and planner rebuilt;
 all local gates green; nothing merged; awaiting approval):**
 

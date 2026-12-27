@@ -1,0 +1,109 @@
+{
+  "palette": "paper",
+  "grounds": {
+    "canvas": {
+      "hex": "#f3f5f6",
+      "L": 96
+    },
+    "paper": {
+      "hex": "#ffffff",
+      "L": 100
+    },
+    "surface": {
+      "hex": "#ffffff",
+      "L": 100
+    },
+    "subtle": {
+      "hex": "#e9edee",
+      "L": 93
+    },
+    "ink": {
+      "hex": "#0a1418",
+      "L": 6
+    },
+    "chrome": {
+      "hex": "#0a1014",
+      "L": 4
+    }
+  },
+  "Lrange": 96,
+  "chroma": {
+    "brand": 16,
+    "signalOnInk": 43,
+    "signalOnLight": 30,
+    "canvas": 1
+  },
+  "ratios": {
+    "body on card (secondary/surface)": {
+      "fg": "#49545a",
+      "bg": "#ffffff",
+      "ratio": 7.78
+    },
+    "body on canvas": {
+      "fg": "#49545a",
+      "bg": "#f3f5f6",
+      "ratio": 7.11
+    },
+    "heading on paper": {
+      "fg": "#0a1418",
+      "bg": "#ffffff",
+      "ratio": 18.65
+    },
+    "white on brand (primary action)": {
+      "fg": "#ffffff",
+      "bg": "#0b3a46",
+      "ratio": 12.3
+    },
+    "brand text on canvas": {
+      "fg": "#0b3a46",
+      "bg": "#f3f5f6",
+      "ratio": 11.24
+    },
+    "ink text on ink field": {
+      "fg": "#f4f7f8",
+      "bg": "#0a1418",
+      "ratio": 17.32
+    },
+    "muted caption on ink field": {
+      "fg": "#9aa6ac",
+      "bg": "#0a1418",
+      "ratio": 7.48
+    },
+    "signal on ink field": {
+      "fg": "#5fe3c8",
+      "bg": "#0a1418",
+      "ratio": 11.82
+    },
+    "signal on paper": {
+      "fg": "#0a6f5f",
+      "bg": "#ffffff",
+      "ratio": 6.08
+    },
+    "safe on its tint": {
+      "fg": "#146b3a",
+      "bg": "#e3efe7",
+      "ratio": 5.56
+    },
+    "warn on its tint": {
+      "fg": "#8a5300",
+      "bg": "#fbf0de",
+      "ratio": 5.61
+    },
+    "danger on its tint": {
+      "fg": "#9e2b20",
+      "bg": "#fbe9e7",
+      "ratio": 6.35
+    },
+    "control border on surface (≥3 UI)": {
+      "fg": "#6e7a80",
+      "bg": "#ffffff",
+      "ratio": 4.41
+    },
+    "focus ring on paper (≥3 UI)": {
+      "fg": "#0b5f6b",
+      "bg": "#ffffff",
+      "ratio": 7.33
+    }
+  },
+  "fails": []
+}

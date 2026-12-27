@@ -400,12 +400,20 @@ export function planStepCompletion(
   ];
 }
 
+/**
+ * States are POSITIONAL, not per-field. A step counts as done only when every step before it is
+ * done too, because the planner is one guided sequence: when the Session-38 build counted each
+ * field independently, a fresh planner showed "3 of 8 steps done" (the guest count and the two
+ * zero-input safety steps were pre-satisfied) beside "Now on step 1" — a contradiction the owner
+ * caught in a screenshot. Whatever a later step already holds still counts once the prefix
+ * catches up, so no entry is lost; the count simply cannot outrun the sequence.
+ */
 export function planStepStates(completion: readonly boolean[]): readonly PlanStepState[] {
   const firstOpen = completion.findIndex((done) => !done);
-  return completion.map((done, index) => {
-    if (done) return 'done';
-    return index === firstOpen ? 'current' : 'upcoming';
-  });
+  if (firstOpen === -1) return completion.map(() => 'done' as PlanStepState);
+  return completion.map((_, index) =>
+    index < firstOpen ? 'done' : index === firstOpen ? 'current' : 'upcoming'
+  );
 }
 
 export function planProgress(states: readonly PlanStepState[]): {

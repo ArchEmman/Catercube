@@ -1,0 +1,29 @@
+{
+  "palette": null,
+  "table": [
+    {
+      "name": "current stage vs completed stage marker (must differ)",
+      "a": "#0a6f5f",
+      "b": "#0b3a46",
+      "luminanceRatio": 2.02
+    },
+    {
+      "name": "warn vs danger surface",
+      "a": "#fbf0de",
+      "b": "#fbe9e7",
+      "luminanceRatio": 1.04
+    },
+    {
+      "name": "safe vs warn surface",
+      "a": "#e3efe7",
+      "b": "#fbf0de",
+      "luminanceRatio": 1.05
+    },
+    {
+      "name": "ink vs canvas (ground separation)",
+      "a": "#081014",
+      "b": "#edf2f4",
+      "luminanceRatio": 17
+    }
+  ]
+}

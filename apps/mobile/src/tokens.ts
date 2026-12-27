@@ -142,8 +142,34 @@ export interface TokenSet {
   };
 }
 
-const palette: TokenSet = {
-  colors: {
+/**
+ * Three palette candidates, measured on the same screens (Session 39 art-direction pass).
+ *
+ * Semantic colours (safe / warn / danger) are IDENTICAL in all three: a status must not change
+ * meaning because the brand changed. The variants differ in ground, ink, brand ramp and the
+ * signal end of the ramp — the places where "harmony" actually lives.
+ *
+ * The active set is chosen at build/render time with CATERCUBE_PALETTE so the same components can
+ * be rendered in every candidate for comparison (see .rendercheck/render-palette-compare.mjs).
+ * Native and Jest default to `harbour`, which is what the preview ships.
+ */
+type PaletteName = 'harbour' | 'tide' | 'paper';
+
+const SEMANTIC = {
+  textOnBrand: '#ffffff',
+  safe: '#146b3a',
+  safeBg: '#e3efe7',
+  warn: '#8a5300',
+  warnBg: '#fbf0de',
+  danger: '#9e2b20',
+  dangerBg: '#fbe9e7',
+  pressOverlay: 'rgba(10, 20, 24, 0.06)'
+} as const;
+
+const PALETTES: Record<PaletteName, TokenSet['colors']> = {
+  // B · "Deep harbour" — the session-37 choice: one cool blue-green family, wide value range,
+  // paper as the raised ground, a signal end that works on ink and on light.
+  harbour: {
     canvas: '#edf2f4',
     paper: '#fbfdfd',
     surface: '#ffffff',
@@ -153,17 +179,9 @@ const palette: TokenSet = {
     brandSubtle: '#ddebee',
     textPrimary: '#0a1418',
     textSecondary: '#4a555c',
-    textOnBrand: '#ffffff',
     border: '#d5dee2',
     borderStrong: '#6b7880',
-    safe: '#146b3a',
-    safeBg: '#e3efe7',
-    warn: '#8a5300',
-    warnBg: '#fbf0de',
-    danger: '#9e2b20',
-    dangerBg: '#fbe9e7',
     chrome: '#0a1014',
-    pressOverlay: 'rgba(10, 20, 24, 0.06)',
     ink: '#081014',
     inkRaised: '#102028',
     inkText: '#f2f7f8',
@@ -172,9 +190,73 @@ const palette: TokenSet = {
     brandBright: '#5fe3c8',
     brandBrightInk: '#0a6f5f',
     focusRing: '#0b5f6b',
-    scrim: 'rgba(8, 16, 20, 0.74)',
-    scrimSoft: 'rgba(8, 16, 20, 0.56)'
+    scrim: 'rgba(8, 16, 20, 0.86)',
+    scrimSoft: 'rgba(8, 16, 20, 0.56)',
+    ...SEMANTIC
   },
+  // A · "Tide" — the session-36 set: cooler and greyer, narrower value range, grey secondary role.
+  // Kept as a candidate so the owner can see it rendered, not just described.
+  tide: {
+    canvas: '#eef1f3',
+    paper: '#f8fafb',
+    surface: '#ffffff',
+    subtle: '#e7ebed',
+    brand: '#0f4150',
+    brandPressed: '#0b3340',
+    brandSubtle: '#dce7ea',
+    textPrimary: '#101619',
+    textSecondary: '#4c565c',
+    border: '#d6dde0',
+    borderStrong: '#6e7a80',
+    chrome: '#0c0f12',
+    ink: '#0b1114',
+    inkRaised: '#162024',
+    inkText: '#f1f5f6',
+    inkMuted: '#9aa6ac',
+    inkBorder: 'rgba(255, 255, 255, 0.12)',
+    brandBright: '#7fe0cf',
+    brandBrightInk: '#0b4b45',
+    focusRing: '#0f4150',
+    scrim: 'rgba(11, 17, 20, 0.76)',
+    scrimSoft: 'rgba(11, 17, 20, 0.58)',
+    ...SEMANTIC
+  },
+  // C · "Ink & paper" — near-neutral ground, ink panels carry the identity, signal only on light.
+  paper: {
+    canvas: '#f3f5f6',
+    paper: '#ffffff',
+    surface: '#ffffff',
+    subtle: '#e9edee',
+    brand: '#0b3a46',
+    brandPressed: '#072a34',
+    brandSubtle: '#e2e9ea',
+    textPrimary: '#0a1418',
+    textSecondary: '#49545a',
+    border: '#d8dee0',
+    borderStrong: '#6e7a80',
+    chrome: '#0a1014',
+    ink: '#0a1418',
+    inkRaised: '#141e21',
+    inkText: '#f4f7f8',
+    inkMuted: '#9aa6ac',
+    inkBorder: 'rgba(255, 255, 255, 0.10)',
+    brandBright: '#5fe3c8',
+    brandBrightInk: '#0a6f5f',
+    focusRing: '#0b5f6b',
+    scrim: 'rgba(10, 20, 24, 0.76)',
+    scrimSoft: 'rgba(10, 20, 24, 0.58)',
+    ...SEMANTIC
+  }
+};
+
+const REQUESTED: string | undefined =
+  typeof process !== 'undefined' && process.env ? process.env.CATERCUBE_PALETTE : undefined;
+const PALETTE_NAME: PaletteName =
+  REQUESTED === 'tide' || REQUESTED === 'paper' ? REQUESTED : 'harbour';
+export const paletteName: PaletteName = PALETTE_NAME;
+
+const palette: TokenSet = {
+  colors: { ...PALETTES[PALETTE_NAME] },
   radius: { sm: 8, md: 12, lg: 16, xl: 22, pill: 999 },
   spacing: { xs: 4, sm: 8, md: 16, lg: 24, xl: 32 },
   touchTargetMin: 44,

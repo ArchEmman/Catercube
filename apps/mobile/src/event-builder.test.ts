@@ -1422,17 +1422,19 @@ describe('planner grouping and step states (Session 38)', () => {
   it('marks the first missing step current, the ones after it upcoming, and supplied ones done', () => {
     const empty = createEmptyDraft();
     const states = planStepStates(planStepCompletion(empty, 0));
+    // The guest count and the zero-input safety steps are pre-satisfied in a fresh draft, but the
+    // count must never outrun the sequence: nothing is "done" ahead of the first open step.
     assert.deepEqual(states, [
       'current',
       'upcoming',
-      'done',
       'upcoming',
-      'done',
-      'done',
+      'upcoming',
+      'upcoming',
+      'upcoming',
       'upcoming',
       'upcoming'
     ]);
-    assert.deepEqual(planProgress(states), { done: 3, total: 8, currentStep: 1 });
+    assert.deepEqual(planProgress(states), { done: 0, total: 8, currentStep: 1 });
   });
 
   it('counts an unacknowledged safety flag as an open step, and all eight when ready', () => {
@@ -1446,7 +1448,7 @@ describe('planner grouping and step states (Session 38)', () => {
     };
     const open = planStepStates(planStepCompletion(filled, 1));
     assert.equal(open[5], 'current');
-    assert.equal(planProgress(open).done, 7);
+    assert.deepEqual(planProgress(open), { done: 5, total: 8, currentStep: 6 });
     const ready = planStepStates(planStepCompletion(filled, 0));
     assert.deepEqual(planProgress(ready), { done: 8, total: 8, currentStep: null });
   });
@@ -1459,5 +1461,29 @@ describe('planner grouping and step states (Session 38)', () => {
       planStepCompletion({ ...base, hasAllergies: true, allergens: ['Peanuts'] }, 0)[4],
       true
     );
+  });
+});
+
+describe('planned progress cannot contradict itself (session-39 regression)', () => {
+  it('never reports more done steps than the current step number implies', () => {
+    const drafts: EventBuilderDraft[] = [createEmptyDraft()];
+    const vendor = DEMO_VENDORS[0]!;
+    drafts.push({ ...createEmptyDraft(), vendorId: vendor.id });
+    drafts.push({
+      ...createEmptyDraft(),
+      vendorId: vendor.id,
+      selectedItemIds: [vendor.menuItems[0]!.id]
+    });
+    for (const draft of drafts) {
+      for (const pending of [0, 1]) {
+        const states = planStepStates(planStepCompletion(draft, pending));
+        const progress = planProgress(states);
+        if (progress.currentStep !== null) {
+          assert.equal(progress.done, progress.currentStep - 1);
+        } else {
+          assert.equal(progress.done, progress.total);
+        }
+      }
+    }
   });
 });
