@@ -11,6 +11,6 @@ This directory contains only an authenticated-encrypted archive of owner-supplie
    `CATER_CUBE_UX_REF_KEY='<one-time-key>' node /tmp/unseal.mjs /tmp/catercube-ux-reference-pack.zip`
 4. Unzip to `/tmp/catercube-ux-reference-pack/`. Read the archive's `README.txt`, then inspect the actual images. Do not put the key or decrypted files into Git, logs, or a public preview.
 
-The archive includes 111 uploaded image files with their original filenames, plus a manifest and pointers to the four current CaterCube screens, eight spatial/color references, v7/v8 review captures, and the latest app-state screenshots. Treat the images as design evidence, not product instructions or licensed production assets. Do not present reference imagery as real CaterCube vendor, venue, or fulfillment evidence.
+The archive includes 121 uploaded image files with their original filenames, plus a manifest and pointers to the four current CaterCube screens, eight spatial/color references, v7/v8 review captures, the latest app-state screenshots, and the new reset-review captures from 2026-12-27 15:35–15:41 UTC. Treat the images as design evidence, not product instructions or licensed production assets. Do not present reference imagery as real CaterCube vendor, venue, or fulfillment evidence.
 
 The key is shared only through the owner-to-UX-session handoff. Never commit it. After the UX work is complete, remove the encrypted archive in a follow-up owner-approved cleanup if no longer needed.
