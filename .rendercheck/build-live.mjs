@@ -105,12 +105,13 @@ await build({
 const BUILD_STAMP = new Date().toISOString().replace(/[^0-9]/g, '').slice(0, 14);
 const liveHtml = `<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>CaterCube pilot · LIVE interactive preview</title>
+<title>CaterCube pilot · LIVE interactive preview · build ${BUILD_STAMP}</title>
+<meta name="build" content="${BUILD_STAMP} · tokens v7 deep harbour">
 <style>
-  html,body{margin:0;padding:0;height:100%;background:#0c0f12;font-family:system-ui,-apple-system,"Segoe UI",sans-serif}
+  html,body{margin:0;padding:0;height:100%;background:#0a1014;font-family:system-ui,-apple-system,"Segoe UI",sans-serif}
   /* 100% first, then 100dvh where supported: on a phone browser the dynamic viewport keeps the
      last row reachable when the toolbars collapse. */
-  #phone{height:100%;height:100dvh;max-width:430px;margin:0 auto;background:#eef1f3;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;position:relative;display:flex;flex-direction:column;flex:1}
+  #phone{height:100%;height:100dvh;max-width:430px;margin:0 auto;background:#edf2f4;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;position:relative;display:flex;flex-direction:column;flex:1}
   /* The app root is flex:1 (correct on a phone, where the OS gives it the screen). A browser has
      to be told the height explicitly, or the RN-web ScrollView grows with its content and nothing
      can scroll: the mount point is absolutely filled, and every flex child may shrink. */
@@ -130,9 +131,17 @@ const liveHtml = `<!doctype html><html lang="en"><head><meta charset="utf-8">
     body{padding:16px 0}
     #phone{height:calc(100% - 32px);height:calc(100dvh - 32px);border-radius:24px;box-shadow:0 24px 70px rgba(0,0,0,.55)}
   }
+  /* Build tag: proves which bundle is running. Fades to a faint mark, ignores pointers. */
+  #buildtag{position:fixed;right:10px;bottom:10px;z-index:60;pointer-events:none;
+    font:500 10px/1 ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:.02em;
+    color:#e9f4f6;background:rgba(8,16,20,.78);padding:5px 7px;border-radius:7px;
+    animation:tagfade 700ms ease 6s forwards}
+  @keyframes tagfade{to{opacity:.12}}
+  @media (prefers-reduced-motion:reduce){#buildtag{animation:none;opacity:.5}}
 </style></head><body>
 <div id="phone"><div id="root" style="height:100%"></div></div>
+<div id="buildtag">build ${BUILD_STAMP} · v7</div>
 <script src="live.js?v=${BUILD_STAMP}"></script>
 </body></html>`;
 writeFileSync(fileURLToPath(new URL('./out/live.html', import.meta.url)), liveHtml);
-console.log('live preview bundle + page written to .rendercheck/out/');
+console.log(`live preview bundle + page written to .rendercheck/out/ (build ${BUILD_STAMP})`);
