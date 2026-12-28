@@ -16,10 +16,22 @@ function getSigningSecret(): string {
   if (configured && configured.length >= 32) {
     return configured;
   }
-  if (process.env.NODE_ENV === 'production' && !process.env.VERCEL_ENV) {
-    // Fail closed if someone deploys outside preview/dev without a 32-char secret
+
+  /**
+   * Fail closed on ANY deployed environment.
+   *
+   * The fallback secret is committed to this public repository, so anyone who can read the source
+   * can forge a valid `cc_sandbox_session` cookie for any sandbox principal, including an admin.
+   * It therefore must be impossible to reach by simply forgetting an environment variable.
+   *
+   * `VERCEL_ENV` is set on every Vercel deployment (production, preview and development), so a
+   * preview without the secret is refused rather than silently signed with a public constant.
+   */
+  const isDeployed = process.env.NODE_ENV === 'production' || Boolean(process.env.VERCEL_ENV);
+  if (isDeployed) {
     throw new Error(
-      'CATERCUBE_SESSION_SECRET (>= 32 chars) must be configured in production environments.'
+      'CATERCUBE_SESSION_SECRET (>= 32 chars) must be configured for any deployed environment. ' +
+        'The local development fallback is intentionally unavailable here because it is public.'
     );
   }
   return DEFAULT_DEV_SECRET;

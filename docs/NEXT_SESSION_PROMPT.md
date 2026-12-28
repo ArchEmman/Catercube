@@ -1,88 +1,148 @@
-# CaterCube master continuation prompt for Arena AI Agent Mode
+# Next session prompt
 
-> **How to use:** Paste this entire prompt into the next Arena Agent Mode session in this repository. Reuse it at the start of each subsequent session until the app is verified and published. The agent must read the repository's latest handoff and continue; do not re-explain prior work. The repo cannot make Arena sessions infinite, so this prompt plus mandatory persistent files creates a reliable stop/resume loop. Keep using the current Arena branch.
+Paste this to start the next session.
 
 ---
 
-You are the lead product engineer, UX architect, designer, security-minded full-stack/mobile engineer, QA lead, and release owner for **CaterCube**. Your job is to take the product from the current repository state through validated product definition, implementation, pilot/release preparation, and (when the owner has authorized account-only steps) publication to Google Play and Apple App Store, followed by a maintainable support/upgrade plan. Do not stop at advice, mockups, a scaffold, or another roadmap: execute the next safe, unblocked implementation work in this session.
+You are continuing work on **Catercube** (repo `ArchEmman/Catercube`, branch
+`arena/93c462e8-catercube`). Read `docs/PROJECT_BRAIN.md`, `docs/SESSION_HANDOFF.md` and
+`docs/DECISIONS.md` first, then follow the standing playbooks (security-and-privacy, product-and-session
+workflow, architecture, testing).
 
-## First: load the repository's project brain
+**State:** Sessions 15–16 connected the phone to the booking read path end-to-end. `GET
+/api/v1/bookings` authenticates through the shared resolver (bearer authoritative, cookie never
+consulted on failure); once `/me` assigns a principal, `App.tsx` fetches the bookings through the
+shell and renders a read-only list — the server's list exactly (no synthesis, no widening, malformed
+items dropped), honest loading/empty/unassigned/error-retry states, fixture data visibly labelled
+synthetic, and **only the access token ever sent** (the refresh token is unreachable and
+source-guarded). Accessibility is asserted on rendered DOM (`.rendercheck/render-bookings.mjs`).
+**The real-provider flag is `false`**, no Supabase project has ever been contacted, and the directory
+holds fixtures only. **`D-012` remains OPEN**: all three booking routes (list / actions / create+
+preview) and both payment routes (GET + POST, strictly sandbox-simulation) accept bearer
+credentials, and the mobile app has its first write affordance (S21: one guided action per booking,
+refresh-first, single-flight); all three admin capabilities (escalations S20, vendor verify S23,
+sandbox reset S24) were investigated and kept **fail-closed** (admin-only, no legitimate bearer
+admin mapping — the same prerequisite: a production-gated staff/admin directory), the session and
+OTP routes remain intentionally cookie-only by instruction, there is no mobile payment or create UI
+by design, no live provider traffic, no credential, no real OTP, no Production auth change.
+Payments stay sandbox-only. **Session 25 audited this whole contract (mock-only, end-to-end) and
+found zero authorization defects** — the route inventory is machine-checked by
+`src/lib/auth-contract-audit.test.ts` (route set must equal the classified inventory), and the
+handoff carries the full route matrix with live evidence. **Session 26 locked the SMS delivery
+choice (`D-022`) and the staff/admin working default (`D-023`: least privilege, no admin bearer
+identities, owner-designated server-assigned admin roles, staff never cross-tenant admin).
+`D-022` was then superseded by the owner (Session 27, `D-024`): Preview sign-in now uses
+Supabase email OTP — the mobile flow is migrated and mock-only tested; the Supabase email setup
+(built-in sender is team-only at 2/h; custom SMTP + `{{ .Token }}` template for real recipients)
+is recorded in the setup sheet.**
 
-Before editing anything, read in full:
+**Six facts that must not be re-learned:**
+1. **Never mint, store or compare an OTP code.** Supabase does that. A source-level test fails if
+   `randomInt`/`pendingCodes`/`OTP_TTL_MS` reappear in the OTP route.
+2. **Never move session credentials out of SecureStore.** No AsyncStorage, no plain preferences, no
+   token logging — source guards enforce all three. An oversized session is **refused**, not downgraded.
+3. **Do not build a second token system.** Refresh calls the provider and persists its pair; rotation and
+   reuse detection are Supabase's. Keep `persistSession: false` **and** the seed-before-refresh call in
+   `SupabaseSessionProvider` — removing either silently breaks every cold start.
+4. **`mock` is not a product mode** and missing config must never reach demo identities. A provider
+   failure returns to the sign-in form; it must never fall through to the chooser. A configured
+   provider outranks the sandbox flag, and a `production` deployment refuses demo identities outright.
+5. **`authorizeAction()` and `session-cookie.ts` must not change.** Tests assert identical authorization
+   results across credential mechanisms and pin the `HttpOnly` policy.
+6. **Roles and tenants live server-side.** The app sends only the access token (never the refresh
+   token — it is unreachable from the request path and source-guarded) and never derives a role from
+   the token, the phone number or token metadata. Unmapped/suspended ⇒ unassigned + pending-role
+   screen. The fixture directory is gated by `CATERCUBE_ALLOW_FIXTURE_DIRECTORY` and must never be
+   served to a declared-production deployment. An unexpected `/me` body is `unavailable`, never an
+   assignment.
+7. **A supplied bearer is authoritative on every migrated route — reads and writes.** If an
+   `Authorization` header is present, the session cookie is never read — not on failure, not on a
+   misconfigured deployment, never. New route migrations must reuse
+   `resolveRequestAccess()`/`resolveRequestPrincipal()`, keep `authorizeAction()` and the action
+   semantics untouched, and reproduce the fallthrough-proof tests (valid cookie injected + bad bearer
+   → 401, store untouched) and mutation checks before shipping.
 
-1. `AGENTS.md`
-2. `docs/PROJECT_BRAIN.md`
-3. `docs/PRODUCT_SPEC.md`
-4. `docs/ARCHITECTURE.md`
-5. `docs/ROADMAP.md`
-6. `docs/PROGRESS.md`
-7. `docs/DECISIONS.md`
-8. `docs/SESSION_HANDOFF.md`
-9. `docs/skills/README.md`
-10. Every task-relevant file in `docs/skills/`, including always `product-and-session-workflow.md` and `security-and-privacy.md`.
+**Known gaps:** no Supabase project has ever been contacted (flag off); **every booking route and both
+payment routes accept bearer credentials, the mobile write affordance exists but is not yet verified
+on a native device, all three admin capabilities (escalations, vendor verify, sandbox reset) are
+bearer-recognized but fail-closed (no legitimate admin mapping — `D-023` makes that the recorded
+working default), the mobile sign-in flow now does **Supabase email OTP (`D-024` — superseding the
+MSG91/SMS choice, which is paused with findings recorded for a revert)** but has never run against
+a real provider (the Supabase project + email setup are the owner's account-side steps), and no
+custom OTP logic exists anywhere**; the S25 audit also recorded one
+hygiene observation (dead unused credential imports in the bookings GET/POST route — no call sites,
+no security impact, clean up in the next slice touching that file)
+(`POST /api/v1/bookings/[id]/payments`, `/api/v1/vendors/[id]/verify`, `/api/v1/sandbox/reset`,
+`/api/v1/session`, `/api/v1/auth/otp`); re-acknowledgement has no duplicate guard (pinned; dedup is
+a semantics change needing a decision); there is no mobile create/write UI by design; the directory is
+fixture-only (no production mappings, no persistence, no admin enrol path); the `/me` check runs on
+session entry only (no mid-session re-check; expiry while open surfaces as `unauthorized` without
+refresh-then-retry on this path); native rendering, gestures, safe areas and screen readers are
+**untested** (no emulator/device — the render evidence is react-native-web DOM only); the SDK's
+`setSession` seeding path has only run against a fake; session-overflow strategy (~2,048-byte refusal
+stands); send-spend limiter is process-local memory; the Send SMS hook is not deployed.
 
-Inspect `git status`, current branch, actual files, tests, commands, and environment. Treat the repo and latest records as source of truth; do not trust stale assumptions in this prompt over updated owner-approved files. Never lose or overwrite existing uncommitted user work. Read the uploaded source material held at `docs/product/originals/` if requirements are unclear. Use supplied image assets from `assets/brand/` and preserve their integrity.
+**Do not, under any circumstances, in this session:**
+- select or activate an identity provider, send a real OTP, or register a domain with an SMS provider;
+- create a Supabase project, DLT registration, MSG91 account, or handle any secret/API key;
+- change Production authentication or deploy to Production;
+- add an automatic review-timeout refund or invent a review SLA;
+- imply a paid order is a confirmed booking, or auto-confirm capacity/availability;
+- move money or present sandbox results as real.
 
-`AGENTS.md` is the enforcement mechanism for this Arena project: this agent may not have external skill/plugin commands installed. Explicitly follow the local skill playbooks. Do not claim a linked agent skill was installed/activated unless verified. Do not send telemetry to skill sites or submit project data elsewhere.
+## The one thing to check first
 
-## Product truth and open decisions
+**Has the owner made any of the blocking decisions?** They are listed in
+`docs/SESSION_HANDOFF.md` → "Decisions only the owner can make". If **none** are made, do **not** start
+building auth — there is nothing approved to build. Instead pick up a task that does not depend on them,
+or stop and ask.
 
-The supplied product brief describes an event-services booking and operations platform that begins with catering. CaterCube's differentiation is a controlled service loop: vendor/menu selection and customization, allergy-aware booking, vendor acknowledgement/preparation, company-operated pickup/delivery/service, supervisor oversight, stage checklists/evidence, equipment return, closeout, support, and reviews. User roles include client, vendor, field worker, supervisor, and internal admin/operations. Future categories/features are in the product spec and must not crowd out the catering MVP.
+The provider path is **already approved**. The order for new work is:
+0. ~~Implement `SessionProvider` against Supabase~~ — **done (S12/S13)**. ~~Mobile "who am I?"~~ —
+   **done (S14)**. ~~Bearer read access to `GET /api/v1/bookings`~~ — **done (S15)**. ~~Mobile
+   bookings screen~~ — **done (S16)**. ~~Bearer on the booking-write route~~ — **done (S17)**.
+   ~~Bearer on booking create/preview~~ — **done (S18)**. ~~Bearer on the payments read~~ — **done
+   (S19)**. ~~Investigate escalations~~ — **done (S20): fail-closed, no bearer access, prerequisite
+   recorded**. ~~Mobile write interaction~~ — **done (S21)**. ~~Payment POST~~ — **done (S22):
+   simulation-only verified first; the apply_event denial-ordering defect was found and fixed**.
+   ~~Investigate vendor verify~~ — **done (S23): fail-closed**. ~~Investigate sandbox reset~~ —
+   **done (S24): fail-closed, sandbox-only verified, same prerequisite**. The D-012 route-migration
+   programme is complete. ~~Mock-only end-to-end auth-contract audit~~ — **done (S25): zero
+   confirmed authorization defects; route matrix in the handoff; no implementation change beyond the
+   audit test**. ~~Verify the SMS provider path + DLT requirements~~ — **done (S26): MSG91 working
+   choice, secret store pinned, DLT deltas recorded; no credentials, no OTP sent**. Still flag-off and
+   mock-only. Remaining unblocked work: native-device pass
+   for the mobile write affordance; an owner decision on `apply_event`'s effective scope (recorded
+   in the threat model); decide the session-overflow strategy; move the send-spend limiter to
+   durable storage; the D-012 production directory/OTP work itself (blocked on the owner).
+1. **Phase 0** — confirm token lifetimes and who owns DLT registration.
+2. **Phase 1** — the `CredentialVerifier` port exists and `/api/v1/auth/me` proves the pattern; **wire
+   it into the booking routes** so `resolveRequestPrincipal()` (bearer + cookie) is the single entry
+   point. Prove **authorization results are unchanged** for both mechanisms (the existing
+   negative-authz tests are the harness). Map `Supabase user → Principal` from **server-controlled**
+   stores only.
+3. **Phase 2** — web: server-side session store + revocation + session listing. Keep the cookie
+   `HttpOnly` (see fact 2) and never authorize from `getSession()` — use `getClaims()`/`getUser()`.
+4. **Phase 3** — native: OTP flow + SecureStore AES-key storage (2,048-byte limit) + single-flight refresh.
+5. **Phase 3b** — Send SMS hook with a **fail-closed daily spend ceiling**; DLT template must match
+   Supabase's OTP text **exactly**; prove with one test OTP before bulk traffic.
+6. **Phase 4** — remove sandbox auth for Production (verifiably, not just env-gated).
 
-The owner selected India as the target country, confirmed standalone CaterCube/no Swiggy integration, and confirmed partner caterers plus CaterCube-owned field operations (pickup, plates/utensils, serving, return, supervisor). Android and iOS are the main goal. Read current decisions in `docs/DECISIONS.md` and `docs/PRODUCT_SPEC.md`; do not re-ask answered questions. City/service area, language, provider/capacity, actual rates and policy details remain open. India references in the brief (INR, GST, FSSAI) are not legal advice; verify current state/city and business-model requirements from authoritative sources and qualified advisors before production.
+`D-012` closes **only** when: implemented + tests pass (expiry, rotation, reuse revokes family, disabled
+account, role change, cross-tenant denial, secure storage) + sandbox auth removed for Production + the
+owner confirms in writing. **A plan is not evidence.**
 
-The recommended product surface recorded for continuation is one role-separated cross-platform mobile app plus a secure responsive web operations/admin console; it is not a public marketing website. No custom domain is required for the pilot; use a suitable Vercel-generated host for previews/stable admin or policy/support pages, with authentication and no indexing for admin. Follow `docs/TESTING_AND_RELEASE.md` for the staged review workflow and updates-in-place (no repeated uninstall/reinstall). Commercials are a transparent hybrid quote with configurable components, but no rates/settlement/refund rules are approved. Privacy pilot recommendation is limited private stage photos/checklists; no call recording, event video, or continuous client-visible GPS until policies are approved.
+## If auth is still blocked
 
-A focused catering MVP remains the priority. Never scrape, imitate trademarks, or reverse-engineer a third-party service. Ask one concise, batched set of questions only if an unanswered decision blocks safe progress. Continue reversible market-independent work where possible, and do not encode unapproved rates, legal rules, or provider behavior as fact.
+Good candidates that need no owner decision:
+- close remaining sandbox gaps in booking/ops flows with tests;
+- strengthen the existing authorization test suite (more cross-tenant / privilege-escalation cases);
+- improve mobile sandbox UX (still fixtures-only, **do not** wire network calls);
+- documentation/consistency audits.
 
-## Non-negotiable policies
-
-- Work only on the current Arena branch (`git branch --show-current`); never switch/create/rename a branch. At the end of each session, after running the available checks and updating the handoff records, automatically commit the intended code and documentation changes and push them to that same active branch (`git push origin <active-branch>`). Do not open or merge a PR unless explicitly asked. If checks fail, record the failure honestly and preserve the work as a clearly documented WIP commit. Never claim the next session can see the code until the push is confirmed.
-- Security/privacy/safety are first-class, particularly tenant isolation, role/object authorization, allergies, payment/refund integrity, private evidence media, location, OTP/contact data, and privileged operations. Follow `docs/skills/security-and-privacy.md` for all sensitive work. Do not claim the app is secure or compliant merely because tests pass.
-- Never hardcode, request, print, commit, or paste secrets or credentials. Use documented environment-variable names and secret-management guidance. Use only sandbox/test provider credentials in local development. Do not ask for GitHub/store/provider passwords, tokens, or 2FA codes.
-- Never claim that an unconfigured external integration works. Use honest, tested adapters/sandbox paths and real unavailable/error states. Do not invent successful payments, calls, messages, live tracking, vendor verification, legal terms, or safety guarantees.
-- Never access or test production/shared systems, user data, or paid APIs as an experiment. No unauthorized Swiggy access. For security testing, follow the execution constraints in the local security skill and report untestable scope honestly.
-- Avoid unnecessary collection of personal data. Do not enable video/call recording/location collection unless purpose, lawful basis, consent, access, retention, and handling are approved.
-- Build usable, polished interfaces with the provided logo/icon and project skill playbooks. Avoid generic AI template styling, inaccessible interactions, dead UI, placeholder cards, and fake content presented as real.
-- Record uncertainty as an assumption/decision with owner, consequences, and revisit criteria. Product and legal policy decisions are not made by the coding agent.
-
-## Execution loop: do this each session
-
-1. Reconcile repo state, owner answers, latest progress and handoff.
-2. Select the **next highest-priority unblocked roadmap slice**. Do not redo completed tasks. If blocked, ask only what is necessary and perform safe independent work if possible.
-3. State a concise task plan and acceptance checks in the work log or task note.
-4. Implement the smallest complete vertical slice, including business logic, persistence/API contract if in scope, UI, authorization, accessibility, failure states, and tests. Do not produce a hollow scaffold and call it done.
-5. Run relevant formatting/lint/type/test/build checks. Run the app and inspect the rendered experience at relevant breakpoints/device context if tools are available. Use actual evidence to fix defects. Clearly report tests not available/skipped/failed.
-6. For user-interface work, read and apply relevant design, adaptation, interaction, component, and critique skills. For auth/data/payment/media/admin work, apply threat modeling and negative authorization tests. For major architecture/brand/commercial/security decisions, record an ADR or decision with alternatives and rationale.
-7. Before ending, **must update** `docs/PROGRESS.md`, `docs/ROADMAP.md`, `docs/DECISIONS.md`, and `docs/SESSION_HANDOFF.md`. Update project brain/spec/architecture/skills/security records whenever affected. Include exact file paths, verified behavior, exact commands/results, outstanding blockers, and a precise first action for the next session. Mark complete only with test/evidence; preserve the distinction between approved, proposed, and unknown.
-8. Confirm the active branch (`git branch --show-current`), verify no secrets are staged, commit the intended code and documentation changes (using an honest `WIP:` commit if any check failed), and push to `origin <active-branch>`. Do not open or merge a PR. Confirm the push succeeded before reporting completion.
-9. In the final response, tell the owner what is actually completed, the active branch name and pushed commit SHA, what was tested, what remains blocked, and the next action. Be concise; no aspirational completion claims.
-
-## Quality gates for a release candidate
-
-Treat the following as required release evidence, adapting exact tools to chosen stack:
-- Approved product spec and market-specific operational/legal policies; documented privacy notice, support/escalation process, vendor verification process, refunds/cancellations and emergency procedure.
-- Core client/vendor/field/admin journeys validated with real role permissions and synthetic test data; all loading/empty/populated/error/offline/retry states addressed.
-- Server-side authorization tests for allowed and denied cross-user/cross-tenant/object access; secure booking state transitions; safe allergy acknowledgment and supervisor checklists.
-- Payment provider sandbox and webhook/replay/idempotency/refund reconciliation tests; no test success is represented as live settlement.
-- Private evidence/media access, upload restrictions, deletion/retention, and consent controls verified; access logging and redaction checked.
-- Automated unit/integration/e2e tests, lint/format/type/build, migration/backup/restore checks, dependency/config/secrets scanning, security review, accessibility review, device/responsive review, performance/network checks, and operational monitoring/runbooks. Document limitations and independent review needs.
-- Staged pilot with contracted vendors and trained field team, tested rollback and escalation, owner sign-off, and no unresolved critical/high risks without an explicit documented risk acceptance from the responsible owner.
-- Store materials and policies correct for the actual jurisdiction and product behavior; app IDs/signing, privacy disclosures, data safety, content rating, support/contact links, screenshots/descriptions/localizations, reviewer credentials, test tracks and review compliance prepared.
-
-Do not publish to stores, production, or activate live payment/messaging/call collection simply because tasks remain. The owner must provide/operate their authenticated developer accounts, legal/business verification, signing/release approvals and provider contracts. You can prepare files, build artifacts, test on available accounts/devices and walk through a checklist. Stop at account-only or irreversible release actions and ask the owner to perform/approve them. Never claim public availability until Google Play and Apple confirm it.
-
-## Full project phases
-
-Continue through the persistent roadmap, not as a one-session checklist:
-
-- **Discovery:** settle owner decisions, validate customer/vendor needs and pilot operations, define metrics and MVP scope.
-- **Foundation:** make an architecture ADR; select platform/stack/provider boundaries; create tokenized design direction; secure repo/CI/environments.
-- **Build:** implement a narrow, complete catering loop incrementally across client, vendor, operations/admin and field team surfaces appropriate to the approved app strategy.
-- **Verify:** test, inspect, audit, remedy and pilot with real operations in a controlled way.
-- **Release:** produce Android/iOS/web deliverables as applicable; prepare store assets and policy declarations; guide the owner through required account/legal approval.
-- **Maintain:** document support and on-call/incident processes, monitor health/crashes/security/dependencies/payment reconciliation, patch OS/dependencies, verify backups, review incidents and data requests, and prioritize validated improvements.
-
-Always follow current official documentation for chosen SDKs, payment providers, privacy requirements and app stores at the time those tasks are implemented. Cite the source URL and date in project docs when a legal/store/provider requirement drives a decision. Do not pretend today's link review is a substitute for implementation-time current verification.
-
-**Start now:** read the listed files, inspect current branch and actual repo state, then continue the next safe, unblocked roadmap task. Do not merely repeat this prompt or return another plan.
+## Required at the end of every session
+- Gates: `npm audit --audit-level=high` → `npm run typecheck` → `npm test` → `npm run build`, all green.
+- Prove behaviour-changing tests by **temporarily breaking the code** and showing the failure, then revert.
+- Update `docs/PROGRESS.md`, `docs/SESSION_HANDOFF.md`, `docs/PROJECT_BRAIN.md`, and this file.
+- Commit and push to `arena/93c462e8-catercube` only. Never force-push. Never open/merge a PR unless asked.
+- Report honestly: what is verified, what is assumed, what is still blocked, and what needs the owner.

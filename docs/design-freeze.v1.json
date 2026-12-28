@@ -1,0 +1,140 @@
+{
+  "freeze": "V1 design freeze · revision 1",
+  "frozenAt": "2026-12-28T13:20:29Z",
+  "appCommit": "fef7e24",
+  "docsCommit": "f9e8f50ffdf37f3a46df9c88e78118da73390e02",
+  "branch": "arena/4457c257-catercube",
+  "previewBuild": {
+    "stamp": "20261228132154",
+    "liveJsSha256": "3dea1510b1e754e06e1e97585fefcb59e32b21d2743e98e77ae0bef7983ade9b",
+    "liveJsBytes": 3562021
+  },
+  "palette": "ember",
+  "evidence": [
+    "docs/ux-audit/finishing-s44/s44-overview-320.png",
+    "docs/ux-audit/finishing-s44/s44-overview-360.png",
+    "docs/ux-audit/finishing-s44/s44-overview-390.png",
+    "docs/ux-audit/finishing-s44/s44-caterers-320.png",
+    "docs/ux-audit/finishing-s44/s44-caterers-360.png",
+    "docs/ux-audit/finishing-s44/s44-caterers-390.png",
+    "docs/ux-audit/finishing-s44/s44-requests-320.png",
+    "docs/ux-audit/finishing-s44/s44-requests-360.png",
+    "docs/ux-audit/finishing-s44/s44-requests-390.png",
+    "docs/ux-audit/finishing-s44/s44-planner-320.png",
+    "docs/ux-audit/finishing-s44/s44-planner-360.png",
+    "docs/ux-audit/finishing-s44/s44-planner-390.png",
+    "docs/ux-audit/finishing-s44/s44-dishes-320.png"
+  ],
+  "note": "Frozen design surface. Any change to these files needs owner approval and a new revision; run freeze-check before and after editing.",
+  "files": [
+    {
+      "path": "apps/mobile/App.tsx",
+      "bytes": 107448,
+      "sha256": "a9d030f6efc83f0b345a5fa31dd289f49108ef03a9f59dcc71311ff07a5c6aec"
+    },
+    {
+      "path": "apps/mobile/app.json",
+      "bytes": 891,
+      "sha256": "39302ee55ae83f6707ab8ec5f845a67b36ecd3bb5d7b88e387a3c110ed48b4dd"
+    },
+    {
+      "path": "apps/mobile/src/tokens.ts",
+      "bytes": 19255,
+      "sha256": "384dce4d3592114d4cbb80f211849d68a5f0d51591f53f80b39e75ffa5c5561e"
+    },
+    {
+      "path": "apps/mobile/src/icon.tsx",
+      "bytes": 15834,
+      "sha256": "eff507f5715326c538ba6389b15c83db258da8e612d0f89658ad16ad9dc2c7b2"
+    },
+    {
+      "path": "apps/mobile/src/motif.tsx",
+      "bytes": 14091,
+      "sha256": "0472bd99bce5efefe42e640d62ba17864352cd0e56c765f524c9ef986d7393c5"
+    },
+    {
+      "path": "apps/mobile/src/first-journey-screens.tsx",
+      "bytes": 38262,
+      "sha256": "e219744e5bf952998495276dc4d644c280a192273ad72ab1206c8388783002ee"
+    },
+    {
+      "path": "apps/mobile/src/estimate-receipt.tsx",
+      "bytes": 9341,
+      "sha256": "ecc0e81c17ce330356d7b9dd37df4f1efaef2dd4f25700af08af28f98445908d"
+    },
+    {
+      "path": "apps/mobile/src/guest-count-control.tsx",
+      "bytes": 6931,
+      "sha256": "e76a25c6ab70c705ea6fd77f2c8204b2fbf1206913d2ed1b21f717e9af69c6fd"
+    },
+    {
+      "path": "apps/mobile/src/event-builder-screens.tsx",
+      "bytes": 88654,
+      "sha256": "d8442feb3452cada0d7f7a1006947bfc31a86b170a1630395c16d615976a0dea"
+    },
+    {
+      "path": "apps/mobile/src/notice-banner.tsx",
+      "bytes": 5739,
+      "sha256": "8ff853ca32a321e13bbb0190202b47509cbf255c29a2b56e41b23909b6f329f5"
+    },
+    {
+      "path": "apps/mobile/src/navigation.ts",
+      "bytes": 4132,
+      "sha256": "ee3169bd899bee5a04837f57308871b5c994b22c51857dfa5112ec1c5e50afb7"
+    },
+    {
+      "path": "apps/mobile/src/dish-images.ts",
+      "bytes": 1094,
+      "sha256": "a181276a287954fa5b754c2c74e90b7b7b6836561027d72df4e1ddb7aa21f204"
+    },
+    {
+      "path": "apps/mobile/src/first-journey.ts",
+      "bytes": 12571,
+      "sha256": "0782095278956aa4b9d5f819bee37dbc85c9b2de0a1ec303a7344b95600695c5"
+    },
+    {
+      "path": "apps/mobile/src/event-builder.ts",
+      "bytes": 42302,
+      "sha256": "b489e0bbba8fda959eb0e32e8aa9812221556f50c00fc3f9869aff2fe7bfe24e"
+    },
+    {
+      "path": "apps/mobile/assets/brand/catercube-icon.png",
+      "bytes": 18739,
+      "sha256": "547311e68cfb5988c9b0183e9b0ee84ac4ced5bd7eaa8d7b92010ca825408970"
+    },
+    {
+      "path": "apps/mobile/assets/brand/catercube-logo.png",
+      "bytes": 29741,
+      "sha256": "dcfd7c7edc59fd6ff22b83c6a469623f69b21f4660af405a58e7d3ca8c5eec88"
+    },
+    {
+      "path": "docs/UX_FINISHING_PASS_S44_PLAN.md",
+      "bytes": 18985,
+      "sha256": "107357d0afea88085fca6ac6ccf4e74aef21a4947e880e625144a409d3a9ab21"
+    },
+    {
+      "path": "docs/UX_FINISHING_PASS_S44.md",
+      "bytes": 6881,
+      "sha256": "44b161c0a125e9433735c36d8998bced57ca3689ee735f11a0eae7b76ec78c93"
+    }
+  ],
+  "generatedBy": "node .rendercheck/freeze-manifest.mjs",
+  "reconciliation": [
+    {
+      "revision": "1",
+      "file": "apps/mobile/app.json",
+      "reason": "Launcher-icon correction and version bump, not a visual change. icon and adaptiveIcon.foregroundImage point at the launcher exports apps/mobile/assets/brand/catercube-icon-tile.png and catercube-icon-foreground-android.png (derived from the supplied mark; catercube-icon.png untouched). versionName 0.2.1, versionCode 5 (frozen app.json had 0.2.0 / versionCode 4).",
+      "previousSha256": "c03ade09e15b63a82ace972504ea3bac3592f00d6a46ef078729dbe0085caed9",
+      "newSha256": "39302ee55ae83f6707ab8ec5f845a67b36ecd3bb5d7b88e387a3c110ed48b4dd",
+      "approval": "Owner directive round 27 (reconcile for implementation/version differences); no design approval reopened."
+    },
+    {
+      "revision": "1",
+      "file": "apps/mobile/src/first-journey-screens.tsx",
+      "reason": "Welcome screen clipped its CTA on short screens and large text: fixed container, no scroll. Now a ScrollView, CTA inside the scroll content, bottom inset (Android allowance 48 dp). Copy, colours, type and CTA styling unchanged.",
+      "previousSha256": "091f254fe99a24bc5f0d17006da5f035dbe044499da1b5340a24ba6cbe779454",
+      "newSha256": "e219744e5bf952998495276dc4d644c280a192273ad72ab1206c8388783002ee",
+      "approval": "Owner request to fix the clipped welcome CTA directly (layout/behaviour only; no visual design change). Flagged for owner review."
+    }
+  ]
+}

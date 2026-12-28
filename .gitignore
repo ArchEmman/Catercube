@@ -4,6 +4,8 @@ node_modules/
 .pnp.js
 
 # Build & cache
+# Render-evidence output (regenerate with: node .rendercheck/render-signin.mjs)
+.rendercheck/out/
 .next/
 .expo/
 out/

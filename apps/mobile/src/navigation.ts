@@ -9,25 +9,33 @@ export interface MobileTabDestination {
 /**
  * Role-separated primary mobile navigation (3 destinations per role, well within the 3–5 limit).
  * Internal admin operations use the responsive web console (`apps/admin`).
+ *
+ * These are the role's BASE destinations. The app renders `getAppDestinationsForRole()`, which
+ * prepends the event-first Overview tab for the host — keeping one source of truth for both the
+ * tab bar and where a persona lands after a role switch (V1 usability remediation).
  */
 export function getDestinationsForRole(role: Role): readonly MobileTabDestination[] {
   switch (role) {
     case 'client':
+      /*
+       * Host IA (Session 35): three jobs, three destinations.
+       *   Overview  — my event: what it is, where it stands, what happens next.
+       *   Caterers  — who cooks: the pilot catalogue and the quote estimator.
+       *   Requests  — what I sent: tracking, safety brief, next action.
+       * "Safety & Support" was a notice, not a job, and it competed for a thumb at 320 px. The
+       * same honest content now sits at the foot of Overview ("Pilot limits & privacy") and in the
+       * persona switcher; the allergy safety brief stays on the event itself, where it belongs.
+       */
       return [
         {
           id: 'discover',
           label: 'Caterers',
-          description: 'Verified partner caterers, menus, and transparent quote builder.'
+          description: 'The pilot caterer list and a transparent quote estimate. Plan from Overview.'
         },
         {
           id: 'bookings',
-          label: 'My Events',
-          description: 'Safety brief status, stage progress, and quote snapshot.'
-        },
-        {
-          id: 'support',
-          label: 'Safety & Support',
-          description: 'Allergy policy, escalation contacts, and pilot status.'
+          label: 'Requests',
+          description: 'The requests you sent, with their stage tracker, safety brief and status.'
         }
       ];
     case 'vendor':
@@ -45,7 +53,8 @@ export function getDestinationsForRole(role: Role): readonly MobileTabDestinatio
         {
           id: 'settlement',
           label: 'Payouts',
-          description: 'Transparent net settlement view (sandbox).'
+          description:
+            'Sandbox payout view — not enabled in this pilot; settlement terms are unapproved.'
         }
       ];
     case 'field_worker':
@@ -64,7 +73,8 @@ export function getDestinationsForRole(role: Role): readonly MobileTabDestinatio
         {
           id: 'escalation',
           label: 'Incident & SOP',
-          description: 'Allergy conflict escalation and privacy-safe stage evidence rules.'
+          description:
+            'Pilot privacy & integration status; incident reporting is not enabled in this build.'
         }
       ];
     case 'admin':
@@ -76,4 +86,27 @@ export function getDestinationsForRole(role: Role): readonly MobileTabDestinatio
         }
       ];
   }
+}
+
+/**
+ * The tab set the APP renders for a role — `getDestinationsForRole` plus the event-first
+ * Overview tab prepended for the host (S29 polish).
+ *
+ * One source of truth for two things that used to drift: the tab bar and the tab a persona
+ * lands on after a role switch. `App.tsx` renders from this and lands a newly switched persona
+ * on `tabs[0]` — the host opens on Overview (the Plan an event action lives there), the caterer
+ * on Orders, the crew and supervisor on Assigned Jobs. Admin never reaches this function from
+ * the mobile persona switcher (the switcher filters `role !== 'admin'` before rendering).
+ */
+export function getAppDestinationsForRole(role: Role): readonly MobileTabDestination[] {
+  const tabs = [...getDestinationsForRole(role)];
+  if (role === 'client') {
+    tabs.unshift({
+      id: 'overview',
+      label: 'Overview',
+      description:
+        'Your event in focus — menu, quote, safety brief, and the Plan an event action.'
+    });
+  }
+  return tabs;
 }

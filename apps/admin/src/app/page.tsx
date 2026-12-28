@@ -1,8 +1,14 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
+import EscalationQueue from '@/components/EscalationQueue';
+import NewBookingRequest from '@/components/NewBookingRequest';
 import {
+  describeOrderConfirmation,
+  describePaymentStatus,
+  describeVendorResponseSlaState,
   formatInrFromPaise,
+  isBookingConfirmedForCustomer,
   type AuditEvent,
   type BookingStatus,
   type Principal,
@@ -12,7 +18,7 @@ import {
   type VendorVerificationStatus
 } from '@catercube/core';
 
-type ActiveTab = 'bookings' | 'vendors';
+type ActiveTab = 'bookings' | 'vendors' | 'new_request' | 'escalations';
 
 interface SessionResponse {
   authenticated: boolean;
@@ -20,11 +26,25 @@ interface SessionResponse {
   availableSandboxPrincipals: readonly Principal[];
 }
 
+interface QuoteConfigResponse {
+  logisticsBasePaise: number;
+  perGuestServicePaise: number;
+  equipmentRentalPaise: number;
+  taxRateBps: number;
+  depositRateBps: number;
+  internalVendorCommissionBps: number;
+}
+
 interface WorkspaceResponse {
   principal: Principal;
   bookings: readonly ScopedBookingView[];
   vendors: readonly VendorCatalogRecord[];
+  quoteConfig?: QuoteConfigResponse;
   error?: string;
+}
+
+function money(paise: number | undefined): string {
+  return paise === undefined ? 'Not shared with this role' : formatInrFromPaise(paise);
 }
 
 const ROLE_LABELS: Record<Principal['role'], string> = {
@@ -45,6 +65,8 @@ export default function OperationsConsolePage() {
   const [availablePrincipals, setAvailablePrincipals] = useState<readonly Principal[]>([]);
   const [bookings, setBookings] = useState<readonly ScopedBookingView[]>([]);
   const [vendors, setVendors] = useState<readonly VendorCatalogRecord[]>([]);
+  const [quoteConfig, setQuoteConfig] = useState<QuoteConfigResponse | null>(null);
+  const [createdNotice, setCreatedNotice] = useState<string | null>(null);
 
   const [activeTab, setActiveTab] = useState<ActiveTab>('bookings');
   const [selectedBookingId, setSelectedBookingId] = useState<string>('');
@@ -86,6 +108,7 @@ export default function OperationsConsolePage() {
       }
       setBookings(wsData.bookings);
       setVendors(wsData.vendors);
+      setQuoteConfig(wsData.quoteConfig ?? null);
       setSelectedBookingId((prev) =>
         wsData.bookings.some((b) => b.id === prev) ? prev : (wsData.bookings[0]?.id ?? '')
       );
@@ -145,10 +168,8 @@ export default function OperationsConsolePage() {
     setErrorMsg(null);
     setFeedbackMsg(null);
     try {
-      const res = await fetch('/api/v1/bookings', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: 'reset_sandbox' })
+      const res = await fetch('/api/v1/sandbox/reset', {
+        method: 'POST'
       });
       const data = (await res.json()) as { error?: string };
       if (!res.ok) {
@@ -456,6 +477,27 @@ export default function OperationsConsolePage() {
                 >
                   Partner Caterers &amp; Verification ({vendors.length})
                 </button>
+                {principal.role === 'admin' ? (
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab('escalations')}
+                    className={activeTab === 'escalations' ? 'cc-btn' : 'cc-btn cc-btn-secondary'}
+                  >
+                    Caterer Response Queue
+                  </button>
+                ) : null}
+                {principal.role === 'client' ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setCreatedNotice(null);
+                      setActiveTab('new_request');
+                    }}
+                    className={activeTab === 'new_request' ? 'cc-btn' : 'cc-btn cc-btn-secondary'}
+                  >
+                    + New event request
+                  </button>
+                ) : null}
               </nav>
 
               <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
@@ -480,7 +522,60 @@ export default function OperationsConsolePage() {
               </div>
             </div>
 
-            {activeTab === 'vendors' ? (
+            {activeTab === 'escalations' ? (
+              <EscalationQueue
+                onOpenBooking={(bookingId) => {
+                  setSelectedBookingId(bookingId);
+                  setStatusFilter('ALL');
+                  setActiveTab('bookings');
+                }}
+              />
+            ) : activeTab === 'new_request' ? (
+              createdNotice ? (
+                <section className="cc-card" role="status" aria-live="polite">
+                  <h2 style={{ fontSize: '1.1rem', fontWeight: 700 }}>Request submitted</h2>
+                  <p style={{ marginTop: '6px', color: 'var(--cc-text-secondary)' }}>
+                    {createdNotice}
+                  </p>
+                  <button
+                    type="button"
+                    className="cc-btn"
+                    style={{ marginTop: '14px' }}
+                    onClick={() => {
+                      setCreatedNotice(null);
+                      setActiveTab('bookings');
+                    }}
+                  >
+                    View the request and safety brief
+                  </button>
+                </section>
+              ) : principal.role === 'client' && quoteConfig ? (
+                <NewBookingRequest
+                  principal={principal}
+                  vendors={vendors}
+                  quoteConfig={quoteConfig}
+                  onCreated={(booking) => {
+                    setCreatedNotice(
+                      `${booking.id} was created for ${booking.guestCount} guests and is waiting for the caterer to acknowledge the safety brief and accept.`
+                    );
+                    setSelectedBookingId(booking.id);
+                    setStatusFilter('ALL');
+                    void loadWorkspace();
+                  }}
+                  onCancel={() => setActiveTab('bookings')}
+                />
+              ) : (
+                <section className="cc-card">
+                  <h2 style={{ fontSize: '1.05rem', fontWeight: 700 }}>
+                    Booking creation is a client action
+                  </h2>
+                  <p style={{ color: 'var(--cc-text-secondary)', marginTop: '6px' }}>
+                    Sign in as an event host to create a request. Server authorization enforces this
+                    even if the screen were reached another way.
+                  </p>
+                </section>
+              )
+            ) : activeTab === 'vendors' ? (
               <section aria-label="Vendor Verification Directory" style={{ display: 'grid', gap: '16px' }}>
                 {vendors.length === 0 ? (
                   <div className="cc-card">
@@ -767,10 +862,47 @@ export default function OperationsConsolePage() {
                               color: 'var(--cc-accent-warn)'
                             }}
                           >
-                            {selected.paymentStatus}
+                            {describePaymentStatus(selected.paymentStatus)}
                           </span>
                         </div>
+                        {/* D-021: money in the door is not a confirmed booking. Surface the review
+                            state explicitly so an operator cannot read a paid order as fulfilled. */}
+                        <p
+                          className="cc-hint"
+                          role="status"
+                          aria-live="polite"
+                          style={{ marginTop: '6px' }}
+                          data-testid="order-confirmation-state"
+                        >
+                          {describeOrderConfirmation(selected)}
+                          {isBookingConfirmedForCustomer(selected) ? null : (
+                            <strong style={{ display: 'block' }}>
+                              Not a confirmed booking — do not treat as guaranteed.
+                            </strong>
+                          )}
+                        </p>
                       </div>
+
+                      {/* Vendor response clock — the same authoritative state the ops queue uses */}
+                      {selected.vendorResponseSla ? (
+                        <div
+                          className={`cc-sla cc-sla--${selected.vendorResponseSla.state.toLowerCase()}`}
+                          role="status"
+                          aria-live="polite"
+                        >
+                          <div className="cc-sla-head">
+                            <strong>{describeVendorResponseSlaState(selected.vendorResponseSla.state)}</strong>
+                            {selected.vendorResponseSla.minutesRemaining !== undefined ? (
+                              <span className="cc-sla-clock">
+                                {selected.vendorResponseSla.minutesRemaining >= 0
+                                  ? `${selected.vendorResponseSla.minutesRemaining} min left`
+                                  : `${Math.abs(selected.vendorResponseSla.minutesRemaining)} min past window`}
+                              </span>
+                            ) : null}
+                          </div>
+                          <p className="cc-muted">{selected.vendorResponseSla.guidance}</p>
+                        </div>
+                      ) : null}
 
                       {/* Role-Scoped Action Panel */}
                       <div
@@ -1250,23 +1382,23 @@ export default function OperationsConsolePage() {
                       <div style={{ display: 'grid', gap: '8px', fontSize: '0.9rem' }}>
                         <div style={{ display: 'flex', justifyContent: 'space-between' }}>
                           <span>Partner Caterer Menu Subtotal</span>
-                          <span>{formatInrFromPaise(selected.quoteView.menuSubtotalPaise)}</span>
+                          <span>{money(selected.quoteView.menuSubtotalPaise)}</span>
                         </div>
                         <div style={{ display: 'flex', justifyContent: 'space-between' }}>
                           <span>CaterCube Insulated Pickup &amp; Logistics</span>
-                          <span>{formatInrFromPaise(selected.quoteView.logisticsPaise)}</span>
+                          <span>{money(selected.quoteView.logisticsPaise)}</span>
                         </div>
                         <div style={{ display: 'flex', justifyContent: 'space-between' }}>
                           <span>CaterCube Serving Team ({selected.guestCount} guests)</span>
-                          <span>{formatInrFromPaise(selected.quoteView.servingTeamPaise)}</span>
+                          <span>{money(selected.quoteView.servingTeamPaise)}</span>
                         </div>
                         <div style={{ display: 'flex', justifyContent: 'space-between' }}>
                           <span>Plates, Chafing Dishes &amp; Utensils</span>
-                          <span>{formatInrFromPaise(selected.quoteView.equipmentPaise)}</span>
+                          <span>{money(selected.quoteView.equipmentPaise)}</span>
                         </div>
                         <div style={{ display: 'flex', justifyContent: 'space-between' }}>
                           <span>Estimated Taxes (Configurable Sandbox Rate)</span>
-                          <span>{formatInrFromPaise(selected.quoteView.taxPaise)}</span>
+                          <span>{money(selected.quoteView.taxPaise)}</span>
                         </div>
                         <hr style={{ border: 'none', borderTop: '1px solid var(--cc-border)' }} />
                         <div
@@ -1277,7 +1409,7 @@ export default function OperationsConsolePage() {
                           }}
                         >
                           <span>Client Total</span>
-                          <span>{formatInrFromPaise(selected.quoteView.clientTotalPaise)}</span>
+                          <span>{money(selected.quoteView.clientTotalPaise)}</span>
                         </div>
                         <div
                           style={{
@@ -1289,8 +1421,8 @@ export default function OperationsConsolePage() {
                         >
                           <span>Configurable Advance / Balance Split</span>
                           <span>
-                            {formatInrFromPaise(selected.quoteView.depositDuePaise)} advance ·{' '}
-                            {formatInrFromPaise(selected.quoteView.balanceDuePaise)} balance
+                            {money(selected.quoteView.depositDuePaise)} advance ·{' '}
+                            {money(selected.quoteView.balanceDuePaise)} balance
                           </span>
                         </div>
 

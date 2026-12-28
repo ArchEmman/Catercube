@@ -1,0 +1,28 @@
+{
+  "cli": {
+    "appVersionSource": "local"
+  },
+  "build": {
+    "production": {
+      "android": {
+        "buildType": "app-bundle"
+      },
+      "env": {
+        "EXPO_PUBLIC_DEPLOYMENT": "production"
+      }
+    },
+    "pilot-android": {
+      "distribution": "internal",
+      "android": {
+        "buildType": "apk",
+        "image": "latest"
+      },
+      "autoIncrement": false,
+      "env": {
+        "EXPO_PUBLIC_DEPLOYMENT": "preview",
+        "EXPO_PUBLIC_DEMO_IDENTITIES_ENABLED": "true",
+        "EXPO_PUBLIC_SUPABASE_AUTH_ENABLED": "false"
+      }
+    }
+  }
+}
