@@ -2,13 +2,13 @@
 
 **Prepared:** 2026-12-04 (UTC)
 
-**Status:** researched handoff / proposed direction; not an implementation approval, design sign-off, or build authorization.
+**Status:** the owner approves the current visual design direction for implementation. The owner has one prerequisite: correct the apparent app-launcher-icon crop/safe-area issue in the supplied latest capture before porting the approved design through the app. This is not a build or release authorization.
 
-**Owner direction:** the warm cream / near-black / burnt-orange preview is materially better than the earlier purple direction. Refine that existing visual language as one coherent pass; do not revert the palette, reskin every surface orange, or introduce a generic template. Preserve V1's synthetic/local/non-binding boundaries, V1 scope gate, and core authorization.
+**Owner direction:** the warm cream / near-black / burnt-orange design is approved as the basis for app implementation. Do not reopen the overall design choice, revert the palette, reskin every surface orange, or introduce a generic template. First diagnose and correct the app-icon appearance without altering the supplied logo mark; then proceed with the approved UI pass. Preserve V1's synthetic/local/non-binding boundaries, V1 scope gate, and core authorization.
 
 ## 1. Evidence and source-of-truth boundaries
 
-The eight latest owner screenshots are archived in `.ux-reference-vault/reference-pack.aesgcm` (129 image files total, authenticated encrypted ZIP). Their original filenames are listed in the archive manifest and README. The images are design evidence, not production assets or proof of real-world vendors, verification, prices, or service. The owner has authorized this reference handoff; the repository is public, so the ciphertext/path is not access control.
+The eight 2026-12-27 finishing-review screenshots and the new 2026-12-28 app-icon review capture are archived in `.ux-reference-vault/reference-pack.aesgcm` (130 image files total, authenticated encrypted ZIP). Their original filenames are listed in the archive manifest and README. The images are design evidence, not production assets or proof of real-world vendors, verification, prices, or service. The owner has authorized this reference handoff; the repository is public, so the ciphertext/path is not access control.
 
 Screenshot-to-issue mapping:
 
@@ -22,6 +22,7 @@ Screenshot-to-issue mapping:
 | `Screenshot_20261227-233356.jpg` | Plan/Safety/Send/Track stage strip uses generic blocks/circle. Add one meaningful icon per stage, a connector, and readable non-color state. |
 | `Screenshot_20261227-234226.jpg` | Current planner section card has a rounded leading burnt-orange stripe and numbered disc that read childish. Replace with a more deliberate active-step treatment. |
 | `Screenshot_20261227-234240.jpg` | Eight-step progress is a row of plain dots. Replace with an illustrative, descriptive progress component that retains compactness and clarifies where the user is. |
+| `Screenshot_20261228-125350.jpg` | Owner-approved design is ready to port, but the launcher icon appears cut off/tight within its masked tile. Diagnose the actual Android/iOS icon source and mask behavior; fix the exported/icon foreground safe area before continuing the design port. Preserve the exact CaterCube mark geometry. |
 
 Do not derive dp measurements from screenshot pixels; device scale, viewport and OS/browser chrome are not established by these captures.
 
@@ -43,6 +44,16 @@ This is a focused pattern/accessibility review, not a claim that all design ques
 Use burnt orange as a **selective action/progress accent**, near-black for a few purposeful high-hierarchy surfaces, and the existing warm neutral only as a supporting surface—not a page-wide orange/beige wash. Reuse existing color/type/spacing/elevation tokens where possible. Make shared visual components serve every relevant client/tracker/planner occurrence; avoid screenshot-only overrides.
 
 The memorable motifs should be limited to: (a) a carefully composed, low-density catering receipt and (b) a quiet catering line-art detail that appears only where it helps orient the experience. Stage, planner and navigation chrome should stay calm and operational. Preserve the supplied logo file and geometry unchanged.
+
+## 3.1 Owner-approved implementation gate: app icon first
+
+The owner approved the current design direction and says it can be made into the app, with the app icon corrected first. `Screenshot_20261228-125350.jpg` is the evidence. The icon looks cramped/cut at the edge of the launcher tile; confirm the source and mask behavior in the actual app rather than assuming the screenshot proves which export/config is wrong.
+
+1. Inspect the code-session's real Expo/app configuration and all Android adaptive icon / iOS app icon sources. Identify which exact foreground/background assets and generation settings produced the pictured icon. Do not replace assets based only on filenames.
+2. Compare the owner screenshot to the supplied originals in `assets/brand/catercube-icon.png` and `catercube-logo.png`. Preserve the C-and-cube geometry, shape, color and orientation exactly; do not redraw, widen, close the C, or crop away brand details. An icon-specific export may add safe-area padding/scale the unchanged mark inward, but must not distort it.
+3. Render the actual configured icon through the platform's supported launch masks (at minimum representative Android adaptive masks such as circle/squircle and the iOS rounded-square asset presentation). Check the visible foreground extents against each mask/safe zone and at realistic small launcher sizes. If platform APIs/tooling are unavailable, mark those variants not tested rather than infer a pass.
+4. Adjust only the icon export/config needed to keep the entire intended mark visible with balanced clear space. Keep the app label outside the image unless the actual platform asset contract says otherwise. Do not add the screenshot's photographic background to the icon without owner direction; first identify whether it is already a real configured background or just the screenshot surface.
+5. Show the before/after icon under the same platform masks, confirm no clipped C tips/cube edges, and run relevant asset/config validation. Once the icon correction is verified, proceed directly with implementation of the already-approved design direction—do not ask the owner to reselect the overall design. Do not build/sign/submit/release an APK or app-store artifact unless separately authorized.
 
 ## 4. Screen-level implementation direction
 
@@ -96,17 +107,17 @@ Replace the small sunrise-like decorative symbol with one stronger catering-spec
 
 ## 6. Required prototype/review sequence and acceptance evidence
 
-1. **Baseline/reconnaissance:** identify current source SHA, exact files/components, app role/navigation, existing fixture records and state mapping. Capture baseline of each affected screen/state before edits. Keep the eight owner screenshots available through the encrypted reference handoff.
+1. **Baseline/reconnaissance:** identify current source SHA, exact files/components, app role/navigation, existing fixture records/state mapping, and actual Android/iOS icon asset configuration. Capture baseline of each affected screen/state before edits. Keep all nine latest owner captures available through the encrypted reference handoff.
 2. **Shared visual decisions:** inspect the actual brand assets and current tokens; use the already installed icon family. Draft a small mapping of icon names, semantic meanings and states before wiring it across the screens.
 3. **Prototype risky composition first:** create two local receipt treatments and no-pattern / sparse-pattern comparisons as separate screen renders (not collages in the app). Inspect the complete quote and at least one dense screen before applying either treatment app-wide. Choose by rendered evidence, not verbal preference. Keep any rejected exploration out of production code.
-4. **Implement in coherent shared-component slices:** hero summary + stage indicator; discovery fixture cards; estimate; navigation; planner active-step/progress; optional single-screen motif. Preserve functional behavior after each slice.
+4. **Fix the app icon first, then implement the approved design in coherent shared-component slices:** validate the configured platform masks/safe area and show the unaltered logo mark fully; then refine hero summary + stage indicator, discovery fixture cards, estimate, navigation, planner active-step/progress, and optional single-screen motif. Preserve functional behavior after each slice.
 5. **Exact UI checks:** render at 320, 360 and 390dp widths where supported; representative Android/iOS viewport; system text scaling/large text; safe areas; dark/light surfaces actually used; loading/empty/error states relevant to these components; keyboard focus/selection where applicable. Check line wraps, overflow, hit targets (>=44dp), touch/pressed/disabled/focus states, screen-reader names/order/current/selected states, reduced motion and reduced transparency behavior available on target platform.
 6. **Objective accessibility:** calculate foreground/background and component/focus contrast for actual rendered pairs; AA minimums above. Decorative motifs/icons are absent from accessibility tree; meaningful icons/controls have names. Verify state in grayscale or with color-independent shape/text. Do not mark accessibility passed based only on code review or a screenshot.
 7. **Functional/regression checks:** run focused component/snapshot and interaction tests plus existing typecheck/lint/unit/e2e/smoke suites applicable to modified source. Test exact-count entry and ±1/±10, min/max and recalculation; both existing fixtures and disclosures; stage transition labels; correct progress totals; navigation selection/back behavior; same synthetic event across the V1 journey; safety acknowledgements unchanged. Record exact commands/results and source SHA.
-8. **Owner-facing preview:** update the navigable Arena preview to demonstrate all affected current V1 roles and states, not a static screen gallery. State actual preview/source SHA and limitations. Obtain owner visual approval before any build decision. No build, PR merge or V2 scope change is authorized by this brief.
+8. **Owner-facing preview:** update the navigable Arena preview to demonstrate all affected current V1 roles and states, not a static screen gallery. State actual preview/source SHA and limitations. The owner has already approved the current design direction for implementation; do not block the icon fix/UI port waiting for another general design choice. Show the icon correction and completed preview evidence to the owner before a separate build decision. No build, PR merge or V2 scope change is authorized by this brief.
 
 ### Pass/fail rubric
-- **Pass:** one coherent shared visual language; all eight screenshot concerns and the optional motif decision are addressed across relevant occurrences; existing behaviors/safety/authz remain; content reads correctly without relying on color; no fixture/trust fabrication; exact relevant tests and rendered screenshots are available; measured AA contrast and 44dp controls pass; all limitations stated.
+- **Pass:** the icon is no longer clipped by supported launcher masks and the supplied mark is unchanged; one coherent shared visual language; all eight finishing-pass concerns and the optional motif decision are addressed across relevant occurrences; existing behaviors/safety/authz remain; content reads correctly without relying on color; no fixture/trust fabrication; exact relevant tests and rendered screenshots are available; measured AA contrast and 44dp controls pass; all limitations stated.
 - **Fail:** only screenshot-local styling; any false verification/rating/completion/payment/booking claim; lost exact guest entry or simulated disclosures; motif hurts legibility; generic marks remain; pattern/state relies only on color; app preview does not show the affected functional states; missing source SHA or no real render.
 - **Not tested (must say so):** any native device behavior, screen reader, reduced-transparency setting, physical touch/layout or OS surface not actually exercised. A browser screenshot is not native-device evidence.
 
@@ -119,6 +130,6 @@ Replace the small sunrise-like decorative symbol with one stronger catering-spec
 
 ## 8. Current checkout limits and handoff
 
-This active checkout has no mobile app source/package manifest, so no implementation, build, navigable preview or render was possible here. Actual tool evidence on 2026-12-04: local `arena/e4382f25-catercube` was safely fast-forwarded to the fetched PR commit `1b3b7c2d41c473b027020d2addc66ede108f9d67`, matching the remote PR branch. The refreshed 129-image archive, this brief and related documentation edits are now local uncommitted changes and are not yet present on that remote commit. They will become fetchable by the UX session after the handoff commit is pushed. The implementation/code-bearing session must use its own actual app-source SHA; no session dispatch occurred.
+This orchestrator checkout has no mobile app source/package manifest, so no implementation, build, navigable preview or render was performed here. The UX handoff source is the current PR branch `arena/e4382f25-catercube`; fetch its latest head to read this brief and retrieve the 130-image archive. The implementation session must use its own actual app-source SHA; no session dispatch occurred from this checkout.
 
-**Next code-bearing action:** inspect current source/branch and reconstruct the owner references, then implement the complete coherent UI pass above, prototype the receipt/background first, capture/render evidence, test, and return a Pass/Fail/Not-tested scorecard. This is a proposed implementation work order, not evidence that it has been sent or executed.
+**Next code-bearing action:** retrieve and inspect all nine latest owner captures and the approved-design handoff; inspect the actual app icon configuration, correct and validate the icon safe area first without altering the supplied logo, then proceed directly with the approved coherent UI implementation. Capture/render evidence and tests and return a Pass/Fail/Not-tested scorecard. This text is not evidence that the code session has received or executed the instructions.

@@ -86,8 +86,8 @@ The Android demo APK is not the finish line. Following the pilot, continue the e
 ## Session discipline
 Tasks must be decomposed to small slices with acceptance criteria; mark checked only with evidence in `docs/PROGRESS.md`. Blocked tasks must name the dependency and the exact owner answer/action needed. Keep phase 2+ features out of MVP unless explicitly approved.
 
-## Owner-requested V1 interface finishing pass (proposed; not yet implemented)
-- [ ] Reconcile source branch/SHA and owner references; inspect shared components, existing design tokens, fixture data, installed icon family and role-specific navigation.
+## V1 interface implementation — owner-approved visual direction (icon correction first)
+- [ ] First inspect the actual configured Android/iOS launcher icon and correct the apparent safe-area/mask clipping in `Screenshot_20261228-125350.jpg` without altering the CaterCube mark; validate with platform mask renders. Then reconcile source branch/SHA and owner references; inspect shared components, existing design tokens, fixture data, installed icon family and role-specific navigation.
 - [ ] Refine guest/venue event summary with semantic icons and tune shared dark hero hierarchy without altering CaterCube logo.
 - [ ] Upgrade all existing synthetic caterer fixture cards/disclosures without fabricating real trust/fulfillment claims.
 - [ ] Prototype and inspect complete estimate receipt composition and tactile guest control; retain exact entry, ±1/±10, non-binding copy and all safe boundaries.
