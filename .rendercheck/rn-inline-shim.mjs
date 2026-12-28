@@ -252,9 +252,25 @@ export function ImageBackground({ source, style, children, ...rest }) {
   );
 }
 
-export function TextInput() {
-  // Not rendered by the evidence pages; exported so importing modules resolve.
-  return null;
+export function TextInput({ value, style, accessibilityLabel, ...rest }) {
+  // Evidence plumbing: the static rasteriser cannot paint a real <input>'s value, so a text field
+  // renders as a label showing the current value. The live bundle uses react-native-web's real
+  // TextInput — typing, clamping and focus behaviour are unchanged there.
+  return React.createElement(
+    'div',
+    {
+      ...stripProps(rest),
+      'aria-label': accessibilityLabel,
+      'data-text-input': 'true',
+      style: {
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        ...(toCss(style) ?? {})
+      }
+    },
+    String(value ?? '')
+  );
 }
 
 /**

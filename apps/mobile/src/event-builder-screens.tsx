@@ -427,34 +427,44 @@ export function PlanEventCard({
           <Text style={builderStyles.progressCount}>
             {progress.done} of {progress.total} steps done
           </Text>
-          <Text style={builderStyles.progressNow}>
-            {progress.currentStep === null
-              ? 'Ready to send'
-              : `Now on step ${progress.currentStep} of ${progress.total}`}
-          </Text>
         </View>
+        {/* Eight steps on one connected rail, grouped 2 + 3 + 3 by act. Shapes carry the state
+            (square / haloed disc / hollow ring), the line carries the order, and the sentence under
+            it names where you are in words. */}
         <View
-          style={builderStyles.progressMeter}
+          style={builderStyles.progressRail}
           accessibilityElementsHidden
           importantForAccessibility="no"
         >
-          {/* Eight steps, three acts, one state language: each step is a mark, not a bar
-              fragment. Act boundaries get extra space so the rail reads as 2 + 3 + 3. */}
           {stepStates.map((state, index) => (
-            <View
-              key={index}
-              style={[
-                builderStyles.progressMark,
-                (index === 2 || index === 5) && builderStyles.progressMarkActGap
-              ]}
-            >
+            <React.Fragment key={index}>
+              {index > 0 ? (
+                <View
+                  style={[
+                    builderStyles.progressLink,
+                    (index === 2 || index === 5) && builderStyles.progressLinkActGap,
+                    state === 'done' || stepStates[index - 1] === 'done'
+                      ? builderStyles.progressLinkDone
+                      : null
+                  ]}
+                />
+              ) : null}
               <StageMark
                 state={state === 'done' ? 'done' : state === 'current' ? 'current' : 'upcoming'}
-                size={8}
+                size={9}
               />
-            </View>
+            </React.Fragment>
           ))}
         </View>
+        <Text style={builderStyles.progressNow}>
+          {progress.currentStep === null
+            ? `All ${progress.total} steps done · ready to send`
+            : `Step ${progress.currentStep} of ${progress.total} · ${
+                PLAN_ACTS.find(
+                  (act) => progress.currentStep! >= act.from && progress.currentStep! <= act.to
+                )?.title ?? 'This act'
+              }`}
+        </Text>
       </View>
 
       <ActHeader act={PLAN_ACTS[0]!} states={stepStates} />
@@ -1133,14 +1143,8 @@ function StepHeader({
   support?: string;
   state?: PlanStepState | undefined;
 }): React.JSX.Element {
-  const markerState =
-    state === 'done'
-      ? stepStyles.markerDone
-      : state === 'current'
-        ? stepStyles.markerCurrent
-        : stepStyles.markerUpcoming;
-  const numberState =
-    state === 'current' ? stepStyles.numberCurrent : state === 'done' ? stepStyles.numberDone : null;
+  /* A step header is a heading, not a badge: "Step 1" is sequence text, the state is a word
+     (Now / Done / nothing), and the title leads. No disc, no stripe, no tick. */
   return (
     <View
       style={stepStyles.header}
@@ -1148,21 +1152,16 @@ function StepHeader({
         state === 'done' ? ', done' : state === 'current' ? ', you are here' : ''
       }`}
     >
-      {/* The numeral always stays: shape and fill carry the state, the number carries the step. */}
-      <View style={[stepStyles.marker, markerState]}>
-        <Text style={[stepStyles.number, numberState]}>{step}</Text>
+      <View style={stepStyles.seqRow}>
+        <Text style={[stepStyles.seq, state === 'current' && stepStyles.seqNow]}>Step {step}</Text>
+        {state === 'current' ? (
+          <Text style={stepStyles.nowTag}>You are here</Text>
+        ) : state === 'done' ? (
+          <Text style={stepStyles.doneTag}>Done</Text>
+        ) : null}
       </View>
-      <View style={stepStyles.textCol}>
-        <View style={stepStyles.titleRow}>
-          <Text style={builderStyles.sectionTitle}>{title}</Text>
-          {state === 'current' ? (
-            <Text style={stepStyles.nowTag}>You are here</Text>
-          ) : state === 'done' ? (
-            <Text style={stepStyles.doneTag}>Done</Text>
-          ) : null}
-        </View>
-        {support ? <Text style={builderStyles.body}>{support}</Text> : null}
-      </View>
+      <Text style={builderStyles.sectionTitle}>{title}</Text>
+      {support ? <Text style={builderStyles.body}>{support}</Text> : null}
     </View>
   );
 }
@@ -1181,89 +1180,56 @@ function ActHeader({
   const range = act.from === act.to ? `Step ${act.from}` : `Steps ${act.from}–${act.to}`;
   const ordinal = PLAN_ACTS.findIndex((entry) => entry.from === act.from) + 1;
   return (
-    /* An act is a CHUNK, not a paragraph: tinted band, numbered disc, named title, done count.
-       Six bands scan as six stages instead of one long document. */
+    /* A quiet act heading: no tinted band, no leading stripe, no numbered disc. The active act is
+       marked by one brand rule across its top edge and the words "You are here". */
     <View style={[actStyles.block, live && actStyles.blockLive]}>
-      <View style={actStyles.row}>
-        <View style={[actStyles.disc, live && actStyles.discLive]}>
-          <Text style={[actStyles.discText, live && actStyles.discTextLive]}>{ordinal}</Text>
-        </View>
-        <View style={actStyles.titleCol}>
-          <Text style={actStyles.title}>{act.title}</Text>
-          <Text style={actStyles.support}>
-            {range}. {act.support}
-          </Text>
-        </View>
-      </View>
-      <View style={actStyles.footRow}>
+      <View style={actStyles.metaRow}>
+        <Text style={[actStyles.actLabel, live && actStyles.actLabelLive]}>Act {ordinal}</Text>
         <Text style={[actStyles.count, live && actStyles.countLive]}>
           {done} of {span.length} done
         </Text>
-        {live ? <Text style={actStyles.live}>· this is where you are</Text> : null}
       </View>
+      <Text style={actStyles.title}>{act.title}</Text>
+      <Text style={actStyles.support}>
+        {range}. {act.support}
+      </Text>
+      {live ? <Text style={actStyles.live}>You are here</Text> : null}
     </View>
   );
 }
 
 const stepStyles = StyleSheet.create({
   header: {
+    gap: 2
+  },
+  seqRow: {
     flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: 12
-  },
-  marker: {
-    width: 22,
-    height: 22,
-    borderRadius: 11,
     alignItems: 'center',
-    justifyContent: 'center',
-    marginTop: 1
+    gap: 8
   },
-  markerUpcoming: {
-    borderWidth: 1,
-    borderColor: tokens.colors.borderStrong,
-    backgroundColor: 'transparent'
-  },
-  markerCurrent: {
-    backgroundColor: tokens.colors.brand
-  },
-  markerDone: {
-    // Completed: a SQUARE with a brand numeral, the same shape language as the rails.
-    borderRadius: 5,
-    backgroundColor: tokens.colors.brandSubtle,
-    borderWidth: 1,
-    borderColor: tokens.colors.brand
-  },
-  number: {
+  seq: {
     ...tokens.type.labelSmall,
-    fontSize: 11,
     color: tokens.colors.textSecondary
   },
-  numberCurrent: {
-    color: tokens.colors.textOnBrand
-  },
-  numberDone: {
+  seqNow: {
     color: tokens.colors.brand
   },
+  nowTag: {
+    ...tokens.type.labelSmall,
+    color: tokens.colors.brand
+  },
+  doneTag: {
+    ...tokens.type.labelSmall,
+    color: tokens.colors.textSecondary
+  },
   textCol: {
-    flex: 1,
+    flexShrink: 1,
     gap: 2
   },
   titleRow: {
     flexDirection: 'row',
     alignItems: 'baseline',
-    justifyContent: 'space-between',
     gap: 8
-  },
-  nowTag: {
-    ...tokens.type.labelSmall,
-    color: tokens.colors.brandBrightInk,
-    flexShrink: 0
-  },
-  doneTag: {
-    ...tokens.type.labelSmall,
-    color: tokens.colors.textSecondary,
-    flexShrink: 0
   }
 });
 
@@ -1312,73 +1278,42 @@ const consentStyles = StyleSheet.create({
 
 const actStyles = StyleSheet.create({
   block: {
-    marginTop: tokens.spacing.md,
-    paddingHorizontal: tokens.spacing.md,
-    paddingVertical: tokens.spacing.md,
-    backgroundColor: tokens.colors.brandSubtle,
-    borderRadius: tokens.radius.lg,
-    borderLeftWidth: 3,
-    borderLeftColor: 'rgba(178, 63, 20, 0.28)',
-    gap: tokens.spacing.sm
-  },
-  blockLive: {
-    backgroundColor: '#fcefe1',
-    borderLeftColor: tokens.colors.brand
-  },
-  row: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: tokens.spacing.sm
-  },
-  titleCol: {
-    flexShrink: 1,
-    paddingRight: tokens.spacing.xs,
+    marginTop: tokens.spacing.lg,
+    paddingTop: tokens.spacing.sm,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: tokens.colors.border,
     gap: 2
   },
-  disc: {
-    width: 26,
-    height: 26,
-    borderRadius: 13,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: 'rgba(178, 63, 20, 0.14)',
-    borderWidth: 1,
-    borderColor: 'rgba(178, 63, 20, 0.38)',
-    marginTop: 2,
-    flexShrink: 0
+  blockLive: {
+    // The one active cue: a 2 dp brand rule across the top edge of the act that holds "now".
+    borderTopWidth: 2,
+    borderTopColor: tokens.colors.brand
   },
-  discLive: {
-    backgroundColor: tokens.colors.brand,
-    borderColor: tokens.colors.brand
-  },
-  discText: {
-    ...tokens.type.labelSmall,
-    fontSize: 12,
-    color: tokens.colors.brand
-  },
-  discTextLive: {
-    color: tokens.colors.textOnBrand
-  },
-  footRow: {
+  metaRow: {
     flexDirection: 'row',
-    alignItems: 'center',
-    flexWrap: 'wrap',
-    gap: 6,
-    paddingLeft: 26 + tokens.spacing.sm
+    alignItems: 'baseline',
+    justifyContent: 'space-between',
+    gap: 10
+  },
+  actLabel: {
+    ...tokens.type.labelSmall,
+    color: tokens.colors.textSecondary
+  },
+  actLabelLive: {
+    color: tokens.colors.brand
   },
   title: {
     ...tokens.type.title,
-    fontSize: 22,
-    lineHeight: 28,
-    color: tokens.colors.textPrimary,
-    flexShrink: 1
+    fontSize: 21,
+    lineHeight: 27,
+    color: tokens.colors.textPrimary
   },
   count: {
     ...tokens.type.labelSmall,
     color: tokens.colors.textSecondary
   },
   countLive: {
-    color: tokens.colors.brandBrightInk
+    color: tokens.colors.brand
   },
   support: {
     ...tokens.type.caption,
@@ -1386,7 +1321,8 @@ const actStyles = StyleSheet.create({
   },
   live: {
     ...tokens.type.labelSmall,
-    color: tokens.colors.brandBrightInk
+    color: tokens.colors.brand,
+    marginTop: 2
   }
 });
 
@@ -1455,18 +1391,22 @@ const builderStyles = StyleSheet.create({
     flexShrink: 1,
     textAlign: 'right'
   },
-  progressMeter: {
+  progressRail: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8
+    gap: 4,
+    marginTop: 2
   },
-  progressMark: {
-    width: 15,
-    alignItems: 'center',
-    justifyContent: 'center'
+  progressLink: {
+    flex: 1,
+    height: 1.5,
+    backgroundColor: tokens.colors.border
   },
-  progressMarkActGap: {
-    marginLeft: 10
+  progressLinkDone: {
+    backgroundColor: tokens.colors.brand
+  },
+  progressLinkActGap: {
+    marginLeft: 6
   },
   vendorRow: {
     alignItems: 'flex-start',
@@ -1977,6 +1917,7 @@ const builderStyles = StyleSheet.create({
     width: 18
   },
   timelineDot: {
+    flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     width: 18,

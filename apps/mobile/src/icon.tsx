@@ -24,7 +24,14 @@ export type IconName =
   | 'doc'
   | 'list'
   | 'pot'
-  | 'box';
+  | 'box'
+  /* Finishing pass (session 43): people, place, request, route, service dome, safety brief. */
+  | 'people'
+  | 'pin'
+  | 'send'
+  | 'route'
+  | 'cloche'
+  | 'shield';
 
 export function Icon({
   name,
@@ -122,6 +129,230 @@ export function Icon({
             }}
           />
         ) : null}
+      </View>
+    );
+  }
+
+
+  if (name === 'people') {
+    // Two heads and two shoulders: a party, not a single user avatar.
+    return (
+      <View
+        accessibilityElementsHidden
+        importantForAccessibility="no-hide-descendants"
+        style={[box, style]}
+      >
+        <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: size * 0.06 }}>
+          <View
+            style={{
+              width: size * 0.3,
+              height: size * 0.3,
+              borderWidth: strokeWidth,
+              borderColor: color,
+              borderRadius: size * 0.15
+            }}
+          />
+          <View
+            style={{
+              width: size * 0.34,
+              height: size * 0.34,
+              borderWidth: strokeWidth,
+              borderColor: color,
+              borderRadius: size * 0.17
+            }}
+          />
+        </View>
+        <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: size * 0.06, marginTop: size * 0.08 }}>
+          <View
+            style={{
+              width: size * 0.3,
+              height: size * 0.2,
+              borderWidth: strokeWidth,
+              borderColor: color,
+              borderTopLeftRadius: size * 0.15,
+              borderTopRightRadius: size * 0.15
+            }}
+          />
+          <View
+            style={{
+              width: size * 0.34,
+              height: size * 0.24,
+              borderWidth: strokeWidth,
+              borderColor: color,
+              borderTopLeftRadius: size * 0.17,
+              borderTopRightRadius: size * 0.17
+            }}
+          />
+        </View>
+      </View>
+    );
+  }
+  if (name === 'pin') {
+    // A map pin: a square turned 45° with a solid eye, over a short stem.
+    return (
+      <View
+        accessibilityElementsHidden
+        importantForAccessibility="no-hide-descendants"
+        style={[box, style]}
+      >
+        <View
+          style={{
+            width: size * 0.56,
+            height: size * 0.56,
+            borderWidth: strokeWidth,
+            borderColor: color,
+            borderRadius: size * 0.12,
+            transform: [{ rotate: '45deg' }],
+            alignItems: 'center',
+            justifyContent: 'center'
+          }}
+        >
+          <View
+            style={{
+              width: size * 0.16,
+              height: size * 0.16,
+              backgroundColor: color,
+              borderRadius: size * 0.08
+            }}
+          />
+        </View>
+      </View>
+    );
+  }
+  if (name === 'send') {
+    // An arrow leaving the frame: request dispatched, not a live message.
+    return (
+      <View
+        accessibilityElementsHidden
+        importantForAccessibility="no-hide-descendants"
+        style={[box, style]}
+      >
+        <View style={{ width: size * 0.62, height: strokeWidth, backgroundColor: color }} />
+        <View
+          style={{
+            position: 'absolute',
+            right: size * 0.12,
+            width: size * 0.32,
+            height: size * 0.32,
+            borderTopWidth: strokeWidth,
+            borderRightWidth: strokeWidth,
+            borderColor: color,
+            transform: [{ rotate: '45deg' }]
+          }}
+        />
+      </View>
+    );
+  }
+  if (name === 'route') {
+    // A two-point route: origin dot, destination pin-head, one connecting elbow.
+    return (
+      <View
+        accessibilityElementsHidden
+        importantForAccessibility="no-hide-descendants"
+        style={[box, style]}
+      >
+        <View
+          style={{
+            position: 'absolute',
+            left: size * 0.24,
+            top: size * 0.24,
+            width: size * 0.5,
+            height: size * 0.5,
+            borderLeftWidth: strokeWidth,
+            borderBottomWidth: strokeWidth,
+            borderColor: color
+          }}
+        />
+        <View
+          style={{
+            position: 'absolute',
+            left: size * 0.16,
+            top: size * 0.16,
+            width: size * 0.24,
+            height: size * 0.24,
+            borderWidth: strokeWidth,
+            borderColor: color,
+            borderRadius: size * 0.12
+          }}
+        />
+        <View
+          style={{
+            position: 'absolute',
+            right: size * 0.12,
+            bottom: size * 0.12,
+            width: size * 0.22,
+            height: size * 0.22,
+            backgroundColor: color,
+            borderRadius: size * 0.11
+          }}
+        />
+      </View>
+    );
+  }
+  if (name === 'cloche') {
+    // The serving dome: a bell, a knob and a plate line. The app's strongest catering mark.
+    return (
+      <View
+        accessibilityElementsHidden
+        importantForAccessibility="no-hide-descendants"
+        style={[box, style]}
+      >
+        <View
+          style={{
+            width: size * 0.28,
+            height: size * 0.12,
+            borderWidth: strokeWidth,
+            borderColor: color,
+            borderRadius: size * 0.06,
+            marginBottom: size * 0.02
+          }}
+        />
+        <View
+          style={{
+            width: size * 0.76,
+            height: size * 0.4,
+            borderWidth: strokeWidth,
+            borderBottomWidth: 0,
+            borderColor: color,
+            borderTopLeftRadius: size * 0.4,
+            borderTopRightRadius: size * 0.4
+          }}
+        />
+        <View
+          style={{
+            width: size * 0.92,
+            height: strokeWidth,
+            backgroundColor: color,
+            marginTop: size * 0.04
+          }}
+        />
+      </View>
+    );
+  }
+  if (name === 'shield') {
+    // Safety brief: a shield outline with a rule through it (a read, not a certification).
+    return (
+      <View
+        accessibilityElementsHidden
+        importantForAccessibility="no-hide-descendants"
+        style={[box, style]}
+      >
+        <View
+          style={{
+            width: size * 0.66,
+            height: size * 0.78,
+            borderWidth: strokeWidth,
+            borderColor: color,
+            borderTopLeftRadius: size * 0.1,
+            borderTopRightRadius: size * 0.1,
+            borderBottomLeftRadius: size * 0.3,
+            borderBottomRightRadius: size * 0.3,
+            alignItems: 'center',
+            justifyContent: 'center'
+          }}
+        >
+          <View style={{ width: size * 0.3, height: strokeWidth, backgroundColor: color }} />
+        </View>
       </View>
     );
   }

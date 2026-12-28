@@ -135,18 +135,19 @@ const styles = StyleSheet.create({
     marginTop: 2
   },
   countField: {
-    // The tappable/typed count — the biggest number on the step, visibly a field.
+    // The typed count is the strongest element in the control: a bordered ticket window on paper,
+    // brand-outlined, never a solid orange block. Tabular figures keep it from dancing.
     ...tokens.type.numericLarge,
-    fontSize: 24,
-    lineHeight: 30,
-    minWidth: 104,
-    minHeight: 56,
+    fontSize: 28,
+    lineHeight: 34,
+    minWidth: 118,
+    minHeight: 58,
     textAlign: 'center',
     textAlignVertical: 'center',
     color: tokens.colors.textPrimary,
-    backgroundColor: tokens.colors.surface,
-    borderColor: tokens.colors.borderStrong,
-    borderWidth: 1,
+    backgroundColor: tokens.colors.paper,
+    borderColor: tokens.colors.brand,
+    borderWidth: 1.5,
     borderRadius: tokens.radius.md,
     paddingHorizontal: 8,
     paddingVertical: 8
@@ -156,13 +157,17 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 5,
-    minHeight: 56,
+    minHeight: 58,
     minWidth: tokens.touchTargetMin,
     paddingHorizontal: 10,
     borderRadius: tokens.radius.md
   },
   stepBtnPrimary: {
-    backgroundColor: tokens.colors.brand
+    // Outlined, not filled: the brand edge marks the control; the label is never small text on
+    // orange. Filled brand is reserved for the single primary action on a screen.
+    backgroundColor: tokens.colors.paper,
+    borderWidth: 1.5,
+    borderColor: tokens.colors.brand
   },
   stepBtnSecondary: {
     backgroundColor: tokens.colors.surface,
@@ -170,7 +175,7 @@ const styles = StyleSheet.create({
     borderColor: tokens.colors.borderStrong
   },
   stepBtnPressedPrimary: {
-    backgroundColor: tokens.colors.brandPressed
+    backgroundColor: tokens.colors.brandSubtle
   },
   stepBtnPressedSecondary: {
     backgroundColor: tokens.colors.pressOverlay
@@ -183,7 +188,7 @@ const styles = StyleSheet.create({
     fontSize: 14
   },
   stepBtnTextPrimary: {
-    color: tokens.colors.textOnBrand
+    color: tokens.colors.brand
   },
   stepBtnTextSecondary: {
     color: tokens.colors.textPrimary

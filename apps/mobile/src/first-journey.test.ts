@@ -163,6 +163,10 @@ describe('first journey: product-journey presentation (visual redesign)', () => 
     fileURLToPath(new URL('./first-journey-screens.tsx', import.meta.url)),
     'utf8'
   );
+  /* Session 43: the rail became ONE shared component (motif.tsx) used by the overview, the
+     tracking card and the harness pages, so the state cues and the screen-reader sentence now
+     live there. The intent of these assertions is unchanged. */
+  const motif = readFileSync(fileURLToPath(new URL('./motif.tsx', import.meta.url)), 'utf8');
 
   it('the welcome screen shows the four-stage journey alongside the pinned disclosure copy', () => {
     assert.match(screens, /export function JourneyStrip/);
@@ -179,9 +183,17 @@ describe('first journey: product-journey presentation (visual redesign)', () => 
     const model = eventOverviewModel(fixture!);
     assert.equal(model.journeyStageIndex, 3, 'stages 01-03 complete, 04 Track current');
     assert.match(screens, /export function StageRibbon/);
-    // Non-colour cue for the current stage (bold label + larger marker), plus a full SR label.
-    assert.match(screens, /labelCurrent/);
-    assert.match(screens, /Journey: \$\{stages/);
+    assert.match(screens, /<StageRail stageIndex=\{stageIndex\} tone=\{tone\} \/>/);
+    assert.match(motif, /export function StageRail/);
+    // Non-colour cue for the current stage (bold label + haloed mark + the word "Now"), plus a
+    // full screen-reader sentence naming every stage and its state.
+    assert.match(motif, /railLabelNow/);
+    assert.match(motif, /Journey: \$\{summary\}/);
+    // One icon per stage, from the installed family.
+    assert.match(motif, /icon: 'calendar'/);
+    assert.match(motif, /icon: 'shield'/);
+    assert.match(motif, /icon: 'send'/);
+    assert.match(motif, /icon: 'route'/);
   });
 });
 

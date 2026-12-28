@@ -139,7 +139,11 @@ check('status in product language', text().includes('Crew assigned — prep unde
 check('overview tab present', text().includes('Overview'));
 check(
   'stage ribbon marks Track as current',
-  Boolean(window.document.querySelector('[aria-label^="Journey: Plan complete"]'))
+  Boolean(
+    window.document.querySelector(
+      '[aria-label^="Journey: Plan done, Safety done, Send done, Track now"]'
+    )
+  )
 );
 check(
   'overview carries no food photography (owner rule, restored in session 38)',
@@ -222,8 +226,11 @@ await sleep(120);
 check('discover renders truthful catalogue heading', text().includes('Pilot caterers'));
 check(
   'no invented verification claim on synthetic fixtures',
-  !/VERIFIED_PILOT_PARTNER|Verified pilot partner/i.test(window.document.body.innerText ?? '') &&
-    text().includes('Demo approval (synthetic)')
+  !/VERIFIED_PILOT_PARTNER|Verified pilot partner|rating|review count|bookings this month/i.test(
+    window.document.body.innerText ?? ''
+  ) &&
+    text().includes('Simulated approval state') &&
+    text().includes('no real verification, rating, booking or fulfillment')
 );
 check(
   'vendor identity emblems render on the caterers tab',

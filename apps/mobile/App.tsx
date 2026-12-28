@@ -41,7 +41,10 @@ import {
   nextStepGuidance,
   statusToneFor
 } from './src/first-journey';
+import { eventTimelineModel } from './src/event-builder';
 import { EventOverviewCard, PreviewChip, WelcomeScreen } from './src/first-journey-screens';
+import { EstimateReceipt } from './src/estimate-receipt';
+import { StageRail } from './src/motif';
 import {
   EquipmentDiscrepancyReviewCard,
   EquipmentReturnCard,
@@ -998,80 +1001,70 @@ export default function App({
                           />
                         ) : null}
                         <View style={styles.vendorIdentity}>
+                          {/* Name first, then fit, then the one honest state. No rating, badge,
+                              verified tick, booking count or availability anywhere on this card. */}
+                          <Text style={styles.fixtureLabel}>Demo fixture</Text>
                           <Text style={styles.cardHeading}>{v.displayName}</Text>
                           <Text style={styles.bodySecondary}>{v.cuisines.join(', ')}</Text>
-                          <Text style={styles.caption}>
-                            {v.minGuests}–{v.maxGuests} guests, {v.leadTimeHours} hours lead time
-                          </Text>
+                          <View style={styles.vendorFacts}>
+                            <Text style={styles.vendorFact}>
+                              Serves {v.minGuests}–{v.maxGuests} guests
+                            </Text>
+                            <Text style={styles.vendorFact}>{v.leadTimeHours} h lead time</Text>
+                          </View>
                           <View style={styles.demoBadge}>
-                            <Icon name="dot" size={10} color={tokens.colors.textSecondary} />
-                            <Text style={styles.demoBadgeText}>Demo approval (synthetic)</Text>
+                            <Icon
+                              name="shield"
+                              size={13}
+                              strokeWidth={1.8}
+                              color={tokens.colors.textSecondary}
+                            />
+                            <Text style={styles.demoBadgeText}>Simulated approval state</Text>
                           </View>
                         </View>
                       </View>
                     );
                   })}
+                  <Text style={styles.disclosureLine}>
+                    Synthetic demo fixture · no real verification, rating, booking or fulfillment.
+                  </Text>
                   <Text style={styles.bodySecondary}>
                     Planning starts on Overview: choose the caterer there, pick dishes, set guests
                     and venue, review the safety brief, then send the simulated request.
                   </Text>
                 </View>
 
-                <View style={styles.card}>
-                  <Text style={styles.sectionTitle}>Estimate a quote</Text>
-                  <Text style={styles.bodySecondary}>
-                    Sandbox rates for planning only, not a commercial offer. Change the guest count
-                    to see how the estimate moves.
-                  </Text>
-                  <GuestCountControl
-                    value={guestCount}
-                    min={30}
-                    max={250}
-                    onChange={setGuestCount}
-                    accessibilityLabelPrefix="Estimator guest count"
-                  />
-
-                  <View style={styles.quoteTable}>
-                    <View style={styles.quoteRow}>
-                      <Text style={styles.quoteRowLabel}>Menu subtotal</Text>
-                      <Text style={styles.quoteRowValue}>
-                        {formatInrFromPaise(sampleQuote.menuSubtotalPaise)}
-                      </Text>
-                    </View>
-                    <View style={styles.quoteRow}>
-                      <Text style={styles.quoteRowLabel}>Pickup and logistics</Text>
-                      <Text style={styles.quoteRowValue}>
-                        {formatInrFromPaise(sampleQuote.logisticsPaise)}
-                      </Text>
-                    </View>
-                    <View style={styles.quoteRow}>
-                      <Text style={styles.quoteRowLabel}>Serving team</Text>
-                      <Text style={styles.quoteRowValue}>
-                        {formatInrFromPaise(sampleQuote.servingTeamPaise)}
-                      </Text>
-                    </View>
-                    <View style={styles.quoteRow}>
-                      <Text style={styles.quoteRowLabel}>Plates and chafing equipment</Text>
-                      <Text style={styles.quoteRowValue}>
-                        {formatInrFromPaise(sampleQuote.equipmentPaise)}
-                      </Text>
-                    </View>
-                    <View style={styles.quoteRow}>
-                      <Text style={styles.quoteRowLabel}>Configurable tax estimate</Text>
-                      <Text style={styles.quoteRowValue}>
-                        {formatInrFromPaise(sampleQuote.taxPaise)}
-                      </Text>
-                    </View>
-                  </View>
-
-                  <View style={styles.quoteTotalRow}>
-                    <Text style={styles.quoteTotalLabel}>Total estimate</Text>
-                    <Text style={styles.quoteTotalValue}>
-                      {formatInrFromPaise(sampleQuote.clientTotalPaise)}
-                    </Text>
-                  </View>
-                  <Text style={styles.caption}>{sampleQuote.isConfiguredRateNotice}</Text>
-                </View>
+                <EstimateReceipt
+                  guestCount={guestCount}
+                  min={30}
+                  max={250}
+                  onGuestCountChange={setGuestCount}
+                  lines={[
+                    {
+                      label: 'Menu subtotal',
+                      amount: formatInrFromPaise(sampleQuote.menuSubtotalPaise)
+                    },
+                    {
+                      label: 'Pickup and logistics',
+                      amount: formatInrFromPaise(sampleQuote.logisticsPaise)
+                    },
+                    {
+                      label: 'Serving team',
+                      amount: formatInrFromPaise(sampleQuote.servingTeamPaise)
+                    },
+                    {
+                      label: 'Plates and chafing equipment',
+                      amount: formatInrFromPaise(sampleQuote.equipmentPaise)
+                    },
+                    {
+                      label: 'Configurable tax estimate',
+                      amount: formatInrFromPaise(sampleQuote.taxPaise)
+                    }
+                  ]}
+                  totalLabel="Total estimate"
+                  total={formatInrFromPaise(sampleQuote.clientTotalPaise)}
+                  caveat={sampleQuote.isConfiguredRateNotice}
+                />
               </View>
             ) : null}
 
@@ -1120,10 +1113,28 @@ export default function App({
                           the state. It is what makes a job scannable from across a kitchen. */}
                       <View style={styles.inkStub}>
                         <View style={styles.inkStubInner}>
-                          <Text style={styles.inkStubFigure}>{b.guestCount} guests</Text>
-                          <Text style={styles.inkStubVenue}>
-                            {(b.venueSummary.split(' (CaterCube pickup')[0] ?? '').trim()}
-                          </Text>
+                          {/* Two aligned facts, each with its own meaning-bearing icon: the party,
+                              then the place. Icons are decorative here — the words name both. */}
+                          <View style={styles.inkStubFactRow}>
+                            <Icon
+                              name="people"
+                              size={17}
+                              strokeWidth={1.8}
+                              color={tokens.colors.brandBright}
+                            />
+                            <Text style={styles.inkStubFigure}>{b.guestCount} guests</Text>
+                          </View>
+                          <View style={styles.inkStubFactRow}>
+                            <Icon
+                              name="pin"
+                              size={15}
+                              strokeWidth={1.8}
+                              color={tokens.colors.inkMuted}
+                            />
+                            <Text style={styles.inkStubVenue} numberOfLines={2}>
+                              {(b.venueSummary.split(' (CaterCube pickup')[0] ?? '').trim()}
+                            </Text>
+                          </View>
                           {/* One progress readout per card: the caterer has no stage timeline, so
                               the status line is it; every other role reads the timeline below. */}
                           {principal.role === 'vendor' ? (
@@ -1131,7 +1142,11 @@ export default function App({
                               <View style={[styles.inkStubDot, inkStubDotStyles(b.status)]} />
                               <Text style={styles.inkStubStatus}>{humanStatus(b.status)}</Text>
                             </View>
-                          ) : null}
+                          ) : (
+                            <View style={styles.inkStubRail}>
+                              <StageRail stageIndex={stageIndexForStatus(b.status)} tone="dark" />
+                            </View>
+                          )}
                         </View>
                       </View>
 
@@ -1781,12 +1796,14 @@ export default function App({
                 ]}
               >
                 <View style={[styles.tabMarker, !active && styles.tabMarkerIdle]} />
-                <Icon
-                  name={tabIcon(tab.id)}
-                  size={20}
-                  strokeWidth={active ? 2.2 : 1.8}
-                  color={active ? tokens.colors.brand : tokens.colors.textSecondary}
-                />
+                <View style={[styles.tabIconPlate, active && styles.tabIconPlateActive]}>
+                  <Icon
+                    name={tabIcon(tab.id)}
+                    size={20}
+                    strokeWidth={active ? 2.1 : 1.7}
+                    color={active ? tokens.colors.brand : tokens.colors.textSecondary}
+                  />
+                </View>
                 <Text style={[styles.tabLabel, active ? styles.tabLabelActive : null]}>
                   {tab.label}
                 </Text>
@@ -1994,6 +2011,23 @@ const styles = StyleSheet.create({
     marginTop: 2,
     alignSelf: 'flex-start'
   },
+  fixtureLabel: {
+    ...tokens.type.labelSmall,
+    color: tokens.colors.textSecondary
+  },
+  vendorFacts: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 10
+  },
+  vendorFact: {
+    ...tokens.type.caption,
+    color: tokens.colors.textSecondary
+  },
+  disclosureLine: {
+    ...tokens.type.caption,
+    color: tokens.colors.textSecondary
+  },
   demoBadgeText: {
     ...tokens.type.label,
     fontSize: 12,
@@ -2018,8 +2052,20 @@ const styles = StyleSheet.create({
   },
   inkStubInner: {
     paddingHorizontal: tokens.spacing.md,
-    paddingVertical: tokens.spacing.md,
-    gap: 3
+    paddingTop: tokens.spacing.md,
+    paddingBottom: tokens.spacing.sm,
+    gap: 6
+  },
+  inkStubFactRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8
+  },
+  inkStubRail: {
+    marginTop: tokens.spacing.sm,
+    paddingTop: tokens.spacing.sm,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: tokens.colors.inkBorder
   },
   inkStubFigure: {
     ...tokens.type.numericLarge,
@@ -2027,7 +2073,9 @@ const styles = StyleSheet.create({
   },
   inkStubVenue: {
     ...tokens.type.caption,
-    color: tokens.colors.inkText
+    color: tokens.colors.inkText,
+    flex: 1,
+    flexShrink: 1
   },
   inkStubStatusRow: {
     flexDirection: 'row',
@@ -2418,6 +2466,18 @@ const styles = StyleSheet.create({
   tabItemPressed: {
     backgroundColor: tokens.colors.pressOverlay
   },
+  tabIconPlate: {
+    // A quiet plate behind the glyph — no filled orange block behind the whole tab.
+    width: 34,
+    height: 24,
+    borderRadius: 12,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center'
+  },
+  tabIconPlateActive: {
+    backgroundColor: tokens.colors.brandSubtle
+  },
   tabMarker: {
     // 2 dp brand rule over the active destination: a marker, not a filled block of colour.
     // Laid out in flow (never absolutely positioned) so the guard against app-owned overlays
@@ -2438,7 +2498,8 @@ const styles = StyleSheet.create({
     color: tokens.colors.textSecondary
   },
   tabLabelActive: {
-    color: tokens.colors.brand
+    color: tokens.colors.brand,
+    fontWeight: '700'
   }
 });
 
@@ -2461,6 +2522,16 @@ function tabIcon(id: string): IconName {
     default:
       return 'doc';
   }
+}
+
+/** Which of Plan / Safety / Send / Track the request has reached, from the core's own timeline. */
+function stageIndexForStatus(status: BookingStatus): number {
+  /* Plan → Safety → Send → Track. A request that exists in the record has already been planned
+     and safety-reviewed, so the rail sits on Send while it awaits the caterer and on Track once
+     the caterer has answered (accepted, crew assigned, serving, closed, declined or cancelled).
+     The stage names come from the domain, never from a screenshot. */
+  if (status === 'REQUESTED' || status === 'VENDOR_REJECTED' || status === 'CANCELLED') return 2;
+  return 3;
 }
 
 /** Status dot colour: only a real status earns a status hue; words always carry it. */

@@ -19,7 +19,7 @@ import {
 import { tokens } from './tokens';
 import { backdropAvailable, compositionName, type Composition } from './composition';
 import { Icon } from './icon';
-import { BrassRule, StageMark, StateWord, TableVignette } from './motif';
+import { BrassRule, StageRail } from './motif';
 
 /**
  * Presentational surfaces for the redesigned pilot first journey.
@@ -89,54 +89,12 @@ export function StageRibbon({
   tone = 'light'
 }: {
   stageIndex: number;
-  /** `dark` renders the same rail on an ink tile: light markers, brand-bright punctuation. */
+  /** `dark` renders the same rail on the ink field: amber plates and light words. */
   tone?: 'light' | 'dark';
 }): React.JSX.Element {
-  const dark = tone === 'dark';
-  const stages = ['Plan', 'Safety', 'Send', 'Track'];
-  return (
-    <View
-      style={ribbonStyles.rail}
-      accessibilityLabel={`Journey: ${stages
-        .map((label, i) =>
-          i < stageIndex ? `${label} complete` : i === stageIndex ? `${label} current` : `${label} not started`
-        )
-        .join(', ')}.`}
-    >
-      {stages.map((label, i) => {
-        const state: 'done' | 'current' | 'upcoming' =
-          i < stageIndex ? 'done' : i === stageIndex ? 'current' : 'upcoming';
-        // The state language is shared with the timeline and the planner: a square is done, a
-        // ringed disc is now, a hollow ring is not yet — plus the word and the label's weight.
-        return (
-          <View
-            key={label}
-            style={ribbonStyles.cell}
-            accessibilityElementsHidden
-            importantForAccessibility="no"
-          >
-            <View style={ribbonStyles.markRow}>
-              <StageMark state={state} tone={dark ? 'dark' : 'light'} size={9} />
-            </View>
-            <Text
-              style={[
-                ribbonStyles.label,
-                dark && ribbonStyles.labelDark,
-                state === 'done' && (dark ? ribbonStyles.labelDoneDark : ribbonStyles.labelDone),
-                state === 'current' && (dark ? ribbonStyles.labelCurrentDark : ribbonStyles.labelCurrent)
-              ]}
-              numberOfLines={1}
-            >
-              {label}
-            </Text>
-            <View style={ribbonStyles.stateRow}>
-              <StateWord state={state} tone={dark ? 'dark' : 'light'} />
-            </View>
-          </View>
-        );
-      })}
-    </View>
-  );
+  // One shared rail for every occurrence of Plan / Safety / Send / Track (overview, tracking,
+  // harness pages): icons + connector + shape + word, never colour alone.
+  return <StageRail stageIndex={stageIndex} tone={tone} />;
 }
 
 declare const __CATERCUBE_LIVE_PREVIEW__: boolean | undefined;
@@ -210,8 +168,11 @@ export function WelcomeScreen({ onAck }: { onAck: () => void }): React.JSX.Eleme
             </View>
           </View>
           <Text style={welcomeStyles.headline}>{FIRST_RUN_HEADLINE}</Text>
-          {/* One illustration per screen, at the foot of the band: a cloche on a plate. */}
-          <TableVignette tone="dark" style={welcomeStyles.vignette} />
+          {/* The catering mark: a serving dome at 44 dp on a brass plate — the app's strongest
+              own symbol, sized to be seen. The supplied CaterCube cube stays untouched above it. */}
+          <View style={welcomeStyles.heroMark}>
+            <Icon name="cloche" size={44} strokeWidth={1.6} color={tokens.colors.brandBright} />
+          </View>
         </View>
       </Animated.View>
 
@@ -424,9 +385,17 @@ const welcomeStyles = StyleSheet.create({
     height: 56,
     borderRadius: 14
   },
-  vignette: {
-    marginTop: tokens.spacing.xs,
-    marginBottom: tokens.spacing.xs
+  heroMark: {
+    width: 72,
+    height: 72,
+    borderRadius: 18,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1,
+    borderColor: 'rgba(246, 168, 92, 0.45)',
+    backgroundColor: tokens.colors.inkRaised,
+    marginTop: tokens.spacing.xs
   },
   headline: {
     ...tokens.type.displayXL,
@@ -584,7 +553,9 @@ function EventHeader({
   if (useMist) {
     return (
       <View style={overviewStyles.mist}>
-        <TableVignette tone="dark" style={overviewStyles.mistVignette} />
+        <View style={overviewStyles.mistMark}>
+          <Icon name="cloche" size={30} strokeWidth={1.6} color={tokens.colors.brandBright} />
+        </View>
         <Text style={overviewStyles.mistDate}>{model.dateLabel}</Text>
         <View style={overviewStyles.mistFigureRow}>
           <Text style={overviewStyles.mistFigure}>{model.guestCount}</Text>
@@ -737,8 +708,16 @@ const overviewStyles = StyleSheet.create({
     borderBottomRightRadius: tokens.radius.xl,
     gap: 2
   },
-  mistVignette: {
-    alignSelf: 'flex-start',
+  mistMark: {
+    width: 50,
+    height: 50,
+    borderRadius: 14,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1,
+    borderColor: 'rgba(246, 168, 92, 0.4)',
+    backgroundColor: tokens.colors.inkRaised,
     marginBottom: tokens.spacing.md
   },
   mistDate: {

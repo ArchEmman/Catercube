@@ -17,6 +17,7 @@
  */
 import React from 'react';
 import { StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
+import { Icon } from './icon';
 import { tokens } from './tokens';
 
 export type StageState = 'done' | 'current' | 'upcoming';
@@ -125,6 +126,104 @@ export function StateWord({
  * The illustration: a cloche on a plate above a brass rule. One per screen, at an edge.
  * Tone `dark` draws it in the warm amber signal on the deep field; `light` in the brand ink.
  */
+/** The four stages of a host request, in order. Icons: calendar, safety brief, send, route. */
+export const STAGES = [
+  { key: 'plan', label: 'Plan', icon: 'calendar' },
+  { key: 'safety', label: 'Safety', icon: 'shield' },
+  { key: 'send', label: 'Send', icon: 'send' },
+  { key: 'track', label: 'Track', icon: 'route' }
+] as const;
+
+export type StageKey = (typeof STAGES)[number]['key'];
+
+/**
+ * The stage rail: four labelled milestones, each with a meaning-bearing icon, joined by a thin
+ * connector. Three carriers per state, the same three used everywhere else in the app:
+ *
+ *   completed  filled plate + square mark + the word "Done"
+ *   current    outlined plate holding the icon + haloed mark + the word "Now"
+ *   upcoming   hairline plate, muted icon + hollow mark + the word "Upcoming"
+ *
+ * The rail is informational, never interactive: no stage is a button, because no stage is
+ * revisitable in V1. A screen reader gets one sentence that names every stage and its state.
+ */
+export function StageRail({
+  stageIndex,
+  tone = 'light'
+}: {
+  stageIndex: number;
+  tone?: 'light' | 'dark';
+}): React.JSX.Element {
+  const dark = tone === 'dark';
+  const summary = STAGES.map((stage, i) =>
+    i < stageIndex
+      ? `${stage.label} done`
+      : i === stageIndex
+        ? `${stage.label} now`
+        : `${stage.label} upcoming`
+  ).join(', ');
+  return (
+    <View style={styles.railRow} accessibilityLabel={`Journey: ${summary}.`}>
+      {STAGES.map((stage, i) => {
+        const state: StageState = i < stageIndex ? 'done' : i === stageIndex ? 'current' : 'upcoming';
+        const iconColor =
+          state === 'upcoming'
+            ? dark
+              ? tokens.colors.inkMuted
+              : tokens.colors.borderStrong
+            : dark
+              ? tokens.colors.brandBright
+              : tokens.colors.brand;
+        const plateStyle =
+          state === 'done'
+            ? dark
+              ? styles.railPlateDoneDark
+              : styles.railPlateDone
+            : state === 'current'
+              ? dark
+                ? styles.railPlateNowDark
+                : styles.railPlateNow
+              : dark
+                ? styles.railPlateIdleDark
+                : styles.railPlateIdle;
+        return (
+          <React.Fragment key={stage.key}>
+            {i > 0 ? (
+              <View
+                style={[
+                  styles.railConnector,
+                  { backgroundColor: dark ? tokens.colors.inkBorder : tokens.colors.border },
+                  i <= stageIndex && styles.railConnectorDone,
+                  i <= stageIndex && dark && styles.railConnectorDoneDark
+                ]}
+                accessibilityElementsHidden
+                importantForAccessibility="no"
+              />
+            ) : null}
+            <View style={styles.railCell} accessibilityElementsHidden importantForAccessibility="no">
+              <View style={[styles.railPlate, plateStyle]}>
+                <Icon name={stage.icon} size={14} strokeWidth={1.8} color={iconColor} />
+              </View>
+              <Text
+                style={[
+                  styles.railLabel,
+                  dark && styles.railLabelDark,
+                  state === 'current' && (dark ? styles.railLabelNowDark : styles.railLabelNow),
+                  state === 'done' && (dark ? styles.railLabelDoneDark : styles.railLabelDone)
+                ]}
+                numberOfLines={1}
+              >
+                {stage.label}
+              </Text>
+              <StateWord state={state} tone={tone} />
+            </View>
+          </React.Fragment>
+        );
+      })}
+    </View>
+  );
+}
+
 /** One centred rule of a drawing. Flex spacers centre it: `justifyContent` is not honoured by
  *  every renderer this app is evidenced in, a flex spacer is. */
 function Step({
@@ -214,6 +313,86 @@ export function BrassRule({
 }
 
 const styles = StyleSheet.create({
+  /* ---- stage rail ---- */
+  railRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start'
+  },
+  railCell: {
+    flex: 1,
+    minWidth: 0,
+    alignItems: 'center',
+    gap: 4
+  },
+  railConnector: {
+    flex: 0.5,
+    height: 1.5,
+    marginTop: 12
+  },
+  railConnectorDone: {
+    backgroundColor: tokens.colors.brand
+  },
+  railConnectorDoneDark: {
+    backgroundColor: tokens.colors.brandBright
+  },
+  railPlate: {
+    width: 25,
+    height: 25,
+    // A ROW: a fixed-size glyph inside a stretched column fills the width in some renderers.
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center'
+  },
+  railPlateDone: {
+    borderWidth: 1,
+    borderColor: tokens.colors.brand,
+    backgroundColor: tokens.colors.brandSubtle
+  },
+  railPlateDoneDark: {
+    borderWidth: 1,
+    borderColor: tokens.colors.brandBright,
+    backgroundColor: 'rgba(246, 168, 92, 0.18)'
+  },
+  railPlateNow: {
+    borderWidth: 2,
+    borderColor: tokens.colors.brand,
+    backgroundColor: tokens.colors.surface
+  },
+  railPlateNowDark: {
+    borderWidth: 2,
+    borderColor: tokens.colors.brandBright,
+    backgroundColor: tokens.colors.inkRaised
+  },
+  railPlateIdle: {
+    borderWidth: 1,
+    borderColor: tokens.colors.border
+  },
+  railPlateIdleDark: {
+    borderWidth: 1,
+    borderColor: tokens.colors.inkBorder
+  },
+  railLabel: {
+    ...tokens.type.labelSmall,
+    fontSize: 11,
+    color: tokens.colors.textSecondary
+  },
+  railLabelDark: {
+    color: tokens.colors.inkMuted
+  },
+  railLabelDone: {
+    color: tokens.colors.textPrimary
+  },
+  railLabelDoneDark: {
+    color: tokens.colors.inkText
+  },
+  railLabelNow: {
+    color: tokens.colors.brand,
+    fontWeight: '700'
+  },
+  railLabelNowDark: {
+    color: tokens.colors.brandBright,
+    fontWeight: '700'
+  },
   /* ---- illustration ---- */
   vignette: {
     alignSelf: 'stretch',
