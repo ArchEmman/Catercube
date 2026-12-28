@@ -181,18 +181,28 @@ export function WelcomeScreen({ onAck }: { onAck: () => void }): React.JSX.Eleme
 export function EventOverviewCard({ model }: { model: EventOverviewModel }): React.JSX.Element {
   return (
     <View style={overviewStyles.card}>
-      {/* Catering hero mark (UX finishing pass E): a covered-dish line icon from the installed
-          family, 48dp. Decorative only; never the supplied logo, which stays on the welcome gate. */}
-      <View style={overviewStyles.heroMark}>
-        <LineIcon name="cloche" size={48} tone="accent" />
-      </View>
-      <Text style={overviewStyles.eventTitle}>{model.dateLabel}</Text>
-      <Text style={overviewStyles.eventSub}>{model.guestCount} guests · {model.venue}</Text>
-      <Text style={overviewStyles.eventSub}>Catered by {model.catererName}</Text>
-
-      <View style={overviewStyles.statusRow}>
-        <View style={overviewStyles.statusChip}>
-          <Text style={overviewStyles.statusChipText}>{model.statusLabel}</Text>
+      {/* Dark event summary (UX direction A.1-A.2): date, the guest count as the strongest data point,
+          distinct guest and venue rows with their own icons, caterer line and status. Dark surface only
+          for this block; the menu, quote and safety sections below stay on calm light surfaces. */}
+      <View style={overviewStyles.summary}>
+        <View style={overviewStyles.heroMark}>
+          <LineIcon name="cloche" size={48} tone="accent" />
+        </View>
+        <Text style={overviewStyles.summaryDate}>{model.dateLabel}</Text>
+        <View style={overviewStyles.summaryRow}>
+          <LineIcon name="guests" size={22} tone="light" />
+          <Text style={overviewStyles.summaryCount}>{model.guestCount}</Text>
+          <Text style={overviewStyles.summaryCountLabel}>guests</Text>
+        </View>
+        <View style={overviewStyles.summaryRow}>
+          <LineIcon name="venue" size={22} tone="light" />
+          <Text style={overviewStyles.summaryVenue}>{model.venue}</Text>
+        </View>
+        <Text style={overviewStyles.summaryCaterer}>Catered by {model.catererName}</Text>
+        <View style={overviewStyles.statusRow}>
+          <View style={overviewStyles.statusChip}>
+            <Text style={overviewStyles.statusChipText}>{model.statusLabel}</Text>
+          </View>
         </View>
       </View>
 
@@ -265,6 +275,46 @@ const previewStyles = StyleSheet.create({
 });
 
 const overviewStyles = StyleSheet.create({
+  summary: {
+    backgroundColor: tokens.colors.brand,
+    borderRadius: tokens.radius.lg,
+    gap: tokens.spacing.sm,
+    padding: tokens.spacing.md
+  },
+  summaryDate: {
+    color: tokens.colors.textOnBrand,
+    fontSize: 15,
+    fontWeight: '600',
+    lineHeight: 21
+  },
+  summaryRow: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    gap: tokens.spacing.sm
+  },
+  summaryCount: {
+    color: tokens.colors.textOnBrand,
+    fontSize: 34,
+    fontWeight: '700',
+    lineHeight: 40
+  },
+  summaryCountLabel: {
+    color: tokens.colors.textOnBrand,
+    fontSize: 16,
+    lineHeight: 22
+  },
+  summaryVenue: {
+    color: tokens.colors.textOnBrand,
+    flex: 1,
+    fontSize: 15,
+    lineHeight: 21
+  },
+  summaryCaterer: {
+    color: tokens.colors.textOnBrand,
+    fontSize: 13,
+    lineHeight: 19,
+    opacity: 0.85
+  },
   heroMark: {
     alignSelf: 'flex-start',
     marginBottom: 4
