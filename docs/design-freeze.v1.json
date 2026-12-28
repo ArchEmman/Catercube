@@ -54,8 +54,8 @@
     },
     {
       "path": "apps/mobile/src/first-journey-screens.tsx",
-      "bytes": 37654,
-      "sha256": "091f254fe99a24bc5f0d17006da5f035dbe044499da1b5340a24ba6cbe779454"
+      "bytes": 38262,
+      "sha256": "e219744e5bf952998495276dc4d644c280a192273ad72ab1206c8388783002ee"
     },
     {
       "path": "apps/mobile/src/estimate-receipt.tsx",
@@ -127,6 +127,14 @@
       "previousSha256": "c03ade09e15b63a82ace972504ea3bac3592f00d6a46ef078729dbe0085caed9",
       "newSha256": "39302ee55ae83f6707ab8ec5f845a67b36ecd3bb5d7b88e387a3c110ed48b4dd",
       "approval": "Owner directive round 27 (reconcile for implementation/version differences); no design approval reopened."
+    },
+    {
+      "revision": "1",
+      "file": "apps/mobile/src/first-journey-screens.tsx",
+      "reason": "Welcome screen clipped its CTA on short screens and large text: fixed container, no scroll. Now a ScrollView, CTA inside the scroll content, bottom inset (Android allowance 48 dp). Copy, colours, type and CTA styling unchanged.",
+      "previousSha256": "091f254fe99a24bc5f0d17006da5f035dbe044499da1b5340a24ba6cbe779454",
+      "newSha256": "e219744e5bf952998495276dc4d644c280a192273ad72ab1206c8388783002ee",
+      "approval": "Owner request to fix the clipped welcome CTA directly (layout/behaviour only; no visual design change). Flagged for owner review."
     }
   ]
 }

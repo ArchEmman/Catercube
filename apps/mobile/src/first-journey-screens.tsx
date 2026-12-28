@@ -5,6 +5,7 @@ import {
   Easing,
   ImageBackground,
   Platform,
+  ScrollView,
   StyleSheet,
   Text,
   View,
@@ -151,7 +152,13 @@ export function WelcomeScreen({ onAck }: { onAck: () => void }): React.JSX.Eleme
   }, [animate, copy, cta]);
 
   return (
-    <View style={welcomeStyles.screen}>
+    // Scrollable so the CTA is always reachable: on short screens or with large text the
+    // content is taller than the viewport, and a fixed container clipped the button at the bottom.
+    <ScrollView
+      style={welcomeStyles.screen}
+      contentContainerStyle={welcomeStyles.scrollContent}
+      showsVerticalScrollIndicator={false}
+    >
       {/* The first tile is the dark one: the mark and the promise, nothing else. Content lightens
           as the eye moves down — dark hero, light body — the same rhythm the app keeps throughout. */}
       <Animated.View style={[welcomeStyles.hero, { opacity: copy }]}>
@@ -201,7 +208,7 @@ export function WelcomeScreen({ onAck }: { onAck: () => void }): React.JSX.Eleme
         </Pressable>
         <Text style={welcomeStyles.smallPrint}>{FIRST_RUN_SMALLPRINT}</Text>
       </Animated.View>
-    </View>
+    </ScrollView>
   );
 }
 
@@ -346,8 +353,13 @@ const welcomeStyles = StyleSheet.create({
   },
   screen: {
     flex: 1,
-    backgroundColor: tokens.colors.canvas,
-    paddingBottom: tokens.spacing.lg
+    backgroundColor: tokens.colors.canvas
+  },
+  scrollContent: {
+    flexGrow: 1,
+    // Bottom inset: the CTA must clear the system navigation bar. No safe-area library is installed,
+    // so Android gets a fixed allowance for the gesture/3-button bar (approximate, not measured).
+    paddingBottom: tokens.spacing.lg + (Platform.OS === 'android' ? 48 : 0)
   },
   hero: {
     // Background and radius on the outer box, padding on the inner one: the painted tile can never
