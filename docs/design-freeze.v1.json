@@ -2,10 +2,10 @@
   "freeze": "V1 design freeze · revision 1",
   "frozenAt": "2026-12-28T13:20:29Z",
   "appCommit": "fef7e24",
-  "docsCommit": "fef7e24fa69cf0366c848b45f8e51e8a8cc7b4aa",
+  "docsCommit": "f9e8f50ffdf37f3a46df9c88e78118da73390e02",
   "branch": "arena/4457c257-catercube",
   "previewBuild": {
-    "stamp": "20261228132029",
+    "stamp": "20261228132154",
     "liveJsSha256": "3dea1510b1e754e06e1e97585fefcb59e32b21d2743e98e77ae0bef7983ade9b",
     "liveJsBytes": 3562021
   },

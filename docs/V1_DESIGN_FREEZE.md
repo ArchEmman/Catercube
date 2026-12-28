@@ -9,7 +9,7 @@ today. It is not a proposal, not a menu of options, and not a place to reopen th
 | Freeze revision | **1** |
 | App commit (the frozen build) | **`fef7e24`** (`tracking summary: wrap long facts at 320 dp …`) — design content from `b6e3a43` + one layout guard |
 | Frozen docs / plan commit | `2bb5045` (S44 plan + report) |
-| Preview build | recorded in `docs/design-freeze.v1.json` → `previewBuild` (stamp, bytes, sha256) and repeated at the end of this section |
+| Preview build | stamp `20261228132154`, `live.js` 3 562 021 B, sha256 `3dea1510b1e754e06e1e97585fefcb59e32b21d2743e98e77ae0bef7983ade9b` (bundle built at docs commit `f9e8f50`; app code identical to `fef7e24`) |
 | Palette | `ember` (default; no other palette ships) |
 | Machine manifest | [`design-freeze.v1.json`](./design-freeze.v1.json) — 18 hashed files |
 | Drift check | `npm run freeze:check` |

@@ -73,7 +73,7 @@ const manifest = {
   docsCommit: git('rev-parse', 'HEAD'),
   branch: git('rev-parse', '--abbrev-ref', 'HEAD'),
   previewBuild: {
-    stamp: '20261228132029',
+    stamp: '20261228132154',
     liveJsSha256: '3dea1510b1e754e06e1e97585fefcb59e32b21d2743e98e77ae0bef7983ade9b',
     liveJsBytes: 3562021
   },
