@@ -24,6 +24,7 @@ import {
   type MotionPreferenceState
 } from './motion-preference';
 import { tokens } from './tokens';
+import { LineIcon } from './icons';
 
 /**
  * Presentational surfaces for the redesigned pilot first journey.
@@ -180,6 +181,11 @@ export function WelcomeScreen({ onAck }: { onAck: () => void }): React.JSX.Eleme
 export function EventOverviewCard({ model }: { model: EventOverviewModel }): React.JSX.Element {
   return (
     <View style={overviewStyles.card}>
+      {/* Catering hero mark (UX finishing pass E): a covered-dish line icon from the installed
+          family, 48dp. Decorative only; never the supplied logo, which stays on the welcome gate. */}
+      <View style={overviewStyles.heroMark}>
+        <LineIcon name="cloche" size={48} color={tokens.colors.accent} />
+      </View>
       <Text style={overviewStyles.eventTitle}>{model.dateLabel}</Text>
       <Text style={overviewStyles.eventSub}>{model.guestCount} guests · {model.venue}</Text>
       <Text style={overviewStyles.eventSub}>Catered by {model.catererName}</Text>
@@ -259,6 +265,10 @@ const previewStyles = StyleSheet.create({
 });
 
 const overviewStyles = StyleSheet.create({
+  heroMark: {
+    alignSelf: 'flex-start',
+    marginBottom: 4
+  },
   card: {
     backgroundColor: tokens.colors.surface,
     borderColor: tokens.colors.border,

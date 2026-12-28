@@ -12,6 +12,12 @@ export const tokens = {
     textPrimary: '#141413',
     textSecondary: '#4a4a44',
     textOnBrand: '#f4f1ea',
+    // UX finishing pass: burnt orange is the selective action/progress accent only (never a status
+    // replacement, never a background default). Semantic green/red roles stay untouched.
+    accent: '#c25e1e',
+    accentSoft: '#f7e8da',
+    accentBorder: '#e4b48c',
+    accentText: '#7a3c10',
     border: '#dfd9cd',
     borderStrong: '#141413',
     safe: '#14532d',

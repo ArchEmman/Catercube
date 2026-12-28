@@ -45,6 +45,7 @@ import {
 } from './event-builder';
 import { eventTimelineModel } from './event-builder';
 import { formatEventDate } from './first-journey';
+import { StageProgress } from './stage-progress';
 import { tokens } from './tokens';
 
 /**
@@ -346,6 +347,12 @@ export function PlanEventCard({
         Build the request step by step. This is a simulated pilot: the request stays on this device,
         uses the same rules as the real product, and the caterer decides next.
       </Text>
+
+      {/* Active-step card (UX finishing pass F). Progress is derived ONLY from explicit checks
+          the draft already has (caterer, a dish, a venue of 6+ characters, terms accepted). Steps
+          with defaults (guests/day, allergies, quote) are not counted as done, so the count is never
+          inflated. */}
+      <PlannerProgress draft={draft} />
 
       <View style={builderStyles.section}>
         <Text style={builderStyles.sectionTitle}>1 · Choose the caterer</Text>
@@ -870,54 +877,90 @@ export function PlanEventCard({
   );
 }
 
-/** The simulated request timeline shown on a host's booking card. */
+const PLANNER_STEPS: ReadonlyArray<{ title: string; done: (d: EventBuilderDraft) => boolean }> = [
+  { title: 'Choose the caterer', done: (d) => d.vendorId !== null && d.vendorId !== '' },
+  { title: 'Pick the dishes', done: (d) => d.selectedItemIds.length > 0 },
+  { title: 'Guests and day', done: () => false },
+  { title: 'Where', done: (d) => d.venueSummary.trim().length >= 6 },
+  { title: 'Allergies and dietary needs', done: () => false },
+  { title: 'Safety review', done: () => false },
+  { title: 'Quote (estimate, not a bill)', done: () => false },
+  { title: 'Pilot terms', done: (d) => d.acceptedTerms === true }
+];
+
+/** Active step + honest progress for the planner (brief 4.F). Presentation of draft checks only. */
+function PlannerProgress({ draft }: { draft: EventBuilderDraft }): React.JSX.Element {
+  const doneCount = PLANNER_STEPS.filter((step) => step.done(draft)).length;
+  const activeIndex = PLANNER_STEPS.findIndex((step) => !step.done(draft));
+  const active = activeIndex === -1 ? null : PLANNER_STEPS[activeIndex];
+  return (
+    <View style={builderStyles.progressCard} accessibilityRole="summary">
+      <Text style={builderStyles.progressKicker}>
+        {active
+          ? `Step ${activeIndex + 1} of ${PLANNER_STEPS.length} · ${active.title}`
+          : 'All steps have entries'}
+      </Text>
+      <Text style={builderStyles.progressCount}>
+        {doneCount} of {PLANNER_STEPS.length} steps confirmed by a check
+      </Text>
+      <View style={builderStyles.progressTrack} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+        <View
+          style={[
+            builderStyles.progressFill,
+            { width: `${Math.round((doneCount / PLANNER_STEPS.length) * 100)}%` }
+          ]}
+        />
+      </View>
+    </View>
+  );
+}
+
+/** The simulated request timeline shown on a host's booking card (shared StageProgress surface). */
 export function EventTimeline({ status }: { status: string }): React.JSX.Element | null {
   const stages = eventTimelineModel(status as Parameters<typeof eventTimelineModel>[0]);
   if (stages.length === 0) return null;
   return (
     <View
-      style={builderStyles.timeline}
       accessibilityLabel={`Request timeline: ${stages
         .map((s) => `${s.label} (${s.state})`)
         .join(', ')}`}
     >
-      {stages.map((stage, index) => (
-        <View key={stage.status} style={builderStyles.timelineRow}>
-          <Text
-            style={[
-              builderStyles.timelineDot,
-              stage.state === 'done' && builderStyles.timelineDotDone,
-              stage.state === 'current' && builderStyles.timelineDotCurrent
-            ]}
-            accessibilityElementsHidden
-            importantForAccessibility="no"
-          >
-            {stage.state === 'done' ? '✓' : stage.state === 'current' ? '●' : '○'}
-          </Text>
-          <Text
-            style={[
-              builderStyles.timelineLabel,
-              stage.state === 'current' && builderStyles.timelineLabelCurrent,
-              stage.state === 'pending' && builderStyles.timelineLabelPending
-            ]}
-          >
-            {stage.label}
-            {stage.state === 'current' ? ' — now' : ''}
-          </Text>
-          {index < stages.length - 1 ? (
-            <View
-              style={builderStyles.timelineConnector}
-              accessibilityElementsHidden
-              importantForAccessibility="no"
-            />
-          ) : null}
-        </View>
-      ))}
+      <StageProgress stages={stages} />
     </View>
   );
 }
 
 const builderStyles = StyleSheet.create({
+  progressCard: {
+    backgroundColor: tokens.colors.accentSoft,
+    borderColor: tokens.colors.accentBorder,
+    borderRadius: tokens.radius.lg,
+    borderWidth: 1,
+    gap: 6,
+    padding: tokens.spacing.md
+  },
+  progressKicker: {
+    color: tokens.colors.accentText,
+    fontSize: 15,
+    fontWeight: '700',
+    lineHeight: 21
+  },
+  progressCount: {
+    color: tokens.colors.textPrimary,
+    fontSize: 13,
+    lineHeight: 19
+  },
+  progressTrack: {
+    backgroundColor: tokens.colors.surface,
+    borderRadius: tokens.radius.pill,
+    height: 6,
+    overflow: 'hidden'
+  },
+  progressFill: {
+    backgroundColor: tokens.colors.accent,
+    borderRadius: tokens.radius.pill,
+    height: 6
+  },
   card: {
     backgroundColor: tokens.colors.surface,
     borderColor: tokens.colors.border,

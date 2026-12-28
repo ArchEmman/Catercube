@@ -33,7 +33,7 @@ function readAsset(rel: string): Buffer {
 /** Minimal PNG decoder: 8-bit RGBA (colorType 6), non-interlaced. Throws on anything else. */
 function decodePng(buf: Buffer): { width: number; height: number; rgba: Buffer } {
   const sig = [137, 80, 78, 71, 13, 10, 26, 10];
-  for (let i = 0; i < 8; i++) assert.equal(buf[i], sig[i], 'not a PNG');
+  for (let i = 0; i < 8; i++) assert.equal(byteAt(buf, i), sig[i], 'not a PNG');
   let off = 8;
   let width = 0, height = 0, bitDepth = 0, colorType = 0, interlace = 0;
   const idat: Buffer[] = [];
@@ -44,9 +44,9 @@ function decodePng(buf: Buffer): { width: number; height: number; rgba: Buffer }
     if (type === 'IHDR') {
       width = data.readUInt32BE(0);
       height = data.readUInt32BE(4);
-      bitDepth = data[8];
-      colorType = data[9];
-      interlace = data[12];
+      bitDepth = byteAt(data, 8);
+      colorType = byteAt(data, 9);
+      interlace = byteAt(data, 12);
     } else if (type === 'IDAT') {
       idat.push(Buffer.from(data));
     } else if (type === 'IEND') {
@@ -63,14 +63,14 @@ function decodePng(buf: Buffer): { width: number; height: number; rgba: Buffer }
   const out = Buffer.alloc(stride * height);
   let pos = 0;
   for (let y = 0; y < height; y++) {
-    const filter = raw[pos++];
+    const filter = byteAt(raw, pos++);
     const rowStart = y * stride;
     const prevStart = (y - 1) * stride;
     for (let x = 0; x < stride; x++) {
-      const rawVal = raw[pos + x];
-      const a = x >= bpp ? out[rowStart + x - bpp] : 0;
-      const b = y > 0 ? out[prevStart + x] : 0;
-      const c = x >= bpp && y > 0 ? out[prevStart + x - bpp] : 0;
+      const rawVal = byteAt(raw, pos + x);
+      const a = x >= bpp ? byteAt(out, rowStart + x - bpp) : 0;
+      const b = y > 0 ? byteAt(out, prevStart + x) : 0;
+      const c = x >= bpp && y > 0 ? byteAt(out, prevStart + x - bpp) : 0;
       let val: number;
       switch (filter) {
         case 0: val = rawVal; break;
@@ -93,6 +93,13 @@ function decodePng(buf: Buffer): { width: number; height: number; rgba: Buffer }
   return { width, height, rgba: out };
 }
 
+/** Typed byte read: out-of-range reads are a test bug, so they fail loudly as 0-with-assert. */
+function byteAt(buf: Uint8Array, i: number): number {
+  const v = buf[i];
+  assert.notEqual(v, undefined, `byte index ${i} out of range`);
+  return v as number;
+}
+
 function luminance(r: number, g: number, b: number): number {
   return (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255;
 }
@@ -104,7 +111,7 @@ function markBBox(img: { width: number; height: number; rgba: Buffer }) {
   for (let y = 0; y < height; y++) {
     for (let x = 0; x < width; x++) {
       const i = (y * width + x) * 4;
-      if (rgba[i + 3] > 40 && luminance(rgba[i], rgba[i + 1], rgba[i + 2]) > 0.5) {
+      if (byteAt(rgba, i + 3) > 40 && luminance(byteAt(rgba, i), byteAt(rgba, i + 1), byteAt(rgba, i + 2)) > 0.5) {
         if (x < minX) minX = x;
         if (x > maxX) maxX = x;
         if (y < minY) minY = y;
@@ -143,7 +150,8 @@ describe('app icon safe area (UX finishing brief 3.1)', () => {
     const cx = 512, cy = 512;
     const safeR = (1024 * 0.611) / 2; // safe-zone circle radius
     // Every corner of the mark bbox must be inside the safe zone with margin.
-    for (const [x, y] of [[bb.minX, bb.minY], [bb.maxX, bb.minY], [bb.minX, bb.maxY], [bb.maxX, bb.maxY]]) {
+    const corners: Array<[number, number]> = [[bb.minX, bb.minY], [bb.maxX, bb.minY], [bb.minX, bb.maxY], [bb.maxX, bb.maxY]];
+    for (const [x, y] of corners) {
       const d = Math.hypot(x - cx, y - cy);
       assert.ok(d <= safeR * 0.99, `mark corner (${x},${y}) at ${d.toFixed(1)}px exceeds safe zone ${safeR.toFixed(1)}px`);
     }

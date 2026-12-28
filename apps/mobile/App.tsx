@@ -41,6 +41,18 @@ import {
   nextStepGuidance
 } from './src/first-journey';
 import { EventOverviewCard, PreviewChip, WelcomeScreen } from './src/first-journey-screens';
+import { LineIcon, type LineIconName } from './src/icons';
+
+/** Tab id -> installed line-icon family member (labels stay the accessible name). */
+const TAB_ICON: Readonly<Record<string, LineIconName>> = {
+  overview: 'calendar',
+  discover: 'plate',
+  bookings: 'calendar',
+  support: 'shield',
+  incoming: 'send',
+  catalog: 'utensils',
+  settlement: 'route'
+};
 import {
   EquipmentDiscrepancyReviewCard,
   EquipmentReturnCard,
@@ -1611,6 +1623,13 @@ export default function App({
                 onPress={() => selectTab(tab.id)}
                 style={[styles.tabItem, active ? styles.tabItemActive : null]}
               >
+                {/* Line icon + restrained accent cue (UX finishing pass D): selection is carried by
+                    the top rule, icon colour and bold label together - never a filled block. */}
+                <LineIcon
+                  name={TAB_ICON[tab.id] ?? 'route'}
+                  size={20}
+                  color={active ? tokens.colors.accent : tokens.colors.textSecondary}
+                />
                 <Text style={[styles.tabLabel, active ? styles.tabLabelActive : null]}>
                   {tab.label}
                 </Text>
@@ -1936,7 +1955,10 @@ const styles = StyleSheet.create({
     paddingHorizontal: 6
   },
   tabItemActive: {
-    backgroundColor: tokens.colors.brand
+    borderTopColor: tokens.colors.accent,
+    borderTopWidth: 2,
+    marginTop: -6,
+    paddingTop: 4
   },
   tabLabel: {
     fontSize: 13,
@@ -1944,6 +1966,7 @@ const styles = StyleSheet.create({
     color: tokens.colors.textPrimary
   },
   tabLabelActive: {
-    color: tokens.colors.textOnBrand
+    color: tokens.colors.textPrimary,
+    fontWeight: '700'
   }
 });
