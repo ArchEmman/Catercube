@@ -1,5 +1,25 @@
 # CaterCube session handoff
 
+**Update (S44 design freeze, 2026-12-28 — the owner approved the current design; it is now FROZEN;
+no build, no merge, no V2):**
+
+- **Spec of record: `docs/V1_DESIGN_FREEZE.md` (revision 1).** It carries the frozen tokens, the
+  icon family and its meaning map, every shared component's API and location, the screen-by-screen
+  composition, the copy contract, the state/semantics table and the measured contrast pairs.
+  Implementation work must match it rather than re-derive the look from screenshots.
+- **Drift is machine-checkable:** `npm run freeze:check` compares 18 hashed files (screens, shared
+  components, tokens, brand assets, app.json, the S44 plan/report) against
+  `docs/design-freeze.v1.json`. Pass = the approved surface is intact.
+- **Frozen build:** app commit `5393163`, preview stamp `20261228132029`, `live.js` sha256
+  `3dea1510…`. Frozen renders: `docs/ux-audit/finishing-s44/` (Overview, Caterers, Requests,
+  Planner at 320/360/390 dp + the dish step), indexed by its own README.
+- **Do not reopen the direction**: no repalette, no generic template, no second icon family, no
+  icon plates/boxes, no trust signals on fixtures. Any change to a frozen file needs owner approval
+  and a new revision (freeze doc §11); logic/tests/docs work is unaffected.
+- **Still binding:** V1 synthetic/local boundaries, safety acknowledgements, authorization, exact
+  guest entry + ±1/±10, non-binding estimate wording. Build/APK/EAS/merge remain separately
+  authorised and have not been started.
+
 **Update (Session 39, 2026-12-14 — art-direction pass; still NOT approved; no build, no merge):**
 
 - `docs/ART_DIRECTION_S39.md` is the deliverable: eight references mapped to principle + what not to
