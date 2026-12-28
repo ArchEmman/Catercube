@@ -184,7 +184,7 @@ export function EventOverviewCard({ model }: { model: EventOverviewModel }): Rea
       {/* Catering hero mark (UX finishing pass E): a covered-dish line icon from the installed
           family, 48dp. Decorative only; never the supplied logo, which stays on the welcome gate. */}
       <View style={overviewStyles.heroMark}>
-        <LineIcon name="cloche" size={48} color={tokens.colors.accent} />
+        <LineIcon name="cloche" size={48} tone="accent" />
       </View>
       <Text style={overviewStyles.eventTitle}>{model.dateLabel}</Text>
       <Text style={overviewStyles.eventSub}>{model.guestCount} guests · {model.venue}</Text>

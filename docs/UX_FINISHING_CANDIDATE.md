@@ -18,6 +18,12 @@ Reference: `docs/UX_FINISHING_BRIEF.md` on `arena/e4382f25-catercube` @ `7b3dbdb
 - **G — background motif: NOT shipped.** The brief's promotion test needs side-by-side rendered review of a composited motif against real text contrast. That review was not possible in this session without a native device, and the brief's default is omit. Reopen only with that evidence.
 - **Icons:** the line-icon family is built from View primitives (no icon package installed, no new dependency). Legibility is partial: "Sent" and "Crew assigned" glyphs and the fixture tile (utensils) read weakly at 20–24dp. Logged as a known gap for owner review.
 
+## Round 26 changes (this candidate revision)
+- **Icons:** the View-built glyphs were replaced by one SVG source rendered to PNG (`.rendercheck/gen-line-icons.mjs` → `apps/mobile/assets/line-icons/`, 12 icons × 4 tones). Stage icons: send, shield, guests (crew assigned), box (equipment), pin (on site), cloche (serving), check (completed). Test `line-icon-assets.test.ts` fails if any icon/tone is missing.
+- **Planner (F):** now matches the approved reference structure: "N of 8 steps done", "Now on step X of 8", one marker per step with accessible labels.
+- **320dp estimate:** recaptured after the spacing change; "+1" no longer crowds the count.
+- **Reference check:** planner headline and marker row compared with `Screenshot_20261227-234240.jpg` (matched). Hero and stage-strip references were not compared side by side in this revision.
+
 ## Evidence
 - Real Chromium (headless, from the npm registry) rendered the live preview at 320, 360 and 390dp: Overview, Caterers (discovery, ticket, receipt), My Events stage row, planner progress. No horizontal overflow; no page errors.
 - Gates on the candidate tree: typecheck exit 0; mobile tests 441/441; live smoke 112/112; icon tests pass.

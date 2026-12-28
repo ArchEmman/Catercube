@@ -16,11 +16,11 @@ import type { TimelineStage } from './event-builder';
 const STAGE_ICON: Readonly<Record<string, LineIconName>> = {
   REQUESTED: 'send',
   VENDOR_ACCEPTED: 'shield',
-  OPERATIONS_ASSIGNED: 'route',
-  PICKUP_COMPLETED: 'route',
+  OPERATIONS_ASSIGNED: 'guests',
+  PICKUP_COMPLETED: 'box',
   ARRIVED_AT_VENUE: 'venue',
   SERVING_STARTED: 'cloche',
-  EQUIPMENT_RETURNED: 'route',
+  EQUIPMENT_RETURNED: 'box',
   CLOSED: 'check'
 };
 
@@ -36,8 +36,7 @@ export function StageProgress({ stages }: { stages: readonly TimelineStage[] }):
     <View style={stageStyles.rail}>
       {stages.map((stage, index) => {
         const state = stage.state;
-        const iconColor =
-          state === 'done' || state === 'current' ? tokens.colors.accent : tokens.colors.textSecondary;
+        const iconTone = state === 'done' || state === 'current' ? 'accent' : 'muted';
         return (
           <View key={stage.status} style={stageStyles.row}>
             <View style={stageStyles.markerColumn}>
@@ -47,10 +46,10 @@ export function StageProgress({ stages }: { stages: readonly TimelineStage[] }):
                   state === 'current' && stageStyles.markerCurrent
                 ]}
               >
-                <LineIcon name={STAGE_ICON[stage.status] ?? 'route'} size={20} color={iconColor} />
+                <LineIcon name={STAGE_ICON[stage.status] ?? 'route'} size={22} tone={iconTone} />
                 {state === 'done' ? (
                   <View style={stageStyles.doneBadge}>
-                    <LineIcon name="check" size={11} color="#ffffff" />
+                    <LineIcon name="check" size={11} tone="light" />
                   </View>
                 ) : null}
               </View>

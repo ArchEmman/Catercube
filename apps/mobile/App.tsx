@@ -1613,8 +1613,8 @@ export default function App({
                     the top rule, icon colour and bold label together - never a filled block. */}
                 <LineIcon
                   name={TAB_ICON[tab.id] ?? 'route'}
-                  size={20}
-                  color={active ? tokens.colors.accent : tokens.colors.textSecondary}
+                  size={22}
+                  tone={active ? 'accent' : 'muted'}
                 />
                 <Text style={[styles.tabLabel, active ? styles.tabLabelActive : null]}>
                   {tab.label}

@@ -20,7 +20,7 @@ export function FixtureCaterCard({ vendor }: { vendor: VendorCatalogRecord }): R
     >
       <View style={styles.headRow}>
         <View style={styles.iconTile} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-          <LineIcon name="utensils" size={24} color={tokens.colors.textPrimary} />
+          <LineIcon name="utensils" size={24} tone="ink" />
         </View>
         <View style={styles.headText}>
           <Text style={styles.kicker}>Demo fixture</Text>

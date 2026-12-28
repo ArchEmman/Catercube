@@ -888,29 +888,44 @@ const PLANNER_STEPS: ReadonlyArray<{ title: string; done: (d: EventBuilderDraft)
   { title: 'Pilot terms', done: (d) => d.acceptedTerms === true }
 ];
 
-/** Active step + honest progress for the planner (brief 4.F). Presentation of draft checks only. */
+/**
+ * Active step + honest progress for the planner (brief 4.F, matched to the approved reference:
+ * "N of 8 steps done", "Now on step X of 8", and one marker per step). Counts come only from
+ * explicit draft checks; default-valued steps are never counted as done.
+ */
 function PlannerProgress({ draft }: { draft: EventBuilderDraft }): React.JSX.Element {
-  const doneCount = PLANNER_STEPS.filter((step) => step.done(draft)).length;
-  const activeIndex = PLANNER_STEPS.findIndex((step) => !step.done(draft));
+  const doneFlags = PLANNER_STEPS.map((step) => step.done(draft));
+  const doneCount = doneFlags.filter(Boolean).length;
+  const activeIndex = doneFlags.findIndex((done) => !done);
   const active = activeIndex === -1 ? null : PLANNER_STEPS[activeIndex];
   return (
     <View style={builderStyles.progressCard} accessibilityRole="summary">
-      <Text style={builderStyles.progressKicker}>
-        {active
-          ? `Step ${activeIndex + 1} of ${PLANNER_STEPS.length} · ${active.title}`
-          : 'All steps have entries'}
-      </Text>
-      <Text style={builderStyles.progressCount}>
-        {doneCount} of {PLANNER_STEPS.length} steps confirmed by a check
-      </Text>
-      <View style={builderStyles.progressTrack} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-        <View
-          style={[
-            builderStyles.progressFill,
-            { width: `${Math.round((doneCount / PLANNER_STEPS.length) * 100)}%` }
-          ]}
-        />
+      <View style={builderStyles.progressHead}>
+        <Text style={builderStyles.progressCount}>
+          {doneCount} of {PLANNER_STEPS.length} steps done
+        </Text>
+        <Text style={builderStyles.progressNow}>
+          {active ? `Now on step ${activeIndex + 1} of ${PLANNER_STEPS.length}` : 'All steps have entries'}
+        </Text>
       </View>
+      <View style={builderStyles.progressDots} accessible={false}>
+        {PLANNER_STEPS.map((step, index) => {
+          const isActive = index === activeIndex;
+          const isDone = doneFlags[index];
+          return (
+            <View
+              key={step.title}
+              accessibilityLabel={`Step ${index + 1}: ${step.title} ${isDone ? 'done' : isActive ? 'current' : 'not started'}`}
+              style={[
+                builderStyles.progressDot,
+                isDone && builderStyles.progressDotDone,
+                isActive && builderStyles.progressDotActive
+              ]}
+            />
+          );
+        })}
+      </View>
+      {active ? <Text style={builderStyles.progressStep}>{active.title}</Text> : null}
     </View>
   );
 }
@@ -932,34 +947,60 @@ export function EventTimeline({ status }: { status: string }): React.JSX.Element
 
 const builderStyles = StyleSheet.create({
   progressCard: {
-    backgroundColor: tokens.colors.accentSoft,
-    borderColor: tokens.colors.accentBorder,
+    backgroundColor: tokens.colors.surface,
+    borderColor: tokens.colors.border,
     borderRadius: tokens.radius.lg,
     borderWidth: 1,
-    gap: 6,
+    gap: tokens.spacing.sm,
     padding: tokens.spacing.md
   },
-  progressKicker: {
-    color: tokens.colors.accentText,
+  progressHead: {
+    alignItems: 'baseline',
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'space-between',
+    gap: tokens.spacing.sm
+  },
+  progressCount: {
+    color: tokens.colors.textPrimary,
     fontSize: 15,
     fontWeight: '700',
     lineHeight: 21
   },
-  progressCount: {
+  progressNow: {
+    color: tokens.colors.accentText,
+    fontSize: 13,
+    fontWeight: '700',
+    lineHeight: 19
+  },
+  progressDots: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 10
+  },
+  progressDot: {
+    borderColor: tokens.colors.textSecondary,
+    borderRadius: 8,
+    borderWidth: 1.5,
+    height: 14,
+    width: 14
+  },
+  progressDotDone: {
+    backgroundColor: tokens.colors.accentBorder,
+    borderColor: tokens.colors.accentBorder
+  },
+  progressDotActive: {
+    backgroundColor: tokens.colors.accent,
+    borderColor: tokens.colors.accent,
+    borderWidth: 2,
+    height: 16,
+    width: 16
+  },
+  progressStep: {
     color: tokens.colors.textPrimary,
     fontSize: 13,
     lineHeight: 19
-  },
-  progressTrack: {
-    backgroundColor: tokens.colors.surface,
-    borderRadius: tokens.radius.pill,
-    height: 6,
-    overflow: 'hidden'
-  },
-  progressFill: {
-    backgroundColor: tokens.colors.accent,
-    borderRadius: tokens.radius.pill,
-    height: 6
   },
   card: {
     backgroundColor: tokens.colors.surface,
