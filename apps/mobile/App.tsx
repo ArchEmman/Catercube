@@ -2100,7 +2100,10 @@ const styles = StyleSheet.create({
   },
   inkStubFigure: {
     ...tokens.type.numericLarge,
-    color: tokens.colors.inkText
+    color: tokens.colors.inkText,
+    // The date is the longest fact in this row; without a shrink it takes its intrinsic width and
+    // spills past the ink card at 320 dp. The figure wraps instead (design unchanged).
+    flexShrink: 1
   },
   inkStubVenue: {
     ...tokens.type.caption,

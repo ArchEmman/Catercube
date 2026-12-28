@@ -746,7 +746,9 @@ const overviewStyles = StyleSheet.create({
   },
   mistDate: {
     ...tokens.type.label,
-    color: tokens.colors.inkMuted
+    color: tokens.colors.inkMuted,
+    // Long date strings and larger text wrap inside the fact row rather than widening the field.
+    flexShrink: 1
   },
   mistFigureRow: {
     flexDirection: 'row',
@@ -769,11 +771,13 @@ const overviewStyles = StyleSheet.create({
   mistVenue: {
     ...tokens.type.body,
     color: tokens.colors.inkText,
-    marginTop: 2
+    marginTop: 2,
+    flexShrink: 1
   },
   mistCaterer: {
     ...tokens.type.caption,
-    color: tokens.colors.inkMuted
+    color: tokens.colors.inkMuted,
+    flexShrink: 1
   },
   glassPanel: {
     // Selective glass: one panel per screen, over the solid espresso field, at 92 % opacity. Text is
