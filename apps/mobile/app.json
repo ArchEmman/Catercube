@@ -4,7 +4,7 @@
     "slug": "catercube",
     "version": "0.2.0",
     "orientation": "portrait",
-    "icon": "./assets/brand/catercube-icon.png",
+    "icon": "./assets/brand/catercube-icon-tile.png",
     "userInterfaceStyle": "light",
     "splash": {
       "image": "./assets/brand/catercube-logo.png",
@@ -17,7 +17,7 @@
     },
     "android": {
       "adaptiveIcon": {
-        "foregroundImage": "./assets/brand/catercube-icon.png",
+        "foregroundImage": "./assets/brand/catercube-icon-foreground-android.png",
         "backgroundColor": "#0d0d0b"
       },
       "package": "com.catercube.pilot",

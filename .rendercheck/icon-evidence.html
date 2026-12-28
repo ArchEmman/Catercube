@@ -1,0 +1,31 @@
+<!doctype html><html><head><meta charset="utf-8"><title>CaterCube icon mask verification (simulated launcher masks)</title>
+<style>body{font:14px system-ui;background:#f5f3ef;color:#1a1a18;margin:24px}
+h1{font-size:18px}h2{font-size:15px;margin-top:24px}
+.row{display:flex;gap:12px;align-items:flex-end;margin:8px 0}
+figure{margin:0;text-align:center}figcaption{margin-top:4px;font-size:12px;color:#555}
+.plate{background:#e8e4dc;padding:8px;border-radius:8px}
+code{background:#eee;padding:1px 4px;border-radius:3px}</style></head><body>
+<h1>CaterCube app icon — before/after under representative launcher masks</h1>
+<p>Mask rendering is <b>simulated in-session</b> (sharp) with the Expo adaptive-layer model:
+visible circle = 2/3 of the 108dp layer; background <code>#0d0b0b</code>. Actual device launchers
+are <b>not tested</b> (no device/emulator in this sandbox). Source exports generated from the
+supplied <code>catercube-icon.png</code> (sha256 pinned, byte-identical).</p>
+<h2>Before — supplied file as the adaptive foreground (clipped mark)</h2>
+<div class="row">
+<figure><div class="plate"><img src="icon-masks/before-adaptive-circle-192.png" width="192" height="192"></div><figcaption>circle 192</figcaption></figure>
+<figure><div class="plate"><img src="icon-masks/before-adaptive-circle-96.png" width="96" height="96"></div><figcaption>circle 96</figcaption></figure>
+<figure><div class="plate"><img src="icon-masks/before-adaptive-squircle-192.png" width="192" height="192"></div><figcaption>squircle 192</figcaption></figure>
+<figure><div class="plate"><img src="icon-masks/before-ios-rounded-192.png" width="192" height="192"></div><figcaption>iOS rounded 192</figcaption></figure>
+</div>
+<h2>After — icon-specific exports (whole mark, balanced clear space)</h2>
+<div class="row">
+<figure><div class="plate"><img src="icon-masks/after-adaptive-circle-192.png" width="192" height="192"></div><figcaption>circle 192</figcaption></figure>
+<figure><div class="plate"><img src="icon-masks/after-adaptive-circle-96.png" width="96" height="96"></div><figcaption>circle 96</figcaption></figure>
+<figure><div class="plate"><img src="icon-masks/after-adaptive-squircle-192.png" width="192" height="192"></div><figcaption>squircle 192</figcaption></figure>
+<figure><div class="plate"><img src="icon-masks/after-ios-rounded-192.png" width="192" height="192"></div><figcaption>iOS rounded 192</figcaption></figure>
+<figure><div class="plate"><img src="icon-masks/after-adaptive-circle-96-zoom2x.png" width="192" height="192"></div><figcaption>circle 96 (2x nearest zoom)</figcaption></figure>
+</div>
+<p><b>Verdict:</b> before — the mask cuts through the cream C-hexagon (tips clipped, mark
+unrecognizable). After — the complete supplied mark with C tips and cube edges intact, clear
+space balanced on every side; legible at 48px launcher size.</p>
+</body></html>
