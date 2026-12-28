@@ -85,3 +85,15 @@ The Android demo APK is not the finish line. Following the pilot, continue the e
 
 ## Session discipline
 Tasks must be decomposed to small slices with acceptance criteria; mark checked only with evidence in `docs/PROGRESS.md`. Blocked tasks must name the dependency and the exact owner answer/action needed. Keep phase 2+ features out of MVP unless explicitly approved.
+
+## Owner-requested V1 interface finishing pass (proposed; not yet implemented)
+- [ ] Reconcile source branch/SHA and owner references; inspect shared components, existing design tokens, fixture data, installed icon family and role-specific navigation.
+- [ ] Refine guest/venue event summary with semantic icons and tune shared dark hero hierarchy without altering CaterCube logo.
+- [ ] Upgrade all existing synthetic caterer fixture cards/disclosures without fabricating real trust/fulfillment claims.
+- [ ] Prototype and inspect complete estimate receipt composition and tactile guest control; retain exact entry, ±1/±10, non-binding copy and all safe boundaries.
+- [ ] Improve shared navigation icon family/active states and Plan/Safety/Send/Track icon-and-connector component with non-color status.
+- [ ] Replace planner active card stripe and eight plain dots with accessible, descriptive shared progress components using actual state/labels.
+- [ ] A/B inspect sparse, outlined burnt-orange catering motif on an actual screen vs no motif; apply more broadly only if rendering proves legibility and hierarchy. Respect reduced-transparency support where available.
+- [ ] Run app interaction/accessibility checks and relevant tests; capture navigable Arena preview and exact screen/render evidence across supported sizes/text scales. Document physical-device gaps.
+- [ ] Obtain owner approval of rendered experience before any build decision. No APK build, PR merge, V2-B, or version-scope change is authorized by this item.
+- **Acceptance/evidence contract:** `docs/UX_FINISHING_BRIEF.md`. Nothing in this item is checked complete based on the handoff text alone.

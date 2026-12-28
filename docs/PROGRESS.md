@@ -81,6 +81,15 @@ New owner skills (Sentry, OWASP ZAP, Grafana, Gitleaks, k6) were read and copied
 
 ## Update policy
 Each session appends a dated snapshot with changes and evidence. Never state a feature is complete unless it is implemented and acceptance checks pass. Distinguish not-run, blocked, failed, passed, and skipped checks.
+
+## Update — owner UI finishing pass brief (2026-12-04)
+- Owner approved the current warm / near-black / burnt-orange direction as a much better foundation and requested careful, shared refinement across event tracking, vendor discovery, estimate, navigation, hero mark, planner active-step card, and progress. The requested sparse catering outline wallpaper remains a design hypothesis to test, not a blanket styling decision.
+- Inspected the latest eight supplied screenshots and mapped each to a concrete UI concern in `docs/UX_FINISHING_BRIEF.md`. Updated the local authenticated encrypted archive to 129 images and verified ZIP integrity and AES-GCM decrypt byte-for-byte. Local README reports the refreshed count.
+- Focused research completed for progress semantics (Carbon), coordinated icon-family principle (Carbon), text/non-text accessibility (WCAG), contrast computation (Material Color Utilities), and label/value summary-list organization (GOV.UK Frontend). The handoff records links, findings, design implications and remaining research/prototype limits.
+- **No app code, source tests, build, preview, render, or merge occurred.** This checkout has no mobile source/package manifest. No instructions were dispatched to another session. The brief is proposed work order, not approval/build authorization.
+- **Git state evidence:** fetched the current remote PR commit and safely fast-forwarded the same local branch `arena/e4382f25-catercube` from `7fcb98d088537b1ffb228b6d0ad557d690a5556c` to `1b3b7c2d41c473b027020d2addc66ede108f9d67`; local HEAD now matches the remote PR base. The refreshed archive and brief remain local uncommitted changes and are not fetchable by the code-bearing session until this handoff commit is pushed.
+- **Checks run:** authenticated unseal of previous archive; 121-image ZIP count; append latest 8; 129-image ZIP integrity; AES-256-GCM re-encrypt; authenticated decrypt and `cmp` byte-for-byte passed. No app-level checks available or run.
+- **Next:** code-bearing session reconciles its actual source SHA, receives the updated reference archive and handoff key by owner-approved path, prototypes full estimate/background alternatives, implements shared component refinements, and provides real navigable preview/render/test evidence. No build, merge, or V2 change without owner approval.
 ## Owner correction — continue feature work through the deadline (2026-12-04)
 The owner explicitly rejected making packaging/build activity the focus: keep improving the app and adding meaningful features until the deadline, so the presented app feels substantially stronger. Do not frame packaging/build as the next milestone or repeatedly mention quota. This is a correction to D-027's active consequence; D-027 is now historical/superseded in `docs/DECISIONS.md`.
 

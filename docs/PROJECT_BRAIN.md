@@ -56,3 +56,8 @@ The owner selected India as the target country and confirmed the standalone mode
 
 ## Persistent context contract
 Start each new Arena session by reading `AGENTS.md`, then all files listed in its mandatory startup section. At session end, update the persistent files specified there. `docs/NEXT_SESSION_PROMPT.md` is the copy/paste bootstrap prompt, but the repo contract and latest handoff remain authoritative.
+
+## Owner UI finishing request — 2026-12-04
+Owner prefers the newer warm / near-black / burnt-orange preview to the prior purple version and requests a careful, app-wide pass over tracking summary/icons, synthetic caterer listing, receipt-like estimate, navigation icons, four-stage row, hero catering symbol, planner active-step styling and descriptive progress. A sparse outline background motif is a hypothesis to test rather than a universal theme. The exact implementation/review work order and focused research are in `docs/UX_FINISHING_BRIEF.md`; eight latest screenshots are included in the local 129-image encrypted archive. This does not authorize app-code changes from this docs-only checkout, any build/merge/V2-B, or changes to V1 safety boundaries.
+
+**Current local-vs-remote check (2026-12-04):** local active branch `arena/e4382f25-catercube` was fast-forwarded to `1b3b7c2d41c473b027020d2addc66ede108f9d67`, matching the remote PR head. The current local brief/archive refresh are still uncommitted; push the handoff commit before claiming cross-session availability. No mobile source, implementation, app tests, build or preview exists in this checkout.
