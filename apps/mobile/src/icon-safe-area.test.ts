@@ -30,6 +30,11 @@ function readAsset(rel: string): Buffer {
   return fs.readFileSync(path.join(repoRoot, rel));
 }
 
+/** Expo resolves app.json icon paths relative to apps/mobile, so the exports must live there. */
+function readMobileAsset(rel: string): Buffer {
+  return fs.readFileSync(path.join(mobileRoot, rel));
+}
+
 /** Minimal PNG decoder: 8-bit RGBA (colorType 6), non-interlaced. Throws on anything else. */
 function decodePng(buf: Buffer): { width: number; height: number; rgba: Buffer } {
   const sig = [137, 80, 78, 71, 13, 10, 26, 10];
@@ -142,8 +147,18 @@ describe('app icon safe area (UX finishing brief 3.1)', () => {
     assert.ok(cfg.expo.android.versionCode >= 4, 'versionCode is a monotonic build number (never lower than the vc-4 build)');
   });
 
+  it('every app.json icon path resolves to a real file from apps/mobile (EAS prebuild contract)', () => {
+    const cfg = JSON.parse(fs.readFileSync(path.join(mobileRoot, 'app.json'), 'utf8'));
+    const refs = [cfg.expo.icon, cfg.expo.android.adaptiveIcon.foregroundImage];
+    for (const ref of refs) {
+      const resolved = path.resolve(mobileRoot, ref);
+      assert.ok(fs.existsSync(resolved), `app.json references ${ref} but ${resolved} does not exist`);
+      assert.ok(fs.statSync(resolved).size > 1000, `${ref} looks empty`);
+    }
+  });
+
   it('the Android foreground export keeps the whole mark inside the adaptive safe zone', () => {
-    const img = decodePng(readAsset('assets/brand/catercube-icon-foreground-android.png'));
+    const img = decodePng(readMobileAsset('assets/brand/catercube-icon-foreground-android.png'));
     assert.equal(img.width, 1024);
     assert.equal(img.height, 1024);
     const bb = markBBox(img);
@@ -160,7 +175,7 @@ describe('app icon safe area (UX finishing brief 3.1)', () => {
   });
 
   it('the legacy/iOS tile export scales the mark inward with balanced clear space', () => {
-    const tile = decodePng(readAsset('assets/brand/catercube-icon-tile.png'));
+    const tile = decodePng(readMobileAsset('assets/brand/catercube-icon-tile.png'));
     const orig = decodePng(readAsset('assets/brand/catercube-icon.png'));
     assert.equal(tile.width, 1024);
     assert.equal(tile.height, 1024);

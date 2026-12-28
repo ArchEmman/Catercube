@@ -10,9 +10,9 @@
 import sharp from 'sharp';
 import fs from 'node:fs';
 
-const SRC = 'assets/brand/catercube-icon.png';
-const TILE_OUT = 'assets/brand/catercube-icon-tile.png';
-const FG_OUT = 'assets/brand/catercube-icon-foreground-android.png';
+const SRC = 'apps/mobile/assets/brand/catercube-icon.png';
+const TILE_OUT = 'apps/mobile/assets/brand/catercube-icon-tile.png';
+const FG_OUT = 'apps/mobile/assets/brand/catercube-icon-foreground-android.png';
 const SIZE = 1024;
 const TILE_BG = { r: 13, g: 13, b: 11 }; // #0d0d0b (configured adaptiveIcon.backgroundColor)
 
