@@ -31,6 +31,10 @@ import {
   equipmentCountGroups,
   equipmentReconciliationLines,
   equipmentReconciliationModel,
+  PLAN_ACTS,
+  planProgress,
+  planStepCompletion,
+  planStepStates,
   equipmentReturnFormState,
   errorSummaryEntries,
   eventDateIsoFromDraft,
@@ -946,7 +950,7 @@ describe('event builder stays local-only (no network)', () => {
     assert.doesNotMatch(appSource, /Start planning/, 'the planner entry left the Caterers tab');
     assert.match(
       appSource,
-      /To plan an event, use Plan an event on the Overview tab/,
+      /Planning starts on Overview/,
       'Caterers must say where planning moved to'
     );
     // After sending, the route back is obvious: land on My Events (history records where we
@@ -959,11 +963,11 @@ describe('event builder stays local-only (no network)', () => {
     );
     assert.match(
       appSource,
-      /Find it as the first card under My Events, with its request timeline/,
+      /Find it as the first card under Requests, with its stage tracker/,
       'the banner must point at the new event and its timeline'
     );
     // Timeline: client-facing only, fed by each booking's real status.
-    assert.match(appSource, /principal\.role === 'client' \? <EventTimeline status=\{b\.status\} \/>/);
+    assert.match(appSource, /principal\.role !== 'vendor' \? <EventTimeline status=\{b\.status\} \/>/);
     // Submitting prepends the engine's booking — the Overview/My Events lists show it next render.
     assert.match(appSource, /setBookings\(\(prev\) => \[created, \.\.\.prev\]\)/);
   });
@@ -973,7 +977,7 @@ describe('event builder stays local-only (no network)', () => {
     // The simulation disclosure sentence is byte-preserved; only a route hint is appended.
     assert.match(
       appSource,
-      /Request saved on this device as REQUESTED — simulated only; nobody was contacted\. The caterer decides next in this preview\. Find it as the first card under My Events/,
+      /Request saved on this device as REQUESTED — simulated only; nobody was contacted\. The caterer decides next in this preview\. Find it as the first card under Requests/,
       'the local-only disclosure must not be reworded'
     );
   });
@@ -1403,5 +1407,83 @@ describe('V1 findings round 2: custom requests, user-reported entries, submit re
     // …but its role is now advisory: every incomplete draft can still ATTEMPT a send, which is
     // what reveals errors. The always-enabled button + reveal behaviour is asserted in smoke.
     assert.equal(builderReady(validDraft()), true);
+  });
+});
+
+describe('planner grouping and step states (Session 38)', () => {
+  it('groups the eight steps into three contiguous acts that cover every step', () => {
+    assert.equal(PLAN_ACTS.length, 3);
+    assert.deepEqual(PLAN_ACTS.map((act) => [act.from, act.to]), [[1, 2], [3, 5], [6, 8]]);
+    for (let step = 1; step <= 8; step += 1) {
+      assert.equal(PLAN_ACTS.filter((act) => step >= act.from && step <= act.to).length, 1);
+    }
+  });
+
+  it('marks the first missing step current, the ones after it upcoming, and supplied ones done', () => {
+    const empty = createEmptyDraft();
+    const states = planStepStates(planStepCompletion(empty, 0));
+    // The guest count and the zero-input safety steps are pre-satisfied in a fresh draft, but the
+    // count must never outrun the sequence: nothing is "done" ahead of the first open step.
+    assert.deepEqual(states, [
+      'current',
+      'upcoming',
+      'upcoming',
+      'upcoming',
+      'upcoming',
+      'upcoming',
+      'upcoming',
+      'upcoming'
+    ]);
+    assert.deepEqual(planProgress(states), { done: 0, total: 8, currentStep: 1 });
+  });
+
+  it('counts an unacknowledged safety flag as an open step, and all eight when ready', () => {
+    const vendor = DEMO_VENDORS[0]!;
+    const filled: EventBuilderDraft = {
+      ...createEmptyDraft(),
+      vendorId: vendor.id,
+      selectedItemIds: [vendor.menuItems[0]!.id],
+      venueSummary: 'Community hall, 3rd cross, Indiranagar',
+      acceptedTerms: true
+    };
+    const open = planStepStates(planStepCompletion(filled, 1));
+    assert.equal(open[5], 'current');
+    assert.deepEqual(planProgress(open), { done: 5, total: 8, currentStep: 6 });
+    const ready = planStepStates(planStepCompletion(filled, 0));
+    assert.deepEqual(planProgress(ready), { done: 8, total: 8, currentStep: null });
+  });
+
+  it('asks for an allergen only when the host says there are allergies', () => {
+    const base = createEmptyDraft();
+    assert.equal(planStepCompletion(base, 0)[4], true);
+    assert.equal(planStepCompletion({ ...base, hasAllergies: true }, 0)[4], false);
+    assert.equal(
+      planStepCompletion({ ...base, hasAllergies: true, allergens: ['Peanuts'] }, 0)[4],
+      true
+    );
+  });
+});
+
+describe('planned progress cannot contradict itself (session-39 regression)', () => {
+  it('never reports more done steps than the current step number implies', () => {
+    const drafts: EventBuilderDraft[] = [createEmptyDraft()];
+    const vendor = DEMO_VENDORS[0]!;
+    drafts.push({ ...createEmptyDraft(), vendorId: vendor.id });
+    drafts.push({
+      ...createEmptyDraft(),
+      vendorId: vendor.id,
+      selectedItemIds: [vendor.menuItems[0]!.id]
+    });
+    for (const draft of drafts) {
+      for (const pending of [0, 1]) {
+        const states = planStepStates(planStepCompletion(draft, pending));
+        const progress = planProgress(states);
+        if (progress.currentStep !== null) {
+          assert.equal(progress.done, progress.currentStep - 1);
+        } else {
+          assert.equal(progress.done, progress.total);
+        }
+      }
+    }
   });
 });

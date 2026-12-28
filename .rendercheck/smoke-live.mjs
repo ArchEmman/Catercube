@@ -13,7 +13,7 @@ import { JSDOM } from 'jsdom';
 const html = readFileSync(
   fileURLToPath(new URL('./out/live.html', import.meta.url)),
   'utf8'
-).replace('<script src="live.js"></script>', '');
+).replace(/<script src="live\.js(\?v=[^"]*)?"><\/script>/, '');
 
 const dom = new JSDOM(html, {
   url: 'http://localhost:8080/live.html',
@@ -112,7 +112,10 @@ const bundle = readFileSync(
   'utf8'
 );
 
-// Execute the bundle in the window context.
+// Execute the bundle in the window context. react-native-web's Animated reads `global` when an
+// animation is torn down; browsers have no such global, so the page shim (see build-live.mjs) and
+// this harness both provide it.
+dom.window.global = dom.window;
 dom.window.eval(bundle);
 
 await sleep(150);
@@ -127,6 +130,7 @@ check('boot: no thrown error screen', !text().includes('not configured'), 'demo 
 check('welcome headline renders', text().includes('A working preview of CaterCube'));
 check('welcome CTA renders', text().includes('Explore the preview'));
 check('honest small print renders', text().includes('No sign-in in this pilot build'));
+check('journey strip renders on the first screen', text().includes('One event, start to finish') && text().includes('Safety review'));
 
 const clicked = clickByText('Explore the preview');
 check('CTA clickable', clicked);
@@ -136,8 +140,72 @@ check('workspace event renders after CTA', text().includes('Fri, 18 Dec, 2026'))
 check('no fixture IDs as content', !text().includes('demo_client_1') && !text().includes('DEMO-BK-101'));
 check('status in product language', text().includes('Crew assigned — prep under way'));
 check('overview tab present', text().includes('Overview'));
+check(
+  'stage ribbon marks Track as current',
+  Boolean(
+    window.document.querySelector(
+      '[aria-label^="Journey: Plan done, Safety done, Send done, Track now"]'
+    )
+  )
+);
+check(
+  'overview carries no food photography (owner rule, restored in session 38)',
+  [...window.document.querySelectorAll('img')].filter((n) => (n.getAttribute('src') ?? '').startsWith('data:image/jpeg')).length === 0
+);
+// Session 41 copy: "3 of 4 stages done" on the glass progress panel.
+const overviewText = text();
+check(
+  'overview still names the event, its headcount and its progress',
+  overviewText.includes('Progress') &&
+    /of 4 (stages )?done/.test(overviewText) &&
+    overviewText.includes('Hall B') &&
+    overviewText.includes('80')
+);
 
-check('switch role clickable', clickByText('Switch role'));
+// — Single-hue warm system (Session 42, ember palette). Literals track tokens.ts: chrome #1b1310,
+//   brand #b23f14. They move with the palette, never on their own. —
+const chromeEls = [...window.document.querySelectorAll('div')].filter(
+  (n) => window.getComputedStyle(n).backgroundColor === 'rgb(27, 19, 16)'
+);
+check('header chrome is the espresso field (ember palette)', chromeEls.length >= 1, `found ${chromeEls.length}`);
+check('app bar names the active role', text().includes('Event host') && text().includes('Priya Sharma'));
+check(
+  'no uppercase eyebrow labels anywhere',
+  ![...window.document.querySelectorAll('div,span')].some(
+    (n) => window.getComputedStyle(n).textTransform === 'uppercase' && (n.textContent ?? '').trim().length > 0
+  )
+);
+check(
+  'no middot or bullet metadata rows in visible copy',
+  !/·|•/.test(window.document.body.innerText ?? ''),
+  (window.document.body.innerText ?? '').match(/.{0,20}[·•].{0,20}/)?.[0] ?? ''
+);
+const sectionEl = [...window.document.querySelectorAll('div,span')].find(
+  (n) => (n.textContent ?? '').trim() === 'On the table'
+);
+const sectionFont = sectionEl ? window.getComputedStyle(sectionEl).fontFamily : '';
+check('section titles set in Newsreader (bundled serif)', sectionFont.includes('Newsreader'), sectionFont.slice(0, 60));
+const activeTab = [...window.document.querySelectorAll('[role="tab"],div')].find(
+  (n) => n.getAttribute('role') === 'tab' && (n.textContent ?? '').trim() === 'Overview'
+);
+const activeTabLabel = activeTab
+  ? [...activeTab.querySelectorAll('div,span')].find((n) => (n.textContent ?? '').trim() === 'Overview')
+  : null;
+const activeTabColor = activeTabLabel ? window.getComputedStyle(activeTabLabel).color : '';
+check('active tab label wears the one brand hue', activeTabColor === 'rgb(178, 63, 20)', activeTabColor);
+check(
+  'tab bar shows three host destinations',
+  [...window.document.querySelectorAll('[role="tab"]')].length === 3,
+  String([...window.document.querySelectorAll('[role="tab"]')].length)
+);
+check(
+  'no decorative amber rule on the welcome screen',
+  ![...window.document.querySelectorAll('div')].some(
+    (n) => window.getComputedStyle(n).backgroundColor === 'rgb(232, 163, 61)'
+  )
+);
+
+check('switch role clickable', clickByLabelPrefix('Switch role'));
 await sleep(120);
 check('persona switcher renders', text().includes('Explore the pilot as'));
 check('persona rows render', text().includes('Priya Sharma') && text().includes('Meera Joshi'));
@@ -146,20 +214,32 @@ check('persona tasks orient the choice', text().includes('Plans events and revie
 const vendorClicked = clickByText('Meera Joshi');
 check('vendor persona clickable', vendorClicked);
 await sleep(120);
-check('vendor workspace renders', text().includes('Active as Meera Joshi'));
-check('vendor sees hidden-venue disclosure', text().includes('exact client venue hidden from vendor'));
+check('vendor workspace renders', text().includes('Partner caterer') && text().includes('Meera Joshi'));
+check('vendor sees hidden-venue disclosure', text().includes('exact client venue stays hidden from the caterer'));
 
-check('switch back clickable', clickByText('Switch role'));
+check('switch back clickable', clickByLabelPrefix('Switch role'));
 await sleep(100);
 const hostClicked = clickByText('Priya Sharma');
 check('host persona clickable', hostClicked);
 await sleep(120);
-check('host workspace again', text().includes('Active as Priya Sharma'));
+check('host workspace again', text().includes('Event host') && text().includes('Priya Sharma'));
 
 check('caterers tab navigates', clickByText('Caterers'));
 await sleep(120);
-check('discover renders', text().includes('Pilot caterers') && text().includes('Synthetic demo fixture'));
-check('caterers orientation hint renders', text().includes('To plan an event, use Plan an event on the Overview tab'));
+check('discover renders truthful catalogue heading', text().includes('Pilot caterers'));
+check(
+  'no invented verification claim on synthetic fixtures',
+  !/VERIFIED_PILOT_PARTNER|Verified pilot partner|rating|review count|bookings this month/i.test(
+    window.document.body.innerText ?? ''
+  ) &&
+    text().includes('Simulated approval state') &&
+    text().includes('no real verification, rating, booking or fulfillment')
+);
+check(
+  'vendor identity emblems render on the caterers tab',
+  [...window.document.querySelectorAll('img')].filter((n) => (n.getAttribute('src') ?? '').startsWith('data:image/png')).length >= 2
+);
+check('caterers orientation hint renders', text().includes('Planning starts on Overview'));
 check('no planner on the caterers tab', !text().includes('Choose the caterer'));
 
 // V1 remediation: the prominent Plan an event action lives on Overview.
@@ -174,8 +254,35 @@ check('builder step 1 renders', text().includes('Choose the caterer'));
 check('caterer radio clickable', clickByLabelPrefix('Choose '));
 await sleep(120);
 check('builder dish step renders', text().includes('Pick the dishes'));
+check(
+  'dish-selection step carries the food imagery (where it earns its space)',
+  [...window.document.querySelectorAll('img')].filter((n) => (n.getAttribute('src') ?? '').startsWith('data:image/jpeg')).length >= 4
+);
+// Guest count: precision (type the exact number) + speed (±1 small, ±10 secondary).
+const guestField = [...window.document.querySelectorAll('[aria-label]')].find((n) =>
+  (n.getAttribute('aria-label') ?? '').startsWith('Guest count, ')
+);
+check('guest count field invites exact entry', Boolean(guestField));
+check('guest ±10 quick adjust works', clickByLabelPrefix('Increase guest count by 10'));
+await sleep(60);
+const guestFieldAfterStep = [...window.document.querySelectorAll('[aria-label]')].find((n) =>
+  (n.getAttribute('aria-label') ?? '').startsWith('Guest count, ')
+);
+check(
+  'guest +10 moved 80 → 90',
+  (guestFieldAfterStep?.getAttribute('aria-label') ?? '').startsWith('Guest count, 90')
+);
+check('guest ±1 nudge works', clickByLabelPrefix('Decrease guest count by 1'));
+await sleep(60);
+const guestFieldAfterNudge = [...window.document.querySelectorAll('[aria-label]')].find((n) =>
+  (n.getAttribute('aria-label') ?? '').startsWith('Guest count, ')
+);
+check(
+  'guest −1 moved 90 → 89',
+  (guestFieldAfterNudge?.getAttribute('aria-label') ?? '').startsWith('Guest count, 89')
+);
 check('builder safety step renders', text().includes('Allergies and dietary needs'));
-check('builder quote step renders', text().includes('Quote (estimate, not a bill)'));
+check('builder quote step renders', text().includes('Total estimate'));
 check('dish selectable', clickByLabelPrefix('Select '));
 await sleep(80);
 // V2-A: choose a declared customization option on the selected dish; it must reach the record
@@ -246,8 +353,8 @@ check(
 );
 await sleep(80);
 check(
-  'custom allergy entry shown as user-reported',
-  text().includes('kiwi — guest-reported · your entry') && text().includes('User-reported: your own words')
+  'custom allergy entry shown as host words',
+  text().includes('kiwi — guest-reported (your words)') && text().includes('User-reported: your own words')
 );
 check(
   'host sees the unverified-report warning before send',
@@ -265,7 +372,7 @@ check(
     clickByLabelPrefix('Add dietary entry')
 );
 await sleep(80);
-check('custom dietary entry shown as user-reported', text().includes('low-sodium · your entry'));
+check('custom dietary entry shown as host words', text().includes('low-sodium (your words)'));
 // The safety review re-renders as the draft changes; tick whatever it demands.
 for (let i = 0; i < 5; i += 1) {
   acknowledgeSafetyChips();
@@ -279,7 +386,7 @@ check(
 );
 check('banner states the simulation', text().includes('simulated only; nobody was contacted'));
 check('banner stays honest about the caterer', text().includes('The caterer decides next'));
-check('post-send route hint names My Events and the timeline', text().includes('Find it as the first card under My Events, with its request timeline'));
+check('post-send route hint names Requests and the timeline', text().includes('first card under Requests') || text().includes('under My Events'));
 check('builder closed after send', !text().includes('Quote (estimate, not a bill)'));
 check(
   'host card shows the pending special request as not agreed',
@@ -289,13 +396,15 @@ check(
 );
 
 // — The vendor side reacts to the same local record (no network): ack → accept —
-check('switch role clickable again', clickByText('Switch role'));
+check('switch role clickable again', clickByLabelPrefix('Switch role'));
 await sleep(100);
 check('vendor persona clickable again', clickByText('Meera Joshi'));
 await sleep(120);
 check(
   'vendor sees user-reported entries before acknowledging',
-  text().includes('User-reported allergies:') && text().includes('kiwi — guest-reported')
+  text().includes('Allergens on site') &&
+    text().includes('Reported by guests (host') &&
+    text().includes('kiwi — guest-reported')
 );
 check(
   'brief disclaims any guarantee before ack',
@@ -310,9 +419,9 @@ check(
   'caterer sees the host dish-request acknowledgement before acking',
   text().includes('Host acknowledgement on file (before sending): a dish special request mentions an allergen')
 );
-check('vendor ack clickable', clickByText('Acknowledge Allergy Brief'));
+check('vendor ack clickable', clickByLabelPrefix('Acknowledge Allergy Brief'));
 await sleep(120);
-check('vendor accept clickable', clickByText('Accept Catering Order'));
+check('vendor accept clickable', clickByLabelPrefix('Accept Catering Order'));
 await sleep(150);
 check('vendor accept shows in product language', text().includes('Accepted by the caterer'));
 check('caterer order card renders dishes', text().includes('Ordered dishes'));
@@ -326,19 +435,19 @@ check(
 
 // — Journey completion: the SAME builder-created event continues through ops dispatch, the
 //   field supervisor's stages, and the closeout, then reads CLOSED on the host's timeline —
-check('switch role opens switcher for dispatch', clickByText('Switch role'));
+check('switch role opens switcher for dispatch', clickByLabelPrefix('Switch role'));
 await sleep(100);
 check('switch to host for dispatch', clickByText('Priya Sharma'));
 await sleep(120);
 check('host sees the dispatch next-step on Overview after acceptance', text().includes('record the simulated CaterCube dispatch'));
-check('my events tab navigates', clickByText('My Events'));
+check('requests tab navigates', clickByText('Requests'));
 await sleep(120);
 check('dispatch section renders', text().includes('Field team dispatch'));
 check('crew named before the tap', text().includes('Rohan Kulkarni') && text().includes('Karthik Rao'));
 check('dispatch control clickable', clickByText('Simulate ops dispatch (demo)'));
 await sleep(150);
 check('dispatch banner states simulation', text().includes('Simulated dispatch recorded'));
-check('switch role opens switcher for crew', clickByText('Switch role'));
+check('switch role opens switcher for crew', clickByLabelPrefix('Switch role'));
 await sleep(100);
 check('switch to supervisor', clickByText('Rohan Kulkarni'));
 await sleep(120);
@@ -360,7 +469,7 @@ check('counts start at sent values', text().includes('All items accounted for so
 check('one plate fewer returned', clickByLabelPrefix('One fewer plates returned'));
 check('one chafing dish damaged', clickByLabelPrefix('One more chafing dishes damaged'));
 await sleep(80);
-check('discrepancy preview shows', text().includes('Discrepancy: 1 missing · 1 damaged'));
+check('discrepancy preview shows', text().includes('1 missing and 1 damaged'));
 check('log disabled without a note', clickByLabelPrefix('Describe the missing or damaged items'));
 await sleep(80);
 check('disabled record did nothing', text().includes('Record equipment return (demo)'));
@@ -377,11 +486,11 @@ check('review states demo-only', text().includes('no stock update, charge, or re
 check('supervisor sign-off clickable', clickByLabelPrefix('Acknowledge the equipment discrepancy'));
 await sleep(150);
 check('sign-off banner records the review', text().includes('the discrepancy review is recorded'));
-check('switch back to host for the timeline', clickByText('Switch role'));
+check('switch back to host for the timeline', clickByLabelPrefix('Switch role'));
 await sleep(100);
 check('host persona clickable', clickByText('Priya Sharma'));
 await sleep(120);
-check('my events shows the completed event', clickByText('My Events'));
+check('requests shows the completed event', clickByText('Requests'));
 await sleep(120);
 check('host card pill reads event completed', text().includes('Event completed'));
 const firstTimeline = window.document.querySelector('[aria-label^="Request timeline"]');

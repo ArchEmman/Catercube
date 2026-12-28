@@ -95,6 +95,7 @@ export function EmailEntry({
         accessibilityLabel={view.sendLabel}
         accessibilityHint="Sends a one-time code to the address entered above"
         accessibilityState={{ disabled: !view.canSend, busy: state.busy }}
+        aria-busy={state.busy}
         disabled={!view.canSend}
         onPress={onSend}
         style={({ pressed }) => [
@@ -173,6 +174,7 @@ export function CodeEntry({
         accessibilityRole="button"
         accessibilityLabel="Verify and sign in"
         accessibilityState={{ disabled: !view.canVerify, busy: state.busy }}
+        aria-busy={state.busy}
         disabled={!view.canVerify}
         onPress={onVerify}
         style={({ pressed }) => [
@@ -199,6 +201,7 @@ export function CodeEntry({
           accessibilityLabel={resendCount > 1 ? 'Send another code' : 'Send a new code'}
           accessibilityHint={`Requests a fresh email to ${formatEmail(pending)}`}
           accessibilityState={{ disabled: !view.canResend, busy: state.busy }}
+          aria-busy={state.busy}
           disabled={!view.canResend}
           onPress={onResend}
           style={({ pressed }) => [
@@ -214,6 +217,7 @@ export function CodeEntry({
           accessibilityLabel="Use a different email"
           accessibilityHint="Discards the current code and returns to the email entry screen"
           accessibilityState={{ disabled: state.busy }}
+          aria-busy={state.busy}
           disabled={state.busy}
           onPress={onEditEmail}
           style={({ pressed }) => [styles.linkBtn, pressed && styles.linkBtnPressed]}
@@ -281,7 +285,7 @@ export function SignedInPendingRole({
   return (
     <View style={styles.card}>
       <Text style={styles.sectionTitle} accessibilityRole="header">
-        {unassigned ? 'Signed in · not yet enrolled' : 'Signed in'}
+        {unassigned ? 'Signed in, not yet enrolled' : 'Signed in'}
       </Text>
       <Text style={styles.bodySecondary}>
         Your session is established and stored securely on this device.
@@ -491,7 +495,7 @@ export function AssignedBookings({
               }>
                 <View style={styles.rowBetween}>
                   <Text style={styles.cardHeading}>
-                    {booking.id} · {booking.guestCount} guests
+                    {booking.id}, {booking.guestCount} guests
                   </Text>
                   <View style={styles.pillDark}>
                     <Text style={styles.pillDarkText}>{booking.status}</Text>
@@ -505,6 +509,7 @@ export function AssignedBookings({
                       accessibilityRole="button"
                       accessibilityLabel={`${candidate.label} for booking ${booking.id}`}
                       accessibilityState={buttonState}
+                      aria-busy={buttonState.busy}
                       disabled={buttonState.disabled}
                       onPress={() => onSubmitAction(booking.id, candidate.payload)}
                       style={({ pressed }) => [
@@ -741,7 +746,7 @@ const styles = StyleSheet.create({
     fontSize: 15
   },
   primaryBtnPressed: {
-    backgroundColor: '#2b2b26'
+    backgroundColor: tokens.colors.brandPressed // pinned in contrast.mjs
   },
   primaryBtnText: {
     color: tokens.colors.textOnBrand,

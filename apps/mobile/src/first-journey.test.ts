@@ -9,6 +9,7 @@ import {
 } from '@catercube/core';
 import {
   defaultDemoPrincipal,
+  displayNextStep,
   eventOverviewModel,
   humanStatus,
   nextStepGuidance,
@@ -145,7 +146,7 @@ describe('first journey: the event overview model is fixture-faithful', () => {
 
 describe('first journey: disclosure copy', () => {
   it('the persistent marker is short, quiet, and states both demo facts', () => {
-    assert.equal(PREVIEW_MARKER, 'Preview · Demo data');
+    assert.equal(PREVIEW_MARKER, 'Preview build — demo data on this device');
   });
 
   it('the first-run explanation is unmistakable about simulation and sign-in', () => {
@@ -154,6 +155,45 @@ describe('first journey: disclosure copy', () => {
     assert.match(FIRST_RUN_BODY, /no real sign-in/i);
     assert.equal(FIRST_RUN_ACK, 'Explore the preview');
     assert.match(FIRST_RUN_SMALLPRINT, /demo event host/);
+  });
+});
+
+describe('first journey: product-journey presentation (visual redesign)', () => {
+  const screens = readFileSync(
+    fileURLToPath(new URL('./first-journey-screens.tsx', import.meta.url)),
+    'utf8'
+  );
+  /* Session 43: the rail became ONE shared component (motif.tsx) used by the overview, the
+     tracking card and the harness pages, so the state cues and the screen-reader sentence now
+     live there. The intent of these assertions is unchanged. */
+  const motif = readFileSync(fileURLToPath(new URL('./motif.tsx', import.meta.url)), 'utf8');
+
+  it('the welcome screen shows the four-stage journey alongside the pinned disclosure copy', () => {
+    assert.match(screens, /export function JourneyStrip/);
+    assert.match(screens, /One event, start to finish/);
+    assert.match(screens, /simulated — nothing leaves this device/);
+    // The strip is presentational: no press targets inside it.
+    const strip = screens.slice(screens.indexOf('export function JourneyStrip'), screens.indexOf('export function StageRibbon'));
+    assert.doesNotMatch(strip, /Pressable/, 'the journey strip must not add interactive elements');
+  });
+
+  it('stage progress derives from the record (every stored booking is post-send)', () => {
+    const fixture = createInitialDemoBookings()[0];
+    assert.ok(fixture);
+    const model = eventOverviewModel(fixture!);
+    assert.equal(model.journeyStageIndex, 3, 'stages 01-03 complete, 04 Track current');
+    assert.match(screens, /export function StageRibbon/);
+    assert.match(screens, /<StageRail stageIndex=\{stageIndex\} tone=\{tone\} \/>/);
+    assert.match(motif, /export function StageRail/);
+    // Non-colour cue for the current stage (bold label + haloed mark + the word "Now"), plus a
+    // full screen-reader sentence naming every stage and its state.
+    assert.match(motif, /railLabelNow/);
+    assert.match(motif, /Journey: \$\{summary\}/);
+    // One icon per stage, from the installed family.
+    assert.match(motif, /icon: 'calendar'/);
+    assert.match(motif, /icon: 'shield'/);
+    assert.match(motif, /icon: 'send'/);
+    assert.match(motif, /icon: 'route'/);
   });
 });
 
@@ -187,7 +227,11 @@ describe('first journey: welcome reduced-motion guard (V1 delivery)', () => {
     );
     // The resting state stays useful: values start at their final state so no-motion users and
     // static evidence renders see the complete screen.
-    assert.match(screensSource, /new Animated\.Value\(0\)\)\.current/);
+    assert.match(
+      screensSource,
+      /Animated\.Value\(1\)\)\.current[\s\S]*Animated\.Value\(1\)\)\.current/,
+      'both animated values start at their resting state'
+    );
     assert.match(screensSource, /new Animated\.Value\(1\)\)\.current/);
   });
 });
@@ -297,6 +341,20 @@ describe('task-oriented persona switching (V1 usability remediation)', () => {
   });
 });
 
+describe('displayNextStep (Overview "Next step" presentation)', () => {
+  it('drops the model prefix and starts the sentence with a capital', () => {
+    assert.equal(
+      displayNextStep('What happens next: record the simulated CaterCube dispatch.'),
+      'Record the simulated CaterCube dispatch.'
+    );
+  });
+
+  it('leaves already-short guidance alone and never empties the line', () => {
+    assert.equal(displayNextStep('Pick a caterer'), 'Pick a caterer');
+    assert.equal(displayNextStep(''), '');
+  });
+});
+
 describe('state-specific what-happens-next guidance (independent-audit friction findings)', () => {
   const APP = readFileSync(fileURLToPath(new URL('../App.tsx', import.meta.url)), 'utf8');
   const SCREENS = readFileSync(
@@ -316,7 +374,10 @@ describe('state-specific what-happens-next guidance (independent-audit friction 
     const model = eventOverviewModel(fixture);
     assert.equal(model.nextStep, nextStepGuidance(fixture.status, 'client'));
     assert.match(SCREENS, /model\.nextStep \?/);
-    assert.match(SCREENS, /style=\{overviewStyles\.nextStep\}>\{model\.nextStep\}<\/Text>/);
+    assert.match(
+      SCREENS,
+      /<View style=\{overviewStyles\.nextStep\}>[\s\S]*?style=\{overviewStyles\.nextStepText\}>\{displayNextStep\(model\.nextStep\)\}<\/Text>/
+    );
     // And on every host booking card.
     assert.match(APP, /nextStepGuidance\(b\.status, principal\.role\)/);
   });

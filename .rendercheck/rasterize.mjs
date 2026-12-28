@@ -83,7 +83,23 @@ function elementText(node) {
   return runs.map((r) => r.text).join('').trim();
 }
 
-/** Layout a node subtree into a box tree with absolute positions. */
+/** Layout a node subtree into a box tree with absolute positions.
+ *
+ * A node carrying `data-backdrop-src` paints that photograph across its own final box, behind its
+ * children. The evidence shim emits this for RN ImageBackground (which it cannot composite), so a
+ * scrimmed hero photo renders in the PNGs exactly as it does in the browser and on device. */
+function layoutNode(node, container, inherited) {
+  const box = layoutNodeInner(node, container, inherited);
+  const backdrop = node.attributes?.['data-backdrop-src'];
+  if (backdrop && backdrop.length > 0 && box.height > 0) {
+    box.images = [
+      { x: box.x, y: box.y, width: box.width, height: box.height, src: backdrop, radius: px(box.style['border-radius']) },
+      ...box.images
+    ];
+  }
+  return box;
+}
+
 const NON_INHERITED = new Set([
   'background-color', 'border-width', 'border-color', 'border-style',
   'border-top-width', 'border-top-color', 'border-bottom-width', 'border-bottom-color',
@@ -100,7 +116,7 @@ function inheritable(style) {
   return out;
 }
 
-function layoutNode(node, container, inherited) {
+function layoutNodeInner(node, container, inherited) {
   const style = { ...inheritable(inherited), ...parseStyle(node.attributes?.style) };
   const tagName = (node.tagName ?? '').toLowerCase();
   const display = style.display ?? 'flex';
@@ -168,8 +184,17 @@ function layoutNode(node, container, inherited) {
 
   if (tagName === 'img') {
     const src = node.attributes?.src ?? '';
-    const w = px(style.width) || contentWidth;
-    const h = px(style.height) || w;
+    // Percentage sizes resolve against the containing block (px() deliberately keeps them as
+    // strings so the caller can decide) — without this an image styled width:100% measured NaN.
+    const resolve = (raw, base) => {
+      if (typeof raw === 'string' && raw.endsWith('%')) {
+        const pct = parseFloat(raw);
+        return Number.isFinite(pct) ? Math.round((base * pct) / 100) : base;
+      }
+      return typeof raw === 'number' && raw > 0 ? raw : base;
+    };
+    const w = resolve(px(style.width), contentWidth);
+    const h = resolve(px(style.height), w);
     // Parent alignItems:center centers a fixed-size image in its (stretched) box, as CSS does.
     const imgX = alignItems === 'center' ? contentX + Math.max(0, (contentWidth - w) / 2) : contentX;
     box.images.push({ x: imgX, y: cursorY, width: w, height: h, src, radius: px(style['border-radius']) });
@@ -226,7 +251,9 @@ function layoutNode(node, container, inherited) {
       const cs = parseStyle(child.attributes?.style);
       const tag = (child.tagName ?? '').toLowerCase();
       let w = 0;
-      if (tag === 'img') {
+      if (tag === 'img' || px(cs.width) > 0) {
+        // An explicit width is authoritative (icons, markers, fixed-size art). Measuring it as
+        // text was inventing a width and drew square markers as ribbons.
         w = px(cs.width) + px(cs['margin-left']) + px(cs['margin-right']);
       } else {
         const runs = [];
@@ -312,6 +339,13 @@ function layoutNode(node, container, inherited) {
   if (style['min-height'] !== undefined) {
     const mh = px(style['min-height']);
     if (box.height < mh) box.height = mh;
+  }
+  // Explicit RN `height` must win when content gives the box nothing to measure (childless
+  // decorative rules/markers) — content taller than an explicit height keeps its height here
+  // (overflow is visible, matching RN).
+  if (style.height !== undefined && style.height !== 'auto') {
+    const eh = px(style.height);
+    if (isNum(eh) && eh > 0 && box.height < eh) box.height = eh;
   }
   box.y = cursorY - marginTop;
   box.height += marginTop + marginBottom;
