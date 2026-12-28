@@ -49,69 +49,76 @@ export function GuestCountControl({
     onChange(clamp(value + delta));
   };
 
-  const stepBtn = (delta: number, label: string, glyphs: 'minus' | 'plus', secondary?: boolean) => (
+  const atMin = value <= min;
+  const atMax = value >= max;
+  const stepBtn = (delta: number, label: string, glyphs: 'minus' | 'plus') => {
+    const disabled = delta < 0 ? atMin : atMax;
+    return (
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={label}
+        accessibilityState={{ disabled }}
+        disabled={disabled}
+        onPress={() => step(delta)}
+        style={({ pressed }) => [
+          styles.stepBtn,
+          pressed && styles.stepBtnPressed,
+          disabled && styles.stepBtnDisabled
+        ]}
+      >
+        <Icon name={glyphs} size={20} strokeWidth={2} color={tokens.colors.brand} />
+      </Pressable>
+    );
+  };
+  const jumpBtn = (delta: number, label: string, text: string) => (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={label}
-      disabled={secondary ? false : delta < 0 ? value <= min : value >= max}
       onPress={() => step(delta)}
-      style={({ pressed }) => [
-        styles.stepBtn,
-        secondary ? styles.stepBtnSecondary : styles.stepBtnPrimary,
-        pressed && (secondary ? styles.stepBtnPressedSecondary : styles.stepBtnPressedPrimary),
-        (secondary ? false : delta < 0 ? value <= min : value >= max) && styles.stepBtnDisabled
-      ]}
+      style={({ pressed }) => [styles.jumpBtn, pressed && styles.jumpBtnPressed]}
     >
-      <Icon
-        name={glyphs}
-        size={16}
-        color={
-          secondary
-            ? tokens.colors.textPrimary
-            : tokens.colors.textOnBrand
-        }
-      />
-      <Text
-        style={[
-          styles.stepBtnText,
-          secondary ? styles.stepBtnTextSecondary : styles.stepBtnTextPrimary
-        ]}
-      >
-        {Math.abs(delta)}
-      </Text>
+      <Text style={styles.jumpBtnText}>{text}</Text>
     </Pressable>
   );
 
   return (
     <View style={styles.wrap}>
+      {/* An invitation, not a form field: the party size is the headline, the two round
+          controls sit either side of it, and the ten-at-a-time shortcuts read as words. */}
+      <Text style={styles.lead}>A table for</Text>
       <View style={styles.row}>
         {stepBtn(-1, `Decrease ${accessibilityLabelPrefix.toLowerCase()} by 1`, 'minus')}
-        <TextInput
-          accessibilityLabel={`${accessibilityLabelPrefix}, ${value} guests. Type an exact number.`}
-          accessibilityRole="text"
-          inputMode="numeric"
-          keyboardType="numeric"
-          maxLength={4}
-          enterKeyHint="done"
-          selectTextOnFocus
-          value={editing ? draft : String(value)}
-          onChangeText={(t) => setDraft(t)}
-          onFocus={() => {
-            setEditing(true);
-            setDraft(String(value));
-          }}
-          onBlur={() => commit(draft)}
-          onSubmitEditing={() => commit(draft)}
-          style={styles.countField}
-        />
+        <View style={styles.fieldWrap}>
+          <TextInput
+            accessibilityLabel={`${accessibilityLabelPrefix}, ${value} guests. Type an exact number.`}
+            accessibilityRole="text"
+            inputMode="numeric"
+            keyboardType="numeric"
+            maxLength={4}
+            enterKeyHint="done"
+            selectTextOnFocus
+            value={editing ? draft : String(value)}
+            onChangeText={(t) => setDraft(t)}
+            onFocus={() => {
+              setEditing(true);
+              setDraft(String(value));
+            }}
+            onBlur={() => commit(draft)}
+            onSubmitEditing={() => commit(draft)}
+            style={styles.countField}
+          />
+          {/* The rule marks the number as editable without boxing it. */}
+          <View style={styles.fieldRule} />
+          <Text style={styles.unit}>guests</Text>
+        </View>
         {stepBtn(1, `Increase ${accessibilityLabelPrefix.toLowerCase()} by 1`, 'plus')}
       </View>
       <View style={styles.rowSecondary}>
-        {stepBtn(-10, `Decrease ${accessibilityLabelPrefix.toLowerCase()} by 10`, 'minus', true)}
-        {stepBtn(10, `Increase ${accessibilityLabelPrefix.toLowerCase()} by 10`, 'plus', true)}
+        {jumpBtn(-10, `Decrease ${accessibilityLabelPrefix.toLowerCase()} by 10`, '\u2212 10')}
+        {jumpBtn(10, `Increase ${accessibilityLabelPrefix.toLowerCase()} by 10`, '+ 10')}
       </View>
       <Text style={styles.bounds}>
-        {min}–{max} guests. Tap the number to type an exact count; −10 and +10 move it quickly.
+        {min}–{max} guests accepted. Type an exact count, or move ten at a time.
       </Text>
     </View>
   );
@@ -119,13 +126,19 @@ export function GuestCountControl({
 
 const styles = StyleSheet.create({
   wrap: {
-    gap: tokens.spacing.sm
+    gap: tokens.spacing.sm,
+    paddingVertical: tokens.spacing.xs
+  },
+  lead: {
+    ...tokens.type.label,
+    color: tokens.colors.brand,
+    textAlign: 'center'
   },
   row: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: tokens.spacing.sm
+    gap: tokens.spacing.md
   },
   rowSecondary: {
     flexDirection: 'row',
@@ -134,63 +147,70 @@ const styles = StyleSheet.create({
     gap: tokens.spacing.sm,
     marginTop: 2
   },
+  fieldWrap: {
+    alignItems: 'center',
+    minWidth: 120
+  },
   countField: {
-    // The typed count is the strongest element in the control: a bordered ticket window on paper,
-    // brand-outlined, never a solid orange block. Tabular figures keep it from dancing.
+    // The typed count is the strongest element: 46 dp tabular figures on paper, no border, no
+    // fill block. A 56 dp touch target, centred on its own rule.
     ...tokens.type.numericLarge,
-    fontSize: 28,
-    lineHeight: 34,
-    minWidth: 118,
-    minHeight: 58,
+    fontSize: 46,
+    lineHeight: 54,
+    minWidth: 120,
+    minHeight: 56,
     textAlign: 'center',
     textAlignVertical: 'center',
     color: tokens.colors.textPrimary,
-    backgroundColor: tokens.colors.paper,
-    borderColor: tokens.colors.brand,
-    borderWidth: 1.5,
-    borderRadius: tokens.radius.md,
-    paddingHorizontal: 8,
-    paddingVertical: 8
+    backgroundColor: 'transparent',
+    paddingHorizontal: 4,
+    paddingVertical: 0
+  },
+  fieldRule: {
+    backgroundColor: tokens.colors.brand,
+    borderRadius: 1,
+    height: 2,
+    marginTop: 2,
+    width: 84
+  },
+  unit: {
+    ...tokens.type.caption,
+    color: tokens.colors.textSecondary,
+    marginTop: 4
   },
   stepBtn: {
-    flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 5,
-    minHeight: 58,
+    minHeight: tokens.touchTargetMin,
     minWidth: tokens.touchTargetMin,
-    paddingHorizontal: 10,
-    borderRadius: tokens.radius.md
-  },
-  stepBtnPrimary: {
-    // Outlined, not filled: the brand edge marks the control; the label is never small text on
-    // orange. Filled brand is reserved for the single primary action on a screen.
+    height: 52,
+    width: 52,
+    borderRadius: 26,
     backgroundColor: tokens.colors.paper,
     borderWidth: 1.5,
     borderColor: tokens.colors.brand
   },
-  stepBtnSecondary: {
-    backgroundColor: tokens.colors.surface,
-    borderWidth: 1,
-    borderColor: tokens.colors.borderStrong
-  },
-  stepBtnPressedPrimary: {
+  stepBtnPressed: {
     backgroundColor: tokens.colors.brandSubtle
-  },
-  stepBtnPressedSecondary: {
-    backgroundColor: tokens.colors.pressOverlay
   },
   stepBtnDisabled: {
     opacity: 0.4
   },
-  stepBtnText: {
+  jumpBtn: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    minHeight: tokens.touchTargetMin,
+    paddingHorizontal: tokens.spacing.md,
+    borderRadius: tokens.radius.md,
+    backgroundColor: tokens.colors.surface,
+    borderWidth: 1,
+    borderColor: tokens.colors.borderStrong
+  },
+  jumpBtnPressed: {
+    backgroundColor: tokens.colors.pressOverlay
+  },
+  jumpBtnText: {
     ...tokens.type.control,
-    fontSize: 14
-  },
-  stepBtnTextPrimary: {
-    color: tokens.colors.brand
-  },
-  stepBtnTextSecondary: {
     color: tokens.colors.textPrimary
   },
   bounds: {

@@ -86,7 +86,26 @@ add('ticket border vs paper (boundary)', c.brand, c.paper, 3);
 add('count value on paper', c.textPrimary, c.paper, 4.5);
 add('±1 glyph on paper', c.brand, c.paper, 3);
 add('±10 glyph on surface', c.textPrimary, c.surface, 4.5);
-note('receipt perforation dashes', 'decorative, aria-hidden, not asserted');
+note(
+  'receipt ornament (flourish + frame hairline)',
+  `composite ${over(c.brand, c.paper, 0.55)} on paper — decorative, aria-hidden, not asserted`
+);
+note('receipt dotted leaders', 'decorative, aria-hidden, not asserted');
+note('receipt torn foot teeth', 'canvas-coloured notches — decorative, not asserted');
+
+// Dish cards (S44): the chosen dish flips to the ink field
+add('dish name on ink (selected)', c.inkText, c.ink, 4.5);
+add('dish meta on ink (selected)', c.inkMuted, c.ink, 4.5);
+add('dish "Selected" word on ink', c.brandBright, c.ink, 4.5);
+add('dish check glyph on brand ring (non-text)', c.ink, c.brandBright, 3);
+add('dish unselected ring on paper (boundary)', c.borderStrong, c.paper, 3);
+
+// Notice banner (S44)
+add('banner title on paper', c.textPrimary, c.paper, 4.5);
+add('banner message on paper', c.textSecondary, c.paper, 4.5);
+add('banner close glyph on paper (non-text)', c.textSecondary, c.paper, 3);
+add('banner success glyph on safe tint (non-text)', c.safe, c.safeBg, 3);
+add('banner error glyph on danger tint (non-text)', c.danger, c.dangerBg, 3);
 
 // Sequence + act text
 add('step sequence on canvas', c.textSecondary, c.canvas, 4.5);
@@ -106,7 +125,7 @@ note('rail hairline divider', `composite ${inkBorderOverInk} — decorative`);
 // Nav
 add('nav active label on surface', c.brand, c.surface, 4.5);
 add('nav inactive label on surface', c.textSecondary, c.surface, 4.5);
-add('nav active icon on brandSubtle', c.brand, c.brandSubtle, 3);
+add('nav active icon on surface', c.brand, c.surface, 3);
 add('nav indicator on surface (non-text)', c.brand, c.surface, 3);
 add('focus ring on paper (non-text)', c.focusRing, c.paper, 3);
 

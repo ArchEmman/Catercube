@@ -539,11 +539,20 @@ export function PlanEventCard({
             <Text style={builderStyles.body}>
               Per-plate price and allergen information come from the caterer's declared menu.
             </Text>
+            {/* The photo decision (docs/UX_FINISHING_PASS_S44_PLAN.md §3): images are
+                illustrative assets, never a claim about this kitchen's food. Said in words, once,
+                rather than apologised for on every row. */}
+            <Text style={builderStyles.syntheticNote}>
+              Photos are illustrative only — not the caterer's own dishes.
+            </Text>
             {vendor.menuItems.map((item, itemIndex) => {
               const selected = draft.selectedItemIds.includes(item.id);
               const isLastDish = itemIndex === vendor.menuItems.length - 1;
               return (
-                <React.Fragment key={item.id}>
+                <View
+                  key={item.id}
+                  style={[builderStyles.dishCard, selected && builderStyles.dishCardSelected]}
+                >
                 <Pressable
                   accessibilityRole="checkbox"
                   accessibilityState={{ checked: selected }}
@@ -557,8 +566,7 @@ export function PlanEventCard({
                   }
                   style={({ pressed }) => [
                     builderStyles.dishRow,
-                    isLastDish && builderStyles.dishRowLast,
-                    selected && builderStyles.dishRowSelected,
+                    isLastDish && !selected && builderStyles.dishRowLast,
                     pressed && builderStyles.chipPressed
                   ]}
                 >
@@ -570,15 +578,20 @@ export function PlanEventCard({
                     />
                   ) : null}
                   <View style={builderStyles.dishText}>
-                    <Text
-                      style={[
-                        builderStyles.dishName,
-                        selected && builderStyles.dishNameSelected
-                      ]}
-                    >
-                      {item.name}
-                    </Text>
-                    <Text style={builderStyles.dishMeta}>
+                    <View style={builderStyles.dishNameRow}>
+                      <Text
+                        style={[
+                          builderStyles.dishName,
+                          selected && builderStyles.dishNameSelected
+                        ]}
+                      >
+                        {item.name}
+                      </Text>
+                      {selected ? (
+                        <Text style={builderStyles.dishSelectedWord}>Selected</Text>
+                      ) : null}
+                    </View>
+                    <Text style={[builderStyles.dishMeta, selected && builderStyles.dishMetaSelected]}>
                       {formatInrFromPaise(item.perGuestPaise)} per plate.{' '}
                       {item.dietaryType === 'non_veg'
                         ? 'Non-vegetarian'
@@ -595,13 +608,20 @@ export function PlanEventCard({
                       </Text>
                     ) : null}
                   </View>
-                  {selected ? (
-                    <View style={builderStyles.dishCheck} accessibilityElementsHidden importantForAccessibility="no">
-                      <Icon name="check" size={18} color={tokens.colors.textPrimary} />
-                    </View>
-                  ) : null}
+                  <View
+                    style={[builderStyles.dishRing, selected && builderStyles.dishRingSelected]}
+                    accessibilityElementsHidden
+                    importantForAccessibility="no"
+                  >
+                    {selected ? (
+                      <Icon name="check" size={14} strokeWidth={2.6} color={tokens.colors.inkText} />
+                    ) : null}
+                  </View>
                 </Pressable>
                 {selected ? (
+                  /* Inside the chosen card, the options and the free-text request sit on a paper
+                     inset: dark ink labels on ink would be unreadable, and the inset keeps the
+                     dish and its instructions one object without breaking contrast. */
                   <View style={builderStyles.customizationBlock}>
                     {item.customizationOptions.length > 0 ? (
                       <>
@@ -648,7 +668,7 @@ export function PlanEventCard({
                     <FieldError message={fieldErrors?.[`specialRequests.${item.id}`]} />
                   </View>
                 ) : null}
-              </React.Fragment>
+                </View>
               );
             })}
             <FieldError message={fieldErrors?.menuSelections} />
@@ -1462,34 +1482,66 @@ const builderStyles = StyleSheet.create({
     height: 48,
     borderRadius: tokens.radius.sm
   },
+  dishCard: {
+    // Each dish is one selectable card. Unselected cards are quiet (no outline), so the list
+    // never becomes a wall of identical boxes; the chosen dish flips to the ink field with a
+    // filled brand check and the word "Selected" — weight, word and colour, not colour alone.
+    borderRadius: tokens.radius.lg,
+    marginBottom: 2
+  },
+  dishCardSelected: {
+    backgroundColor: tokens.colors.ink,
+    marginBottom: tokens.spacing.xs,
+    paddingBottom: tokens.spacing.sm,
+    paddingHorizontal: tokens.spacing.sm + 2,
+    paddingTop: tokens.spacing.sm
+  },
   dishRow: {
-    // Grouped list row, not a card per dish: dividers do the separating (owner: no wall
-    // of identical outlined cards). Selection = sunken fill + check glyph, never colour alone.
     alignItems: 'center',
     borderBottomColor: tokens.colors.border,
     borderBottomWidth: 1,
     flexDirection: 'row',
     gap: tokens.spacing.sm,
-    minHeight: tokens.touchTargetMin,
+    minHeight: 72,
     paddingVertical: tokens.spacing.sm
   },
   dishRowLast: {
     borderBottomWidth: 0
   },
-  dishRowSelected: {
-    backgroundColor: tokens.colors.brandSubtle,
-    borderBottomColor: tokens.colors.border
+  dishRing: {
+    alignItems: 'center',
+    borderColor: tokens.colors.borderStrong,
+    borderRadius: 13,
+    borderWidth: 1.5,
+    height: 26,
+    justifyContent: 'center',
+    marginLeft: 'auto',
+    width: 26
   },
-  dishCheck: {
-    marginLeft: 'auto'
+  dishRingSelected: {
+    backgroundColor: tokens.colors.brandBright,
+    borderColor: tokens.colors.brandBright
   },
   dishThumb: {
-    // Food-led dish browsing: photo first, operational details beside it.
+    // Illustrative only — the step says so in words. See docs/UX_FINISHING_PASS_S44_PLAN.md.
     borderColor: tokens.colors.border,
-    borderRadius: tokens.radius.sm,
+    borderRadius: tokens.radius.md,
     borderWidth: 1,
-    height: 60,
-    width: 60
+    height: 56,
+    width: 56
+  },
+  dishNameRow: {
+    alignItems: 'baseline',
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8
+  },
+  dishSelectedWord: {
+    ...tokens.type.caption,
+    color: tokens.colors.brandBright,
+    fontWeight: '700',
+    letterSpacing: 0.6,
+    textTransform: 'uppercase'
   },
   dishText: {
     flex: 1,
@@ -1505,7 +1557,10 @@ const builderStyles = StyleSheet.create({
     color: tokens.colors.textPrimary
   },
   dishNameSelected: {
-    color: tokens.colors.textPrimary
+    color: tokens.colors.inkText
+  },
+  dishMetaSelected: {
+    color: tokens.colors.inkMuted
   },
 
   stepperRow: {
@@ -1744,8 +1799,11 @@ const builderStyles = StyleSheet.create({
     fontWeight: '700'
   },
   customizationBlock: {
+    backgroundColor: tokens.colors.paper,
+    borderRadius: tokens.radius.md,
     gap: 6,
-    marginLeft: 10
+    marginTop: tokens.spacing.xs,
+    padding: tokens.spacing.sm
   },
   returnRow: {
     gap: 4

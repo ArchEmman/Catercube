@@ -112,7 +112,10 @@ const bundle = readFileSync(
   'utf8'
 );
 
-// Execute the bundle in the window context.
+// Execute the bundle in the window context. react-native-web's Animated reads `global` when an
+// animation is torn down; browsers have no such global, so the page shim (see build-live.mjs) and
+// this harness both provide it.
+dom.window.global = dom.window;
 dom.window.eval(bundle);
 
 await sleep(150);

@@ -37,6 +37,7 @@ import {
 import {
   defaultDemoPrincipal,
   eventOverviewModel,
+  formatEventDate,
   humanStatus,
   nextStepGuidance,
   statusToneFor
@@ -44,7 +45,7 @@ import {
 import { eventTimelineModel } from './src/event-builder';
 import { EventOverviewCard, PreviewChip, WelcomeScreen } from './src/first-journey-screens';
 import { EstimateReceipt } from './src/estimate-receipt';
-import { StageRail } from './src/motif';
+import { ScatterBand, StageRail } from './src/motif';
 import {
   EquipmentDiscrepancyReviewCard,
   EquipmentReturnCard,
@@ -70,6 +71,7 @@ import { backActionFor, pushTabHistory } from './src/android-back';
 import { tokens } from './src/tokens';
 import { Icon, type IconName } from './src/icon';
 import { GuestCountControl } from './src/guest-count-control';
+import { NoticeBanner } from './src/notice-banner';
 import { vendorEmblemFor } from './src/vendor-identities';
 import { useBrandFonts } from './src/font-loader';
 import {
@@ -234,6 +236,8 @@ export default function App({
   const [guestCount, setGuestCount] = useState<number>(60);
   const [bannerMessage, setBannerMessage] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const dismissBanner = useCallback(() => setBannerMessage(null), []);
+  const dismissError = useCallback(() => setErrorMessage(null), []);
 
   /**
    * Two independent sources of "who is this?".
@@ -774,17 +778,21 @@ export default function App({
       {/* Feedback sits ABOVE the scroll area (V1 remediation): after an action the confirmation
           or error must be visible without scrolling back to the top of the list. */}
       {errorMessage ? (
-        <View accessibilityRole="alert" style={styles.errorBanner}>
-          <Icon name="bang" size={16} color={tokens.colors.danger} strokeWidth={2} />
-          <Text style={styles.errorBannerText}>{errorMessage}</Text>
-        </View>
+        <NoticeBanner
+          tone="error"
+          title="Action not completed"
+          message={errorMessage}
+          onDismiss={dismissError}
+        />
       ) : null}
 
       {bannerMessage ? (
-        <View accessibilityLiveRegion="polite" style={styles.okBanner}>
-          <Icon name="check" size={14} color={tokens.colors.safe} strokeWidth={2} />
-          <Text style={styles.okBannerText}>{bannerMessage}</Text>
-        </View>
+        <NoticeBanner
+          tone="success"
+          title="Saved on this device"
+          message={bannerMessage}
+          onDismiss={dismissBanner}
+        />
       ) : null}
 
       <ScrollView
@@ -1117,6 +1125,17 @@ export default function App({
                               then the place. Icons are decorative here — the words name both. */}
                           <View style={styles.inkStubFactRow}>
                             <Icon
+                              name="calendar"
+                              size={15}
+                              strokeWidth={1.8}
+                              color={tokens.colors.brandBright}
+                            />
+                            <Text style={styles.inkStubFigure} numberOfLines={2}>
+                              {formatEventDate(b.eventDateIso)}
+                            </Text>
+                          </View>
+                          <View style={styles.inkStubFactRow}>
+                            <Icon
                               name="people"
                               size={17}
                               strokeWidth={1.8}
@@ -1133,6 +1152,17 @@ export default function App({
                             />
                             <Text style={styles.inkStubVenue} numberOfLines={2}>
                               {(b.venueSummary.split(' (CaterCube pickup')[0] ?? '').trim()}
+                            </Text>
+                          </View>
+                          <View style={styles.inkStubFactRow}>
+                            <Icon
+                              name="pot"
+                              size={15}
+                              strokeWidth={1.8}
+                              color={tokens.colors.inkMuted}
+                            />
+                            <Text style={styles.inkStubVenue} numberOfLines={2}>
+                              {(DEMO_VENDORS.find((v) => v.id === b.vendorId)?.displayName ?? 'Caterer not yet assigned')}
                             </Text>
                           </View>
                           {/* One progress readout per card: the caterer has no stage timeline, so
@@ -1774,6 +1804,9 @@ export default function App({
             )}
           </>
         )}
+        {/* One closing band of the kitchen motif on every tab: decoration that gives the foot of
+            the page a rhythm without sitting behind any words. Hidden from assistive tech. */}
+        <ScatterBand />
       </ScrollView>
 
       {/* Bottom Role-Separated Navigation Bar. Role-scoped sets stay within the 3–5 destination
@@ -1796,14 +1829,12 @@ export default function App({
                 ]}
               >
                 <View style={[styles.tabMarker, !active && styles.tabMarkerIdle]} />
-                <View style={[styles.tabIconPlate, active && styles.tabIconPlateActive]}>
-                  <Icon
-                    name={tabIcon(tab.id)}
-                    size={20}
-                    strokeWidth={active ? 2.1 : 1.7}
-                    color={active ? tokens.colors.brand : tokens.colors.textSecondary}
-                  />
-                </View>
+                <Icon
+                  name={tabIcon(tab.id)}
+                  size={22}
+                  strokeWidth={active ? 2.2 : 1.7}
+                  color={active ? tokens.colors.brand : tokens.colors.textSecondary}
+                />
                 <Text style={[styles.tabLabel, active ? styles.tabLabelActive : null]}>
                   {tab.label}
                 </Text>
@@ -2393,38 +2424,6 @@ const styles = StyleSheet.create({
     fontSize: 12,
     color: tokens.colors.safe
   },
-  errorBanner: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: 8,
-    backgroundColor: tokens.colors.dangerBg,
-    borderWidth: 1,
-    borderColor: tokens.colors.danger,
-    padding: 12,
-    borderRadius: tokens.radius.md,
-    // Outside the ScrollView now: keep the scroll area's gutters so the banner aligns with it.
-    marginHorizontal: tokens.spacing.md,
-    marginTop: tokens.spacing.xs
-  },
-  errorBannerText: {
-    flex: 1,
-    color: tokens.colors.danger,
-    fontWeight: '600',
-    fontSize: 14,
-    lineHeight: 20
-  },
-  okBanner: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: 8,
-    backgroundColor: tokens.colors.safeBg,
-    borderWidth: 1,
-    borderColor: tokens.colors.safe,
-    padding: 12,
-    borderRadius: tokens.radius.md,
-    marginHorizontal: tokens.spacing.md,
-    marginTop: tokens.spacing.xs
-  },
   nextStepHint: {
     // "What happens next / who acts next": a quiet sunken block — structure, not decoration.
     backgroundColor: tokens.colors.subtle,
@@ -2433,13 +2432,6 @@ const styles = StyleSheet.create({
     fontSize: 14,
     lineHeight: 21,
     padding: 12
-  },
-  okBannerText: {
-    flex: 1,
-    color: tokens.colors.safe,
-    fontWeight: '600',
-    fontSize: 14,
-    lineHeight: 20
   },
   tabBar: {
     flexDirection: 'row',
@@ -2465,18 +2457,6 @@ const styles = StyleSheet.create({
   },
   tabItemPressed: {
     backgroundColor: tokens.colors.pressOverlay
-  },
-  tabIconPlate: {
-    // A quiet plate behind the glyph — no filled orange block behind the whole tab.
-    width: 34,
-    height: 24,
-    borderRadius: 12,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center'
-  },
-  tabIconPlateActive: {
-    backgroundColor: tokens.colors.brandSubtle
   },
   tabMarker: {
     // 2 dp brand rule over the active destination: a marker, not a filled block of colour.

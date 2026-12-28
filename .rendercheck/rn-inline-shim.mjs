@@ -413,6 +413,12 @@ function animatedComponent(Base) {
   };
 }
 
+/** PanResponder stand-in: gestures are not simulated in evidence renders, but the shape the
+ *  component reads (`panHandlers`, `create`) must exist so the tree renders unchanged. */
+export const PanResponder = {
+  create: () => ({ panHandlers: {} })
+};
+
 export const Animated = {
   Value: StubAnimatedValue,
   Image: animatedComponent(Image),

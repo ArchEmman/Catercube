@@ -17,7 +17,7 @@
  */
 import React from 'react';
 import { StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
-import { Icon } from './icon';
+import { Icon, type IconName } from './icon';
 import { tokens } from './tokens';
 
 export type StageState = 'done' | 'current' | 'upcoming';
@@ -174,18 +174,6 @@ export function StageRail({
             : dark
               ? tokens.colors.brandBright
               : tokens.colors.brand;
-        const plateStyle =
-          state === 'done'
-            ? dark
-              ? styles.railPlateDoneDark
-              : styles.railPlateDone
-            : state === 'current'
-              ? dark
-                ? styles.railPlateNowDark
-                : styles.railPlateNow
-              : dark
-                ? styles.railPlateIdleDark
-                : styles.railPlateIdle;
         return (
           <React.Fragment key={stage.key}>
             {i > 0 ? (
@@ -201,9 +189,12 @@ export function StageRail({
               />
             ) : null}
             <View style={styles.railCell} accessibilityElementsHidden importantForAccessibility="no">
-              <View style={[styles.railPlate, plateStyle]}>
-                <Icon name={stage.icon} size={14} strokeWidth={1.8} color={iconColor} />
-              </View>
+              <Icon
+                name={stage.icon}
+                size={17}
+                strokeWidth={state === 'current' ? 2.3 : state === 'done' ? 2 : 1.5}
+                color={iconColor}
+              />
               <Text
                 style={[
                   styles.railLabel,
@@ -312,6 +303,56 @@ export function BrassRule({
   );
 }
 
+/**
+ * Scatter band — the kitchen motif, set loose.
+ *
+ * Owner direction (S44): catering-related line art should be scattered through the app rather
+ * than leaving every surface plain. The first attempt (a single faint watermark behind content)
+ * was unreadable and was withdrawn; this is the second, deliberate attempt, and it works because
+ * of three rules:
+ *
+ *   1. it never sits BEHIND words — it is its own closing band, so it cannot cost legibility;
+ *   2. it is drawn from the same glyph family as the UI (no new set, no stock illustration);
+ *   3. it is aria-hidden and decorative: it adds rhythm to the page, not information.
+ *
+ * The band is a flow row with deliberately uneven glyph sizes, so it reads as a scatter of marks
+ * rather than a toolbar of icons.
+ */
+export function ScatterBand({
+  tone = 'light'
+}: {
+  tone?: 'light' | 'dark';
+}): React.JSX.Element {
+  const color = tone === 'dark' ? tokens.colors.brandBright : tokens.colors.brand;
+  const marks: { name: IconName; size: number }[] = [
+    { name: 'cloche', size: 22 },
+    { name: 'plate', size: 16 },
+    { name: 'pot', size: 19 },
+    { name: 'cutlery', size: 17 },
+    { name: 'box', size: 15 },
+    { name: 'people', size: 18 },
+    { name: 'calendar', size: 15 }
+  ];
+  return (
+    <View
+      style={styles.scatterBand}
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+    >
+      <View style={[styles.scatterRule, { backgroundColor: color }]} />
+      {marks.map((mark, i) => (
+        <View
+          key={`${mark.name}-${i}`}
+          style={{ opacity: 0.34 + (i % 3) * 0.09 }}
+        >
+          <Icon name={mark.name} size={mark.size} strokeWidth={1.2} color={color} />
+        </View>
+      ))}
+      <View style={[styles.scatterRule, { backgroundColor: color }]} />
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
   /* ---- stage rail ---- */
   railRow: {
@@ -334,42 +375,6 @@ const styles = StyleSheet.create({
   },
   railConnectorDoneDark: {
     backgroundColor: tokens.colors.brandBright
-  },
-  railPlate: {
-    width: 25,
-    height: 25,
-    // A ROW: a fixed-size glyph inside a stretched column fills the width in some renderers.
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center'
-  },
-  railPlateDone: {
-    borderWidth: 1,
-    borderColor: tokens.colors.brand,
-    backgroundColor: tokens.colors.brandSubtle
-  },
-  railPlateDoneDark: {
-    borderWidth: 1,
-    borderColor: tokens.colors.brandBright,
-    backgroundColor: 'rgba(246, 168, 92, 0.18)'
-  },
-  railPlateNow: {
-    borderWidth: 2,
-    borderColor: tokens.colors.brand,
-    backgroundColor: tokens.colors.surface
-  },
-  railPlateNowDark: {
-    borderWidth: 2,
-    borderColor: tokens.colors.brandBright,
-    backgroundColor: tokens.colors.inkRaised
-  },
-  railPlateIdle: {
-    borderWidth: 1,
-    borderColor: tokens.colors.border
-  },
-  railPlateIdleDark: {
-    borderWidth: 1,
-    borderColor: tokens.colors.inkBorder
   },
   railLabel: {
     ...tokens.type.labelSmall,
@@ -436,5 +441,21 @@ const styles = StyleSheet.create({
   wordLabelCurrent: {
     ...tokens.type.labelSmall,
     fontSize: 11
-  }
+  },
+  /* ---- scatter band ---- */
+  scatterBand: {
+    alignItems: 'center',
+    alignSelf: 'stretch',
+    flexDirection: 'row',
+    gap: 14,
+    justifyContent: 'center',
+    marginTop: tokens.spacing.lg,
+    paddingHorizontal: tokens.spacing.md
+  },
+  scatterRule: {
+    flex: 1,
+    height: StyleSheet.hairlineWidth,
+    maxWidth: 40,
+    opacity: 0.3
+  },
 });

@@ -156,6 +156,7 @@ const liveHtml = `<!doctype html><html lang="en"><head><meta charset="utf-8">
 </style></head><body>
 <div id="phone"><div id="root" style="height:100%"></div></div>
 <div id="buildtag">${COMMIT_SHORT}${DIRTY === 'dirty' ? '+dirty' : ''} · ${BUILD_STAMP}</div>
+<script>window.global = window;</script>
 <script src="live.js?v=${BUILD_STAMP}"></script>
 </body></html>`;
 writeFileSync(fileURLToPath(new URL('./out/live.html', import.meta.url)), liveHtml);

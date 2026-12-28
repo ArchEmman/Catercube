@@ -553,16 +553,35 @@ function EventHeader({
   if (useMist) {
     return (
       <View style={overviewStyles.mist}>
-        <View style={overviewStyles.mistMark}>
-          <Icon name="cloche" size={30} strokeWidth={1.6} color={tokens.colors.brandBright} />
+        {/* The top band is a composed header, not an empty strip beside a badge: the catering mark
+            at the left, and a faint scatter of the same line-art family filling the space to its
+            right. The scatter is decorative (aria-hidden) and muting respects reduced transparency;
+            nothing in it sits behind a word. */}
+        <View style={overviewStyles.mistTopRow}>
+          <Icon name="cloche" size={34} strokeWidth={1.5} color={tokens.colors.brandBright} />
+          <View style={overviewStyles.mistScatter} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+            <Icon name="plate" size={26} strokeWidth={1.1} color={tokens.colors.brandBright} />
+            <Icon name="cutlery" size={24} strokeWidth={1.4} color={tokens.colors.brandBright} />
+            <Icon name="pot" size={22} strokeWidth={1.2} color={tokens.colors.brandBright} />
+          </View>
         </View>
-        <Text style={overviewStyles.mistDate}>{model.dateLabel}</Text>
+        <View style={overviewStyles.mistFactRow}>
+          <Icon name="calendar" size={15} strokeWidth={1.6} color={tokens.colors.brandBright} />
+          <Text style={overviewStyles.mistDate}>{model.dateLabel}</Text>
+        </View>
         <View style={overviewStyles.mistFigureRow}>
+          <Icon name="people" size={22} strokeWidth={1.7} color={tokens.colors.brandBright} />
           <Text style={overviewStyles.mistFigure}>{model.guestCount}</Text>
           <Text style={overviewStyles.mistFigureUnit}>guests</Text>
         </View>
-        <Text style={overviewStyles.mistVenue}>{model.venue}</Text>
-        <Text style={overviewStyles.mistCaterer}>Catered by {model.catererName}</Text>
+        <View style={overviewStyles.mistFactRow}>
+          <Icon name="pin" size={15} strokeWidth={1.6} color={tokens.colors.inkMuted} />
+          <Text style={overviewStyles.mistVenue}>{model.venue}</Text>
+        </View>
+        <View style={overviewStyles.mistFactRow}>
+          <Icon name="pot" size={15} strokeWidth={1.6} color={tokens.colors.inkMuted} />
+          <Text style={overviewStyles.mistCaterer}>Catered by {model.catererName}</Text>
+        </View>
         {progressBlock}
       </View>
     );
@@ -708,17 +727,22 @@ const overviewStyles = StyleSheet.create({
     borderBottomRightRadius: tokens.radius.xl,
     gap: 2
   },
-  mistMark: {
-    width: 50,
-    height: 50,
-    borderRadius: 14,
+  mistTopRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 1,
-    borderColor: 'rgba(246, 168, 92, 0.4)',
-    backgroundColor: tokens.colors.inkRaised,
+    justifyContent: 'space-between',
     marginBottom: tokens.spacing.md
+  },
+  mistScatter: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 16,
+    opacity: 0.42
+  },
+  mistFactRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8
   },
   mistDate: {
     ...tokens.type.label,
