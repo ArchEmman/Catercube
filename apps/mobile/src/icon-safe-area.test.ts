@@ -139,7 +139,7 @@ describe('app icon safe area (UX finishing brief 3.1)', () => {
     assert.equal(cfg.expo.icon, './assets/brand/catercube-icon-tile.png');
     assert.equal(cfg.expo.android.adaptiveIcon.foregroundImage, './assets/brand/catercube-icon-foreground-android.png');
     assert.equal(cfg.expo.android.adaptiveIcon.backgroundColor, '#0d0d0b', 'configured background unchanged');
-    assert.equal(cfg.expo.android.versionCode, 4, 'versionCode untouched by the icon fix');
+    assert.ok(cfg.expo.android.versionCode >= 4, 'versionCode is a monotonic build number (never lower than the vc-4 build)');
   });
 
   it('the Android foreground export keeps the whole mark inside the adaptive safe zone', () => {

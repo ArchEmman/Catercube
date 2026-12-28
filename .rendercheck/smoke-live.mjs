@@ -158,7 +158,7 @@ check('host workspace again', text().includes('Active as Priya Sharma'));
 
 check('caterers tab navigates', clickByText('Caterers'));
 await sleep(120);
-check('discover renders', text().includes('Verified Pilot Caterers'));
+check('discover renders', text().includes('Pilot caterers') && text().includes('Synthetic demo fixture'));
 check('caterers orientation hint renders', text().includes('To plan an event, use Plan an event on the Overview tab'));
 check('no planner on the caterers tab', !text().includes('Choose the caterer'));
 

@@ -42,6 +42,9 @@ import {
 } from './src/first-journey';
 import { EventOverviewCard, PreviewChip, WelcomeScreen } from './src/first-journey-screens';
 import { LineIcon, type LineIconName } from './src/icons';
+import { FixtureCaterCard } from './src/discovery-card';
+import { EstimateReceipt, GuestCountTicket } from './src/estimate-receipt';
+import { sharedGuestBounds } from './src/guest-estimate';
 
 /** Tab id -> installed line-icon family member (labels stay the accessible name). */
 const TAB_ICON: Readonly<Record<string, LineIconName>> = {
@@ -491,6 +494,12 @@ export default function App({
     return DEMO_VENDORS.find((v) => v.id === principal.vendorId) ?? null;
   }, [principal]);
 
+  /** Guest bounds come from the listed caterers' own min/max (never invented). */
+  const guestBounds = useMemo(
+    () => sharedGuestBounds(verifiedVendors, { min: 30, max: 250 }),
+    [verifiedVendors]
+  );
+
   const sampleQuote = useMemo(
     () =>
       calculateQuoteSnapshot(
@@ -936,22 +945,16 @@ export default function App({
                 (V1 remediation) — this tab stays focused on browsing caterers. */}
             {principal.role === 'client' && currentTabId === 'discover' ? (
               <View style={{ gap: tokens.spacing.md }}>
+                {/* Brief 4.B: synthetic fixtures only; wording never reads as real vetting. The
+                    visibility rule (only recorded demo approval is listed) is unchanged. */}
                 <View style={styles.card}>
-                  <Text style={styles.sectionTitle}>Verified Pilot Caterers</Text>
+                  <Text style={styles.sectionTitle}>Pilot caterers</Text>
                   <Text style={styles.bodySecondary}>
-                    Only caterers with recorded verification evidence appear here. Unverified draft
-                    kitchens are hidden.
+                    Synthetic fixtures stand in for real kitchens. Each shows what it declares and how
+                    far its demo approval has got. Nothing here is a real verification, rating or booking.
                   </Text>
                   {verifiedVendors.map((v) => (
-                    <View key={v.id} style={styles.nestedCard}>
-                      <Text style={styles.cardHeading}>{v.displayName}</Text>
-                      <Text style={styles.bodySecondary}>
-                        {v.cuisines.join(' · ')} · {v.minGuests}–{v.maxGuests} guests
-                      </Text>
-                      <View style={[styles.pillSafe, { alignSelf: 'flex-start', marginTop: 6 }]}>
-                        <Text style={styles.pillSafeText}>{v.verificationStatus}</Text>
-                      </View>
-                    </View>
+                    <FixtureCaterCard key={v.id} vendor={v} />
                   ))}
                   <Text style={styles.caption}>
                     To plan an event, use Plan an event on the Overview tab — this tab stays
@@ -959,51 +962,34 @@ export default function App({
                   </Text>
                 </View>
 
+                {/* Brief 4.C: exact entry + ±1/±10 on a ticket; the estimate itself is the same
+                    calculateQuoteSnapshot result, shown as an itemised, non-binding receipt. */}
                 <View style={styles.card}>
-                  <Text style={styles.sectionTitle}>Transparent Hybrid Quote Estimator</Text>
-                  <View style={styles.guestStepperRow}>
-                    <Pressable
-                      accessibilityRole="button"
-                      accessibilityLabel="Decrease guest count by 10"
-                      onPress={() => setGuestCount((g) => Math.max(30, g - 10))}
-                      style={styles.secondaryBtn}
-                    >
-                      <Text style={styles.secondaryBtnText}>− 10 Guests</Text>
-                    </Pressable>
-                    <Text style={styles.cardHeading}>{guestCount} Guests</Text>
-                    <Pressable
-                      accessibilityRole="button"
-                      accessibilityLabel="Increase guest count by 10"
-                      onPress={() => setGuestCount((g) => Math.min(250, g + 10))}
-                      style={styles.secondaryBtn}
-                    >
-                      <Text style={styles.secondaryBtnText}>+ 10 Guests</Text>
-                    </Pressable>
-                  </View>
-
-                  <View style={{ gap: 6, marginTop: tokens.spacing.sm }}>
-                    <Text style={styles.bodyPrimary}>
-                      Menu Subtotal: {formatInrFromPaise(sampleQuote.menuSubtotalPaise)}
-                    </Text>
-                    <Text style={styles.bodyPrimary}>
-                      CaterCube Pickup &amp; Logistics:{' '}
-                      {formatInrFromPaise(sampleQuote.logisticsPaise)}
-                    </Text>
-                    <Text style={styles.bodyPrimary}>
-                      CaterCube Serving Team: {formatInrFromPaise(sampleQuote.servingTeamPaise)}
-                    </Text>
-                    <Text style={styles.bodyPrimary}>
-                      Plates &amp; Chafing Equipment:{' '}
-                      {formatInrFromPaise(sampleQuote.equipmentPaise)}
-                    </Text>
-                    <Text style={styles.bodyPrimary}>
-                      Configurable Tax Estimate: {formatInrFromPaise(sampleQuote.taxPaise)}
-                    </Text>
-                    <Text style={[styles.cardHeading, { marginTop: 4 }]}>
-                      Total Estimate: {formatInrFromPaise(sampleQuote.clientTotalPaise)}
-                    </Text>
-                    <Text style={styles.caption}>{sampleQuote.isConfiguredRateNotice}</Text>
-                  </View>
+                  <Text style={styles.sectionTitle}>Estimate a quote</Text>
+                  <Text style={styles.bodySecondary}>
+                    Sandbox rates for planning only, not a commercial offer. Change the guest count to see
+                    how the estimate moves.
+                  </Text>
+                  <GuestCountTicket
+                    count={guestCount}
+                    min={guestBounds.min}
+                    max={guestBounds.max}
+                    onChange={setGuestCount}
+                  />
+                  <EstimateReceipt
+                    title="Your estimate"
+                    disclosure="Itemised estimate for the guest count above. Not a bill, invoice or offer."
+                    lines={[
+                      { label: 'Menu subtotal', paise: sampleQuote.menuSubtotalPaise },
+                      { label: 'Pickup and logistics', paise: sampleQuote.logisticsPaise },
+                      { label: 'Serving team', paise: sampleQuote.servingTeamPaise },
+                      { label: 'Plates and chafing equipment', paise: sampleQuote.equipmentPaise },
+                      { label: 'Configurable tax estimate', paise: sampleQuote.taxPaise }
+                    ]}
+                    totalLabel="Total estimate"
+                    totalPaise={sampleQuote.clientTotalPaise}
+                    caveat={sampleQuote.isConfiguredRateNotice}
+                  />
                 </View>
               </View>
             ) : null}

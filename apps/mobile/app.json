@@ -2,7 +2,7 @@
   "expo": {
     "name": "CaterCube",
     "slug": "catercube",
-    "version": "0.2.0",
+    "version": "0.2.1",
     "orientation": "portrait",
     "icon": "./assets/brand/catercube-icon-tile.png",
     "userInterfaceStyle": "light",
@@ -21,7 +21,7 @@
         "backgroundColor": "#0d0d0b"
       },
       "package": "com.catercube.pilot",
-      "versionCode": 4
+      "versionCode": 5
     },
     "extra": {
       "pilotCountry": "IN",
